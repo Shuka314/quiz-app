@@ -119,6 +119,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
 .sortbar{display:flex;gap:6px;margin-bottom:10px}
 .sortbar button{flex:1;background:var(--input);border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:7px 0;font-size:13px;font-weight:700;cursor:pointer}
 .sortbar button.on{color:var(--accent);border-color:var(--accent)}
+.qimg{display:block;max-width:100%;height:auto;border:1px solid var(--border);border-radius:10px;margin:10px 0;padding:6px;background:#fff;box-sizing:border-box}
 .qrow{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .3s ease-out backwards}
 .qrow .qn{font-weight:800;color:var(--muted);white-space:nowrap}
 .qrow .qt{flex:1;font-size:14px;line-height:1.55}
@@ -223,6 +224,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
       </div>
       <div class="bar qbar"><i id="qBarFill"></i></div>
       <div class="qtext" id="qText"></div>
+      <img class="qimg" id="qImg" style="display:none" alt="">
       <div class="choices" id="qChoices"></div>
       <div class="panel" id="qPanel">
         <div class="verdict" id="qVerdict"></div>
@@ -363,6 +365,32 @@ async function ghGetFile(path){
   if (!res.ok) throw new Error('GitHub API ' + res.status);
   const j = await res.json();
   return { json: JSON.parse(b64dec(j.content)), sha: j.sha };
+}
+// 問題に付けられた画像（quiz_decks 内の相対パス）を Contents API で読み、data URL で返す。
+const imgCache = {};
+async function ghGetImage(path){
+  if (imgCache[path]) return imgCache[path];
+  const url = 'https://api.github.com/repos/' + ghCfg.owner + '/' + ghCfg.repo + '/contents/' + path + '?ref=' + (ghCfg.branch || 'main');
+  const res = await fetch(url, { method: 'GET', cache: 'no-store', headers: { 'Authorization': 'Bearer ' + ghCfg.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+  if (!res.ok) return null;
+  const j = await res.json();
+  const ext = (path.split('.').pop() || '').toLowerCase();
+  const mime = (ext === 'jpg' || ext === 'jpeg') ? 'image/jpeg' : (ext === 'webp' ? 'image/webp' : 'image/png');
+  const du = 'data:' + mime + ';base64,' + (j.content || '').replace(/\s/g, '');
+  imgCache[path] = du;
+  return du;
+}
+function renderQImg(q){
+  const el = $('qImg');
+  el.style.display = 'none'; el.removeAttribute('src');
+  if (!q.img || !ghReady()) return;
+  const path = q.img.indexOf(DECK_DIR + '/') === 0 ? q.img : DECK_DIR + '/' + q.img;
+  const qid = q.id;
+  ghGetImage(path).then(du => {
+    const cur = session && session.list[session.idx];
+    if (!du || !cur || cur.id !== qid) return; // 別の問題へ移っていたら表示しない
+    el.src = du; el.style.display = 'block';
+  }).catch(() => {});
 }
 function loadDeckCache(){
   try {
@@ -808,6 +836,7 @@ function renderQuestion(){
   $('qProg').textContent = (session.idx + 1) + ' / ' + session.list.length;
   $('qBarFill').style.width = session.list.length ? Math.round(Object.keys(session.answers).length / session.list.length * 100) + '%' : '0%';
   $('qText').textContent = q.question;
+  renderQImg(q);
   const star = $('btnStar');
   star.classList.toggle('on', isFav(curDeck.id, q.id));
   star.querySelector('svg').setAttribute('fill', isFav(curDeck.id, q.id) ? 'currentColor' : 'none');
