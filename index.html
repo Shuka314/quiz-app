@@ -116,6 +116,9 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
 .btnrow .sumbtn,.btnrow .subbtn{flex:1 1 0;min-width:0;padding:9px 0;font-size:13px;white-space:nowrap;text-align:center}
 .subbtn{background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer}
 .subbtn:disabled{opacity:.4;cursor:default}
+.sortbar{display:flex;gap:6px;margin-bottom:10px}
+.sortbar button{flex:1;background:var(--input);border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:7px 0;font-size:13px;font-weight:700;cursor:pointer}
+.sortbar button.on{color:var(--accent);border-color:var(--accent)}
 .qrow{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .3s ease-out backwards}
 .qrow .qn{font-weight:800;color:var(--muted);white-space:nowrap}
 .qrow .qt{flex:1;font-size:14px;line-height:1.55}
@@ -155,6 +158,11 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
   <!-- デッキ選択 -->
   <section class="view" id="view-decks">
     <div class="stats" id="deckStats"></div>
+    <div class="sortbar" id="deckSortBar">
+      <button data-sort="std">標準</button>
+      <button data-sort="recent">最近学習した順</button>
+      <button data-sort="rev">逆順</button>
+    </div>
     <div id="deckList"></div>
     <div class="card" id="deckGuide" style="display:none;cursor:default">
       <div class="note" id="deckGuideText"></div>
@@ -281,6 +289,7 @@ let state = loadState();
 state.favs = state.favs || {};   // {deckId: {qid: true}}
 state.srs  = state.srs  || {};   // {deckId: {qid: {interval, next_review, lapses}}}
 state.hist = state.hist || {};   // {deckId: {qid: {seen, correct}}}
+state.lastUsed = state.lastUsed || {};   // {deckId: epoch ms（最後にそのデッキで回答した時刻）}
 
 function isFav(deckId, qid){ return !!(state.favs[deckId] && state.favs[deckId][qid]); }
 function setFav(deckId, qid, on){
@@ -315,6 +324,7 @@ function recordHist(deckId, qid, correct){
   h.seen += 1; if (correct) h.correct += 1;
   h.last = correct; // 前回の結果（問題一覧の印に使う。旧データには無いので qStatus 側で補う）
   state.hist[deckId][qid] = h;
+  state.lastUsed[deckId] = Date.now(); // デッキ一覧の「最近学習した順」用
 }
 // 問題ごとの状態： 'todo' 未回答 / 'ok' 前回正解 / 'ng' 前回不正解。
 // last が無い旧データでは、1回でも間違えていれば 'ng' として扱う。
@@ -540,10 +550,26 @@ function statChips(st, due){
   });
   return wrap;
 }
+let deckSort = 'std';
+try { deckSort = localStorage.getItem('quizDeckSort') || 'std'; } catch(e){}
+if (['std', 'recent', 'rev'].indexOf(deckSort) < 0) deckSort = 'std';
+function sortedDecks(){
+  const arr = decks.slice();
+  if (deckSort === 'rev') arr.reverse();
+  else if (deckSort === 'recent') arr.sort((a, b) => ((state.lastUsed || {})[b.id] || 0) - ((state.lastUsed || {})[a.id] || 0));
+  return arr;
+}
+document.querySelectorAll('#deckSortBar button').forEach(b => b.addEventListener('click', () => {
+  deckSort = b.dataset.sort;
+  try { localStorage.setItem('quizDeckSort', deckSort); } catch(e){}
+  renderDeckList();
+}));
 function renderDeckList(){
   const list = $('deckList'); list.innerHTML = '';
+  $('deckSortBar').style.display = decks.length > 1 ? '' : 'none';
+  document.querySelectorAll('#deckSortBar button').forEach(b => b.classList.toggle('on', b.dataset.sort === deckSort));
   let totalDue = 0;
-  decks.forEach(d => {
+  sortedDecks().forEach(d => {
     const due = dueList(d).length; totalDue += due;
     const st = unitStats(d, null);
     const div = document.createElement('div');
@@ -953,8 +979,8 @@ function b64dec(b64){ return decodeURIComponent(escape(atob(b64.replace(/\s/g, '
 let ghBase = null; // {sha, state}
 try { ghBase = JSON.parse(localStorage.getItem('quizGhBase') || 'null'); } catch(e){}
 function saveBase(){ try { localStorage.setItem('quizGhBase', JSON.stringify(ghBase)); } catch(e){} }
-function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {} }; }
-function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {} }); }
+function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {} }; }
+function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {} }); }
 function sameState(a, b){ return canonState(a) === canonState(b); }
 function pendingSync(){ if (!ghBase) return !sameState(progressSnapshot(), { favs:{}, srs:{}, hist:{} }); return !sameState(progressSnapshot(), ghBase.state); }
 
@@ -999,7 +1025,8 @@ async function ghPutProgress(sha){
   return j && j.content ? j.content.sha : null;
 }
 function mergeProgress(local, remote){
-  const out = { favs: {}, srs: {}, hist: {} };
+  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {} };
+  [local, remote].forEach(s => Object.keys(s.lastUsed || {}).forEach(d => { out.lastUsed[d] = Math.max(out.lastUsed[d] || 0, s.lastUsed[d] || 0); }));
   const keys = new Set();
   [local, remote].forEach(s => { ['favs','srs','hist'].forEach(k => Object.keys(s[k] || {}).forEach(d => keys.add(d))); });
   keys.forEach(dk => {
@@ -1029,7 +1056,7 @@ function mergeProgress(local, remote){
   return out;
 }
 function adoptProgress(s){
-  state.favs = s.favs || {}; state.srs = s.srs || {}; state.hist = s.hist || {};
+  state.favs = s.favs || {}; state.srs = s.srs || {}; state.hist = s.hist || {}; state.lastUsed = s.lastUsed || {};
   persist();
 }
 async function syncNow(){
