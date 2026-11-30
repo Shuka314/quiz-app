@@ -366,18 +366,27 @@ async function ghGetFile(path){
   const j = await res.json();
   return { json: JSON.parse(b64dec(j.content)), sha: j.sha };
 }
-// 問題に付けられた画像（quiz_decks 内の相対パス）を Contents API で読み、data URL で返す。
+// 問題に付けられた画像は、画像置き場フォルダと同じ名前の JSON パック
+// （例：img/excel/*.png → quiz_decks/img/excel.json = {ファイル名: base64}）から読む。
+// バイナリを直接置けないためこの形にしている。パックは初回だけ読み、メモリに保持する。
 const imgCache = {};
+const imgPackCache = {};
 async function ghGetImage(path){
   if (imgCache[path]) return imgCache[path];
-  const url = 'https://api.github.com/repos/' + ghCfg.owner + '/' + ghCfg.repo + '/contents/' + path + '?ref=' + (ghCfg.branch || 'main');
-  const res = await fetch(url, { method: 'GET', cache: 'no-store', headers: { 'Authorization': 'Bearer ' + ghCfg.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } });
-  if (!res.ok) return null;
-  const j = await res.json();
-  const ext = (path.split('.').pop() || '').toLowerCase();
-  const mime = (ext === 'jpg' || ext === 'jpeg') ? 'image/jpeg' : (ext === 'webp' ? 'image/webp' : 'image/png');
-  const du = 'data:' + mime + ';base64,' + (j.content || '').replace(/\s/g, '');
-  imgCache[path] = du;
+  const rel = path.indexOf(DECK_DIR + '/') === 0 ? path.slice(DECK_DIR.length + 1) : path;
+  const cut = rel.lastIndexOf('/');
+  if (cut < 0) return null;
+  const packPath = DECK_DIR + '/' + rel.slice(0, cut) + '.json';
+  const file = rel.slice(cut + 1);
+  if (!imgPackCache[packPath]){
+    const f = await ghGetFile(packPath);
+    if (!f) return null;
+    const map = {};
+    Object.keys(f.json).forEach(k => { map[k] = 'data:image/png;base64,' + f.json[k]; });
+    imgPackCache[packPath] = map;
+  }
+  const du = imgPackCache[packPath][file] || null;
+  if (du) imgCache[path] = du;
   return du;
 }
 function renderQImg(q){
