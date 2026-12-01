@@ -96,6 +96,7 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .post .ptitle,.qqa .ptitle{flex:1;font-size:15px;font-weight:700;line-height:1.5}
 .qqa .ptitle{font-size:14px}
 .post .pstate,.qqa .pstate{font-size:11px;color:var(--muted);flex:none}
+.punread{flex:none;background:var(--accent);color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px}
 .post .pchev,.qqa .pchev{color:var(--muted);flex:none;display:inline-flex;transition:transform .15s}
 details[open ] > summary .pchev{transform:rotate(180deg)}
 .post .postbody{margin-top:8px}
@@ -358,6 +359,7 @@ state.lastUsed = state.lastUsed || {};   // {deckId: epoch ms（最後にその�
 state.deckNames = state.deckNames || {};   // {deckId: {name, ts}} デッキの表示名カスタム
 state.deckTags = state.deckTags || {};   // {deckId: {tags: [...], ts}} デッキのタグ（グループ表示用）
 state.theme = state.theme || null;   // {name, ts} 選んだテーマ（同期して保持する）
+state.boardRead = state.boardRead || {};   // {postId: ts} 掲示板の返信の既読
 
 function isFav(deckId, qid){ return !!(state.favs[deckId] && state.favs[deckId][qid]); }
 function setFav(deckId, qid, on){
@@ -1168,9 +1170,12 @@ async function renderQuestionQA(q){
       st.className = 'pstate';
       st.textContent = '返信待ち';
       sum.appendChild(st);
+    } else if (isUnread(p)){
+      sum.appendChild(unreadBadge());
     }
     sum.appendChild(chevSpan());
     det.appendChild(sum);
+    det.addEventListener('toggle', () => { if (det.open && p.answer) markBoardRead(det, p); });
     const qd = document.createElement('div');
     qd.className = 'qa-q';
     qd.textContent = p.question;
@@ -1329,8 +1334,8 @@ function b64dec(b64){ return decodeURIComponent(escape(atob(b64.replace(/\s/g, '
 let ghBase = null; // {sha, state}
 try { ghBase = JSON.parse(localStorage.getItem('quizGhBase') || 'null'); } catch(e){}
 function saveBase(){ try { localStorage.setItem('quizGhBase', JSON.stringify(ghBase)); } catch(e){} }
-function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {}, deckNames: state.deckNames || {}, deckTags: state.deckTags || {}, theme: state.theme || null }; }
-function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {}, deckNames: s.deckNames || {}, deckTags: s.deckTags || {}, theme: s.theme || null }); }
+function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {}, deckNames: state.deckNames || {}, deckTags: state.deckTags || {}, theme: state.theme || null, boardRead: state.boardRead || {} }; }
+function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {}, deckNames: s.deckNames || {}, deckTags: s.deckTags || {}, theme: s.theme || null, boardRead: s.boardRead || {} }); }
 function sameState(a, b){ return canonState(a) === canonState(b); }
 function pendingSync(){ if (!ghBase) return !sameState(progressSnapshot(), { favs:{}, srs:{}, hist:{} }); return !sameState(progressSnapshot(), ghBase.state); }
 
@@ -1375,8 +1380,9 @@ async function ghPutProgress(sha){
   return j && j.content ? j.content.sha : null;
 }
 function mergeProgress(local, remote){
-  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {}, deckNames: {}, deckTags: {}, theme: null };
+  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {}, deckNames: {}, deckTags: {}, theme: null, boardRead: {} };
   out.theme = !local.theme ? (remote.theme || null) : !remote.theme ? local.theme : ((remote.theme.ts || 0) > (local.theme.ts || 0) ? remote.theme : local.theme); // テーマは新しい方
+  [local, remote].forEach(s => Object.keys(s.boardRead || {}).forEach(k => { out.boardRead[k] = Math.max(out.boardRead[k] || 0, s.boardRead[k] || 0); })); // 既読は和集合
   const nameKeys = new Set([...Object.keys(local.deckNames || {}), ...Object.keys(remote.deckNames || {})]);
   nameKeys.forEach(dk => {
     const a = (local.deckNames || {})[dk], b = (remote.deckNames || {})[dk];
@@ -1420,6 +1426,7 @@ function adoptProgress(s){
   state.favs = s.favs || {}; state.srs = s.srs || {}; state.hist = s.hist || {}; state.lastUsed = s.lastUsed || {};
   state.deckNames = s.deckNames || {}; state.deckTags = s.deckTags || {};
   state.theme = s.theme || null;
+  state.boardRead = s.boardRead || {};
   try { if (state.theme && state.theme.name && state.theme.name !== quizTheme){ quizTheme = state.theme.name; localStorage.setItem('quizTheme', quizTheme); paintTheme(); } } catch(e){}
   persist();
 }
@@ -1573,6 +1580,25 @@ function postTitle(p){
   const q = (p.question || '').replace(/\s+/g, ' ');
   return q.length > 28 ? q.slice(0, 28) + '…' : q;
 }
+function isUnread(p){ return !!p.answer && !(state.boardRead && state.boardRead[p.id]); }
+function unreadBadge(){
+  const b = document.createElement('span');
+  b.className = 'punread';
+  b.textContent = '未読';
+  return b;
+}
+function markBoardRead(det, p){
+  if (!state.boardRead[p.id]){ state.boardRead[p.id] = Date.now(); saveState(); }
+  const b = det.querySelector('.punread');
+  if (b) b.remove();
+  updateBoardBtn();
+}
+function updateBoardBtn(){
+  const btn = $('btnBoardTop');
+  if (!btn || !boardData) return;
+  const n = (boardData.posts || []).filter(isUnread).length;
+  btn.textContent = n ? '質問掲示板（未読' + n + '）' : '質問掲示板';
+}
 function chevSpan(){
   const ch = document.createElement('span');
   ch.className = 'pchev';
@@ -1596,9 +1622,12 @@ function renderBoard(){
       st.className = 'pstate';
       st.textContent = '返信待ち';
       sum.appendChild(st);
+    } else if (isUnread(p)){
+      sum.appendChild(unreadBadge());
     }
     sum.appendChild(chevSpan());
     div.appendChild(sum);
+    div.addEventListener('toggle', () => { if (div.open && p.answer) markBoardRead(div, p); });
     const body = document.createElement('div');
     body.className = 'postbody';
     if (p.context){
@@ -1633,6 +1662,7 @@ function renderBoard(){
     list.appendChild(div);
   });
   mathify(list);
+  updateBoardBtn();
 }
 function updateBoardCtx(){
   const chip = $('boardCtx');
@@ -1701,6 +1731,8 @@ $('btnAskBottom').addEventListener('click', () => {
     catch(e){ showDeckGuide('error', e.message); }
   }
   if (ghReady()) await syncNow();
+  // 掲示板の未読バッジ用に、先読みしておく（失敗しても静かに流す）
+  if (ghReady()){ try { await boardLoad(); boardCacheAt = Date.now(); updateBoardBtn(); } catch(e){} }
 })();
 </script>
 </body>
