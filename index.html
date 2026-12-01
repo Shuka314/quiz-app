@@ -1100,7 +1100,7 @@ function backFromQuiz(){
   else openDeck(curDeck);
 }
 function qDeckOf(idx){
-  if (session && session.deckIds) return decksById[session.deckIds[idx]] || curDeck;
+  if (session && session.deckIds) return decks.find(d => d.id === session.deckIds[idx]) || curDeck;
   return curDeck;
 }
 function startSession(list, modeLabel, key, restart, force, startIdx, deckIds){
