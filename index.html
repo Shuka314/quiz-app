@@ -1395,7 +1395,9 @@ $('btnAboutTopBack').addEventListener('click', () => show(lastView));
 // 利用中：変更のたびに送信のみ。
 const PROGRESS_FILE = 'quiz_progress.json';
 let ghCfg = null;
+function normGhName(s){ return String(s || '').replace(/[\uFF70\uFF0D\u30FC\u2010\u2013\u2014\u2015]/g, '-').replace(/\s+/g, ''); }
 try { ghCfg = JSON.parse(localStorage.getItem('quizGhCfg') || 'null'); } catch(e){}
+if (ghCfg){ ghCfg.owner = normGhName(ghCfg.owner); ghCfg.repo = normGhName(ghCfg.repo); ghCfg.branch = normGhName(ghCfg.branch) || 'main'; }
 if (!ghCfg) ghCfg = { owner: 'Shuka314', repo: 'app-data', token: '', branch: 'main' };
 function ghReady(){ return !!(ghCfg && ghCfg.owner && ghCfg.repo && ghCfg.token); }
 function b64enc(str){ return btoa(unescape(encodeURIComponent(str))); }
@@ -1432,13 +1434,9 @@ async function ghApi(method, payload){
   if (method === 'GET') opt.cache = 'no-store';
   if (payload){ opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(payload); }
   const res = await fetch(url, opt);
-  window.__ghLog = window.__ghLog || [];
-  if (res.status === 404){ let b = ''; try { b = (await res.text()).slice(0, 120); } catch(e){} window.__ghLog.push(method + '→404 ' + b); window.__ghDbg = window.__ghLog.join(' | '); return null; }
-  if (!res.ok){ window.__ghLog.push(method + '→' + res.status); window.__ghDbg = window.__ghLog.join(' | '); throw new Error('GitHub API ' + res.status); }
-  const jj = await res.json();
-  window.__ghLog.push(method + '→' + res.status + (jj && jj.sha ? ' sha=' + String(jj.sha).slice(0, 8) : '') + (payload && payload.sha ? ' sentSha=' + String(payload.sha).slice(0, 8) : '') + (payload ? ' bytes=' + (payload.content || '').length : ''));
-  window.__ghDbg = window.__ghLog.join(' | ');
-  return jj;
+  if (res.status === 404){ try { window.__ghDbg = method + ' progress → 404 ' + (await res.text()).slice(0, 160); } catch(e){} return null; }
+  if (!res.ok) throw new Error('GitHub API ' + res.status);
+  return res.json();
 }
 async function ghGetProgress(){
   const j = await ghApi('GET');
@@ -1506,11 +1504,6 @@ function adoptProgress(s){
 async function syncNow(){
   if (!ghReady() || syncBusy) return;
   syncBusy = true; syncErr = ''; syncUi();
-  window.__ghLog = [];
-  try { const p1 = await ghGetFile(PROGRESS_FILE); window.__ghLog.push('probe進捗:' + (p1 ? 'OK' : '404')); } catch(e){ window.__ghLog.push('probe進捗:' + e.message); }
-  try { const p2 = await ghGetFile('english_vocab.json'); window.__ghLog.push('probe英語:' + (p2 ? 'OK' : '404')); } catch(e){ window.__ghLog.push('probe英語:' + e.message); }
-  window.__ghLog.push('cfg:' + ghCfg.owner + '/' + ghCfg.repo + '/' + (ghCfg.branch || 'main') + ' tok:' + String(ghCfg.token || '').slice(0, 4) + '..len' + String(ghCfg.token || '').length);
-  window.__ghDbg = window.__ghLog.join(' | ');
   try {
     const remote = await ghGetProgress();
     if (!remote){
@@ -1572,7 +1565,7 @@ function fillGhForm(){
   $('ghToken').value = ghCfg.token || '';
 }
 function applyGhForm(){
-  ghCfg = { owner: $('ghOwner').value.trim() || 'Shuka314', repo: $('ghRepo').value.trim() || 'app-data', token: $('ghToken').value.trim(), branch: $('ghBranch').value.trim() || 'main' };
+  ghCfg = { owner: normGhName($('ghOwner').value) || 'Shuka314', repo: normGhName($('ghRepo').value) || 'app-data', token: $('ghToken').value.trim(), branch: normGhName($('ghBranch').value) || 'main' };
   try { localStorage.setItem('quizGhCfg', JSON.stringify(ghCfg)); } catch(e){}
   return ghReady();
 }
