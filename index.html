@@ -1506,6 +1506,11 @@ function adoptProgress(s){
 async function syncNow(){
   if (!ghReady() || syncBusy) return;
   syncBusy = true; syncErr = ''; syncUi();
+  window.__ghLog = [];
+  try { const p1 = await ghGetFile(PROGRESS_FILE); window.__ghLog.push('probe進捗:' + (p1 ? 'OK' : '404')); } catch(e){ window.__ghLog.push('probe進捗:' + e.message); }
+  try { const p2 = await ghGetFile('english_vocab.json'); window.__ghLog.push('probe英語:' + (p2 ? 'OK' : '404')); } catch(e){ window.__ghLog.push('probe英語:' + e.message); }
+  window.__ghLog.push('cfg:' + ghCfg.owner + '/' + ghCfg.repo + '/' + (ghCfg.branch || 'main') + ' tok:' + String(ghCfg.token || '').slice(0, 4) + '..len' + String(ghCfg.token || '').length);
+  window.__ghDbg = window.__ghLog.join(' | ');
   try {
     const remote = await ghGetProgress();
     if (!remote){
