@@ -92,6 +92,13 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .post .pmeta{font-size:11px;color:var(--muted);margin-top:6px}
 .post .pans{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;line-height:1.7;font-size:14px;white-space:pre-wrap}
 .post .pwait{margin-top:8px;font-size:12px;color:var(--muted)}
+.qqa{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
+.qqa .qa-h{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:2px}
+.qqa .qa-q{font-size:14px;line-height:1.6;white-space:pre-wrap;margin-top:10px}
+.qqa .qa-q::before{content:'Q. ';color:var(--accent);font-weight:700}
+.qqa .qa-a{font-size:14px;line-height:1.7;white-space:pre-wrap;margin-top:2px}
+.qqa .qa-a::before{content:'A. ';color:var(--accent);font-weight:700}
+.qqa .qa-wait{font-size:12px;color:var(--muted);margin-top:2px}
 .panel .trap b{color:var(--text)}
 .favprompt{margin-top:12px;border:1px solid var(--accent);border-radius:12px;padding:12px 14px;display:none;font-size:14px;line-height:1.6}
 .favprompt.on{display:block}
@@ -254,7 +261,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
         <div class="verdict" id="qVerdict"></div>
         <div id="qExplain"></div>
         <div class="trap" id="qTrap" style="display:none"></div>
-        <button class="boardbtn" id="btnAskBoard">この問題について掲示板で聞く</button>
+        <div class="qqa" id="qQA" style="display:none"></div>
       </div>
       <div class="favprompt" id="favPrompt">
         この問題をお気に入りに登録すると、毎日の復習に出るようになります。
@@ -264,6 +271,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
         <button class="navbtn" id="btnPrev">← 前の問題</button>
         <button class="navbtn" id="btnNextQ">次の問題 →</button>
       </div>
+      <button class="boardbtn" id="btnAskBottom" style="width:100%">質問する</button>
     </div>
   </section>
 
@@ -1094,6 +1102,40 @@ function showAnswered(q, picked){
   else trap.style.display = 'none';
   $('qPanel').classList.add('on');
   if (!correct && !isFav(curDeck.id, q.id)) $('favPrompt').classList.add('on');
+  renderQuestionQA(q);
+}
+// この問題に付いた掲示板の質問と返答を、解説の下に表示する
+let boardCacheAt = 0;
+async function ensureBoard(){
+  if (boardData && Date.now() - boardCacheAt < 300000) return true;
+  if (!ghReady()) return false;
+  try { await boardLoad(); boardCacheAt = Date.now(); return true; } catch(e){ return false; }
+}
+async function renderQuestionQA(q){
+  const box = $('qQA');
+  box.style.display = 'none'; box.innerHTML = '';
+  if (!curDeck || !q) return;
+  const ok = await ensureBoard();
+  if (!ok || !boardData) return;
+  const cur = session && session.list[session.idx];
+  if (!cur || cur.id !== q.id || !curDeck) return; // 別の問題へ移っていたら表示しない
+  const mine = boardData.posts.filter(p => p.deckId === curDeck.id && p.qid === q.id);
+  if (!mine.length) return;
+  const h = document.createElement('div');
+  h.className = 'qa-h';
+  h.textContent = 'この問題への質問と返答';
+  box.appendChild(h);
+  mine.forEach(p => {
+    const qd = document.createElement('div');
+    qd.className = 'qa-q';
+    qd.textContent = p.question;
+    box.appendChild(qd);
+    const ad = document.createElement('div');
+    ad.className = p.answer ? 'qa-a' : 'qa-wait';
+    ad.textContent = p.answer ? p.answer.text : '返信待ち';
+    box.appendChild(ad);
+  });
+  box.style.display = 'block';
 }
 function answer(i){
   if (session.answers[session.idx] !== undefined) return; // 回答済みは数え直さない
@@ -1537,7 +1579,7 @@ $('btnBoardTop').addEventListener('click', () => { boardCtx = null; openBoard('v
 $('btnBoardBack').addEventListener('click', () => show(boardBack));
 $('boardCtxClear').addEventListener('click', () => { boardCtx = null; updateBoardCtx(); });
 $('btnBoardPost').addEventListener('click', boardPost);
-$('btnAskBoard').addEventListener('click', () => {
+$('btnAskBottom').addEventListener('click', () => {
   const q = session && session.list[session.idx];
   if (q && curDeck){
     boardCtx = {
