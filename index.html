@@ -340,6 +340,7 @@ state.hist = state.hist || {};   // {deckId: {qid: {seen, correct}}}
 state.lastUsed = state.lastUsed || {};   // {deckId: epoch ms（最後にそのデッキで回答した時刻）}
 state.deckNames = state.deckNames || {};   // {deckId: {name, ts}} デッキの表示名カスタム
 state.deckTags = state.deckTags || {};   // {deckId: {tags: [...], ts}} デッキのタグ（グループ表示用）
+state.theme = state.theme || null;   // {name, ts} 選んだテーマ（同期して保持する）
 
 function isFav(deckId, qid){ return !!(state.favs[deckId] && state.favs[deckId][qid]); }
 function setFav(deckId, qid, on){
@@ -1063,7 +1064,7 @@ function renderQuestion(){
   $('qUnit').textContent = unitLabel(q.unit);
   $('qUnit').style.cursor = (curDeck.summaries && curDeck.summaries[q.unit]) ? 'pointer' : '';
   $('qProg').textContent = (session.idx + 1) + ' / ' + session.list.length;
-  $('qBarFill').style.width = session.list.length ? Math.round(Object.keys(session.answers).length / session.list.length * 100) + '%' : '0%';
+  $('qBarFill').style.width = session.list.length ? Math.round((session.idx + 1) / session.list.length * 100) + '%' : '0%';
   $('qText').textContent = q.question;
   renderQImg(q);
   const star = $('btnStar');
@@ -1271,8 +1272,8 @@ function b64dec(b64){ return decodeURIComponent(escape(atob(b64.replace(/\s/g, '
 let ghBase = null; // {sha, state}
 try { ghBase = JSON.parse(localStorage.getItem('quizGhBase') || 'null'); } catch(e){}
 function saveBase(){ try { localStorage.setItem('quizGhBase', JSON.stringify(ghBase)); } catch(e){} }
-function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {}, deckNames: state.deckNames || {}, deckTags: state.deckTags || {} }; }
-function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {}, deckNames: s.deckNames || {}, deckTags: s.deckTags || {} }); }
+function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {}, deckNames: state.deckNames || {}, deckTags: state.deckTags || {}, theme: state.theme || null }; }
+function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {}, deckNames: s.deckNames || {}, deckTags: s.deckTags || {}, theme: s.theme || null }); }
 function sameState(a, b){ return canonState(a) === canonState(b); }
 function pendingSync(){ if (!ghBase) return !sameState(progressSnapshot(), { favs:{}, srs:{}, hist:{} }); return !sameState(progressSnapshot(), ghBase.state); }
 
@@ -1317,7 +1318,8 @@ async function ghPutProgress(sha){
   return j && j.content ? j.content.sha : null;
 }
 function mergeProgress(local, remote){
-  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {}, deckNames: {}, deckTags: {} };
+  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {}, deckNames: {}, deckTags: {}, theme: null };
+  out.theme = !local.theme ? (remote.theme || null) : !remote.theme ? local.theme : ((remote.theme.ts || 0) > (local.theme.ts || 0) ? remote.theme : local.theme); // テーマは新しい方
   const nameKeys = new Set([...Object.keys(local.deckNames || {}), ...Object.keys(remote.deckNames || {})]);
   nameKeys.forEach(dk => {
     const a = (local.deckNames || {})[dk], b = (remote.deckNames || {})[dk];
@@ -1360,6 +1362,8 @@ function mergeProgress(local, remote){
 function adoptProgress(s){
   state.favs = s.favs || {}; state.srs = s.srs || {}; state.hist = s.hist || {}; state.lastUsed = s.lastUsed || {};
   state.deckNames = s.deckNames || {}; state.deckTags = s.deckTags || {};
+  state.theme = s.theme || null;
+  try { if (state.theme && state.theme.name && state.theme.name !== quizTheme){ quizTheme = state.theme.name; localStorage.setItem('quizTheme', quizTheme); paintTheme(); } } catch(e){}
   persist();
 }
 async function syncNow(){
@@ -1470,8 +1474,9 @@ window.addEventListener('online', () => { if (ghReady() && !syncBusy) syncNow();
 // ---------- テーマ（単語アプリと同じ配色セット。初期値はソウル） ----------
 let quizTheme = 'souls';
 try { quizTheme = localStorage.getItem('quizTheme') || 'souls'; } catch(e){}
+try { if (state.theme && state.theme.name) quizTheme = state.theme.name; } catch(e){}
 function paintTheme(){ document.body.className = quizTheme; const s = $('themeSel'); if (s) s.value = quizTheme; }
-$('themeSel').addEventListener('change', e => { quizTheme = e.target.value; try { localStorage.setItem('quizTheme', quizTheme); } catch(err){} paintTheme(); });
+$('themeSel').addEventListener('change', e => { quizTheme = e.target.value; try { localStorage.setItem('quizTheme', quizTheme); } catch(err){} state.theme = { name: quizTheme, ts: Date.now() }; saveState(); paintTheme(); });
 paintTheme();
 $('ghForm').addEventListener('submit', e => e.preventDefault());
 
