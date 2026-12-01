@@ -121,7 +121,11 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
 .sortbar button.on{color:var(--accent);border-color:var(--accent)}
 .item.deckcard{display:flex;align-items:flex-start;gap:2px}
 .item.deckcard .deckmain{flex:1;min-width:0}
-.renamebtn{flex:none;background:none;border:none;color:var(--muted);cursor:pointer;line-height:0;padding:6px 4px}
+.renamebtn,.tagbtn{flex:none;background:none;border:none;color:var(--muted);cursor:pointer;line-height:0;padding:6px 4px}
+.tagrow{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.tagchip{font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 8px;line-height:1.6}
+.taghead{font-size:13px;font-weight:700;color:var(--muted);margin:16px 0 7px}
+.taghead:first-child{margin-top:2px}
 .renameinput{font:inherit;font-size:19px;font-weight:700;width:100%;box-sizing:border-box;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px}
 .qimg{display:block;max-width:100%;height:auto;border:1px solid var(--border);border-radius:10px;margin:10px 0;padding:6px;background:#fff;box-sizing:border-box}
 .qrow{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .3s ease-out backwards}
@@ -167,6 +171,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
       <button data-sort="std">標準</button>
       <button data-sort="recent">最近学習した順</button>
       <button data-sort="rev">逆順</button>
+      <button data-sort="tag">タグ順</button>
     </div>
     <div id="deckList"></div>
     <div class="card" id="deckGuide" style="display:none;cursor:default">
@@ -296,8 +301,8 @@ state.favs = state.favs || {};   // {deckId: {qid: true}}
 state.srs  = state.srs  || {};   // {deckId: {qid: {interval, next_review, lapses}}}
 state.hist = state.hist || {};   // {deckId: {qid: {seen, correct}}}
 state.lastUsed = state.lastUsed || {};   // {deckId: epoch ms（最後にそのデッキで回答した時刻）}
-state.deckOrder = state.deckOrder || null;   // {list: [deckId...], ts} カスタム並び順（新しい方を採用）
 state.deckNames = state.deckNames || {};   // {deckId: {name, ts}} デッキの表示名カスタム
+state.deckTags = state.deckTags || {};   // {deckId: {tags: [...], ts}} デッキのタグ（グループ表示用）
 
 function isFav(deckId, qid){ return !!(state.favs[deckId] && state.favs[deckId][qid]); }
 function setFav(deckId, qid, on){
@@ -597,11 +602,29 @@ function statChips(st, due){
 }
 let deckSort = 'std';
 try { deckSort = localStorage.getItem('quizDeckSort') || 'std'; } catch(e){}
-if (['std', 'recent', 'rev'].indexOf(deckSort) < 0) deckSort = 'std';
+if (['std', 'recent', 'rev', 'tag'].indexOf(deckSort) < 0) deckSort = 'std';
+function deckTagsOf(d){
+  const t = (state.deckTags || {})[d.id];
+  return (t && Array.isArray(t.tags)) ? t.tags : [];
+}
+function deckGroupKey(d){
+  const tags = deckTagsOf(d);
+  return tags.length ? tags[0] : ''; // グループは先頭のタグで決まる。タグなしは ''
+}
 function sortedDecks(){
   const arr = decks.slice();
   if (deckSort === 'rev') arr.reverse();
   else if (deckSort === 'recent') arr.sort((a, b) => ((state.lastUsed || {})[b.id] || 0) - ((state.lastUsed || {})[a.id] || 0));
+  else if (deckSort === 'tag'){
+    const idx = new Map(arr.map((d, i) => [d.id, i]));
+    arr.sort((a, b) => {
+      const ka = deckGroupKey(a), kb = deckGroupKey(b);
+      if (ka === kb) return idx.get(a.id) - idx.get(b.id);
+      if (ka === '') return 1;  // タグなしは最後
+      if (kb === '') return -1;
+      return ka < kb ? -1 : 1;
+    });
+  }
   return arr;
 }
 document.querySelectorAll('#deckSortBar button').forEach(b => b.addEventListener('click', () => {
@@ -640,12 +663,68 @@ function startRename(d, ttlEl){
   });
   input.addEventListener('blur', () => finish(true));
 }
+const SVG_TAG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>';
+function parseTags(str){
+  const out = [];
+  String(str || '').split(/[,、・\s]+/).forEach(t => {
+    t = t.trim();
+    if (t && out.indexOf(t) < 0) out.push(t);
+  });
+  return out;
+}
+function startTagEdit(d, main){
+  let row = main.querySelector('.tagrow');
+  if (!row){
+    row = document.createElement('div');
+    row.className = 'tagrow';
+    main.appendChild(row);
+  }
+  const input = document.createElement('input');
+  input.className = 'renameinput';
+  input.style.fontSize = '14px';
+  input.style.fontWeight = '400';
+  input.type = 'text';
+  input.value = deckTagsOf(d).join('、');
+  input.placeholder = 'タグ（、で区切る）';
+  row.textContent = '';
+  row.appendChild(input);
+  input.focus();
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    if (save){
+      const tags = parseTags(input.value);
+      state.deckTags = state.deckTags || {};
+      if (tags.length) state.deckTags[d.id] = { tags: tags, ts: Date.now() };
+      else delete state.deckTags[d.id];
+      saveState();
+    }
+    renderDeckList();
+  };
+  input.addEventListener('click', e => e.stopPropagation());
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape'){ e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
 function renderDeckList(){
   const list = $('deckList'); list.innerHTML = '';
   $('deckSortBar').style.display = decks.length > 1 ? '' : 'none';
   document.querySelectorAll('#deckSortBar button').forEach(b => b.classList.toggle('on', b.dataset.sort === deckSort));
   let totalDue = 0;
+  let lastGroup = null;
   sortedDecks().forEach(d => {
+    if (deckSort === 'tag'){
+      const g = deckGroupKey(d);
+      if (g !== lastGroup){
+        lastGroup = g;
+        const h = document.createElement('div');
+        h.className = 'taghead';
+        h.textContent = g === '' ? 'タグなし' : g;
+        list.appendChild(h);
+      }
+    }
     const due = dueList(d).length; totalDue += due;
     const st = unitStats(d, null);
     const div = document.createElement('div');
@@ -656,7 +735,25 @@ function renderDeckList(){
     main.innerHTML = '<div class="ttl"></div>';
     main.querySelector('.ttl').textContent = deckDisplayName(d);
     main.appendChild(statChips(st, due));
+    const tags = deckTagsOf(d);
+    if (tags.length){
+      const row = document.createElement('div');
+      row.className = 'tagrow';
+      tags.forEach(t => {
+        const c = document.createElement('span');
+        c.className = 'tagchip';
+        c.textContent = t;
+        row.appendChild(c);
+      });
+      main.appendChild(row);
+    }
     div.appendChild(main);
+    const tb = document.createElement('button');
+    tb.className = 'tagbtn';
+    tb.innerHTML = SVG_TAG;
+    tb.setAttribute('aria-label', 'タグを編集');
+    tb.addEventListener('click', e => { e.stopPropagation(); startTagEdit(d, main); });
+    div.appendChild(tb);
     const rb = document.createElement('button');
     rb.className = 'renamebtn';
     rb.innerHTML = SVG_PENCIL;
@@ -1066,8 +1163,8 @@ function b64dec(b64){ return decodeURIComponent(escape(atob(b64.replace(/\s/g, '
 let ghBase = null; // {sha, state}
 try { ghBase = JSON.parse(localStorage.getItem('quizGhBase') || 'null'); } catch(e){}
 function saveBase(){ try { localStorage.setItem('quizGhBase', JSON.stringify(ghBase)); } catch(e){} }
-function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {}, deckOrder: state.deckOrder || null, deckNames: state.deckNames || {} }; }
-function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {}, deckOrder: s.deckOrder || null, deckNames: s.deckNames || {} }); }
+function progressSnapshot(){ return { favs: state.favs || {}, srs: state.srs || {}, hist: state.hist || {}, lastUsed: state.lastUsed || {}, deckNames: state.deckNames || {}, deckTags: state.deckTags || {} }; }
+function canonState(s){ return JSON.stringify({ favs: s.favs || {}, srs: s.srs || {}, hist: s.hist || {}, lastUsed: s.lastUsed || {}, deckNames: s.deckNames || {}, deckTags: s.deckTags || {} }); }
 function sameState(a, b){ return canonState(a) === canonState(b); }
 function pendingSync(){ if (!ghBase) return !sameState(progressSnapshot(), { favs:{}, srs:{}, hist:{} }); return !sameState(progressSnapshot(), ghBase.state); }
 
@@ -1112,13 +1209,16 @@ async function ghPutProgress(sha){
   return j && j.content ? j.content.sha : null;
 }
 function mergeProgress(local, remote){
-  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {}, deckOrder: null, deckNames: {} };
-  const lo = local.deckOrder, ro = remote.deckOrder;
-  out.deckOrder = !lo ? (ro || null) : !ro ? lo : ((ro.ts || 0) > (lo.ts || 0) ? ro : lo); // 並び順は新しい方を丸ごと採用
+  const out = { favs: {}, srs: {}, hist: {}, lastUsed: {}, deckNames: {}, deckTags: {} };
   const nameKeys = new Set([...Object.keys(local.deckNames || {}), ...Object.keys(remote.deckNames || {})]);
   nameKeys.forEach(dk => {
     const a = (local.deckNames || {})[dk], b = (remote.deckNames || {})[dk];
     out.deckNames[dk] = !a ? b : !b ? a : ((b.ts || 0) > (a.ts || 0) ? b : a); // 名前はデッキごとに新しい方
+  });
+  const tagKeys = new Set([...Object.keys(local.deckTags || {}), ...Object.keys(remote.deckTags || {})]);
+  tagKeys.forEach(dk => {
+    const a = (local.deckTags || {})[dk], b = (remote.deckTags || {})[dk];
+    out.deckTags[dk] = !a ? b : !b ? a : ((b.ts || 0) > (a.ts || 0) ? b : a); // タグもデッキごとに新しい方
   });
   [local, remote].forEach(s => Object.keys(s.lastUsed || {}).forEach(d => { out.lastUsed[d] = Math.max(out.lastUsed[d] || 0, s.lastUsed[d] || 0); }));
   const keys = new Set();
@@ -1151,7 +1251,7 @@ function mergeProgress(local, remote){
 }
 function adoptProgress(s){
   state.favs = s.favs || {}; state.srs = s.srs || {}; state.hist = s.hist || {}; state.lastUsed = s.lastUsed || {};
-  state.deckOrder = s.deckOrder || null; state.deckNames = s.deckNames || {};
+  state.deckNames = s.deckNames || {}; state.deckTags = s.deckTags || {};
   persist();
 }
 async function syncNow(){
