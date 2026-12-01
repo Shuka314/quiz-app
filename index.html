@@ -412,15 +412,52 @@ function renderQImg(q){
     el.src = du; el.style.display = 'block';
   }).catch(() => {});
 }
-function loadDeckCache(){
+// デッキキャッシュは IndexedDB に置く。全デッキ合計が数MBになり、
+// localStorage の上限（目安5MB）に当たって保存が黙って失敗し、
+// 新しいデッキがキャッシュに残らない不具合があったため。
+// 旧 localStorage キャッシュがあれば初回だけ読み込んで移行する。
+function idbOpen(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('quizDeckCacheDB', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(key){
+  const db = await idbOpen();
+  return await new Promise((res, rej) => {
+    const rq = db.transaction('kv').objectStore('kv').get(key);
+    rq.onsuccess = () => res(rq.result || null);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function idbSet(key, val){
+  const db = await idbOpen();
+  await new Promise((res, rej) => {
+    const rq = db.transaction('kv', 'readwrite').objectStore('kv').put(val, key);
+    rq.onsuccess = () => res();
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function loadDeckCache(){
+  try {
+    const c = await idbGet(DECK_CACHE_KEY);
+    if (c && Array.isArray(c.decks) && c.decks.length) return c;
+  } catch(e){}
   try {
     const c = JSON.parse(localStorage.getItem(DECK_CACHE_KEY) || 'null');
-    if (c && Array.isArray(c.decks) && c.decks.length) return c;
+    if (c && Array.isArray(c.decks) && c.decks.length){
+      try { await idbSet(DECK_CACHE_KEY, c); } catch(e){}
+      return c;
+    }
   } catch(e){}
   return null;
 }
-function saveDeckCache(indexSha, fileShas){
-  try { localStorage.setItem(DECK_CACHE_KEY, JSON.stringify({ indexSha: indexSha || null, fileShas: fileShas || null, decks: decks, savedAt: Date.now() })); } catch(e){}
+async function saveDeckCache(indexSha, fileShas){
+  const rec = { indexSha: indexSha || null, fileShas: fileShas || null, decks: decks, savedAt: Date.now() };
+  try { await idbSet(DECK_CACHE_KEY, rec); } catch(e){}
+  try { localStorage.removeItem(DECK_CACHE_KEY); } catch(e){} // 旧キャッシュは容量を空けるため消す
 }
 function showDeckGuide(kind, msg){
   const g = $('deckGuide'); if (!g) return;
@@ -460,7 +497,7 @@ async function fetchDecksFromGitHub(){
   const r = await loadDecksFromGitHub();
   if (!r){ showDeckGuide('notfound'); return false; }
   decks = r.decks;
-  saveDeckCache(r.indexSha, r.fileShas);
+  await saveDeckCache(r.indexSha, r.fileShas);
   hideDeckGuide();
   renderDeckList();
   return true;
@@ -490,12 +527,12 @@ async function revalidateDecks(){
   try {
     const remote = await ghDirShaMap();
     if (!remote) return;
-    const cache = loadDeckCache();
+    const cache = await loadDeckCache();
     if (cache && cache.fileShas && shaMapsEqual(cache.fileShas, remote)) return;
     const r = await loadDecksFromGitHub();
     if (!r) return;
     decks = r.decks;
-    saveDeckCache(r.indexSha, r.fileShas);
+    await saveDeckCache(r.indexSha, r.fileShas);
     hideDeckGuide();
     const cur = document.querySelector('.view.on');
     if (cur && cur.id === 'view-decks') renderDeckList();
@@ -1370,7 +1407,7 @@ $('ghForm').addEventListener('submit', e => e.preventDefault());
 // ---------- 起動 ----------
 (async function boot(){
   fillGhForm(); syncUi();
-  const cache = loadDeckCache();
+  const cache = await loadDeckCache();
   if (cache){
     // キャッシュを先に表示し、裏で更新を確認する
     decks = cache.decks;
