@@ -19,6 +19,7 @@ body.zelda{--bg:#0d1b1e;--card:#173034;--border:#2f4f52;--text:#e9f2e7;--muted:#
 body.genshin{--bg:#f2ecdc;--card:#fbf8ef;--border:#d9cfb4;--text:#3c4048;--muted:#8d8672;--accent:#a87f2d;--success:#4e9a68;--warning:#cf5246;--normal:#5b7fa6;--input:#fffdf4}
 body.nier{--bg:#d3cfba;--card:#e2ddc9;--border:#a8a38d;--text:#454138;--muted:#7c7767;--accent:#8c4a32;--success:#5f7052;--warning:#b03a2e;--normal:#5d6d7e;--input:#eae6d2}
 body.doubutsu{--bg:#f6f1de;--card:#fffdf0;--border:#cfdfb4;--text:#59523d;--muted:#9c9377;--accent:#4f9e5f;--success:#35a06b;--warning:#e0684b;--normal:#4a90c2;--input:#fdfaf0}
+body.clear{--bg:#16181d;--card:#1f2229;--border:#3a3f4a;--text:#f2f3f5;--muted:#a7aeba;--accent:#4da3ff;--success:#3ecf8e;--warning:#ff7a59;--normal:#ffc24d;--input:#262a33}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;min-height:100vh;display:flex;flex-direction:column}
@@ -189,6 +190,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
   <button class="pill" id="syncPill"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg> 未設定</button>
   <select id="themeSel" aria-label="テーマ">
     <option value="">ダーク</option>
+    <option value="clear">クリア</option>
     <option value="rpg">レトロ</option>
     <option value="souls">ソウル</option>
     <option value="persona">レッド</option>
@@ -206,9 +208,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
   <section class="view" id="view-decks">
     <div class="stats" id="deckStats"></div>
     <div class="sortbar" id="deckSortBar">
-      <button data-sort="std">標準</button>
       <button data-sort="recent">最近学習した順</button>
-      <button data-sort="rev">逆順</button>
       <button data-sort="tag">タグ順</button>
     </div>
     <button class="boardbtn" id="btnBoardTop" style="width:100%;margin:0 0 10px">質問掲示板</button>
@@ -701,9 +701,9 @@ function statChips(st, due){
   });
   return wrap;
 }
-let deckSort = 'std';
-try { deckSort = localStorage.getItem('quizDeckSort') || 'std'; } catch(e){}
-if (['std', 'recent', 'rev', 'tag'].indexOf(deckSort) < 0) deckSort = 'std';
+let deckSort = 'recent';
+try { deckSort = localStorage.getItem('quizDeckSort') || 'recent'; } catch(e){}
+if (['recent', 'tag'].indexOf(deckSort) < 0) deckSort = 'recent';
 function deckTagsOf(d){
   const t = (state.deckTags || {})[d.id];
   return (t && Array.isArray(t.tags)) ? t.tags : [];
