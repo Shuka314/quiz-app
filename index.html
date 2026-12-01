@@ -78,6 +78,20 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .panel .verdict.ok{color:var(--success)}
 .panel .verdict.ng{color:var(--warning)}
 .panel .trap{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;color:var(--muted)}
+.boardbtn{margin-top:12px;background:none;border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.ctxchip{display:flex;align-items:flex-start;gap:8px;background:var(--input);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.5}
+.ctxchip span{flex:1}
+.ctxchip button{flex:none;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:2px}
+.boardform textarea{width:100%;box-sizing:border-box;min-height:84px;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font:inherit;font-size:15px;resize:vertical}
+.boardform .rowbtns{margin-top:8px;display:flex;gap:8px}
+.boardform .rowbtns button{flex:1;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;cursor:pointer}
+.item.post{cursor:default}
+.post .pctx{font-size:12px;color:var(--accent);margin-bottom:4px}
+.post .pctxq{font-size:12px;color:var(--muted);line-height:1.6;white-space:pre-wrap;margin-bottom:6px}
+.post .pq{font-size:15px;line-height:1.6;white-space:pre-wrap}
+.post .pmeta{font-size:11px;color:var(--muted);margin-top:6px}
+.post .pans{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;line-height:1.7;font-size:14px;white-space:pre-wrap}
+.post .pwait{margin-top:8px;font-size:12px;color:var(--muted)}
 .panel .trap b{color:var(--text)}
 .favprompt{margin-top:12px;border:1px solid var(--accent);border-radius:12px;padding:12px 14px;display:none;font-size:14px;line-height:1.6}
 .favprompt.on{display:block}
@@ -173,6 +187,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
       <button data-sort="rev">逆順</button>
       <button data-sort="tag">タグ順</button>
     </div>
+    <button class="boardbtn" id="btnBoardTop" style="width:100%;margin:0 0 10px">質問掲示板</button>
     <div id="deckList"></div>
     <div class="card" id="deckGuide" style="display:none;cursor:default">
       <div class="note" id="deckGuideText"></div>
@@ -239,6 +254,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
         <div class="verdict" id="qVerdict"></div>
         <div id="qExplain"></div>
         <div class="trap" id="qTrap" style="display:none"></div>
+        <button class="boardbtn" id="btnAskBoard">この問題について掲示板で聞く</button>
       </div>
       <div class="favprompt" id="favPrompt">
         この問題をお気に入りに登録すると、毎日の復習に出るようになります。
@@ -259,6 +275,19 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
     <h2 class="sec" id="resMissTitle">間違えた問題</h2>
     <div id="resMiss"></div>
     <button class="plainbtn" id="btnResRetry" style="display:none"></button>
+  </section>
+
+  <!-- 質問掲示板 -->
+  <section class="view" id="view-board">
+    <div class="backbar"><button class="backbtn" id="btnBoardBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>戻る</button></div>
+    <div class="boardform">
+      <div class="ctxchip" id="boardCtx" style="display:none"><span id="boardCtxText"></span><button id="boardCtxClear" aria-label="添付を外す">✕</button></div>
+      <textarea id="boardInput" placeholder="聞きたいことを書いてください"></textarea>
+      <div class="rowbtns"><button type="button" id="btnBoardPost">投稿する</button></div>
+      <div class="note" id="boardStatus"></div>
+    </div>
+    <h2 class="sec">投稿一覧</h2>
+    <div id="boardList"></div>
   </section>
 
   <!-- 設定・このアプリについて -->
@@ -1403,6 +1432,122 @@ function paintTheme(){ document.body.className = quizTheme; const s = $('themeSe
 $('themeSel').addEventListener('change', e => { quizTheme = e.target.value; try { localStorage.setItem('quizTheme', quizTheme); } catch(err){} paintTheme(); });
 paintTheme();
 $('ghForm').addEventListener('submit', e => e.preventDefault());
+
+// ---------- 質問掲示板 ----------
+// 投稿と返信は app-data の quiz_qa/board.json に保存する（端末を変えても残る）。
+// 返信は きなこ が定期的に付ける。アプリ側は投稿と表示だけを行う。
+const BOARD_PATH = 'quiz_qa/board.json';
+let boardData = null, boardSha = null, boardCtx = null, boardBack = 'view-decks';
+async function ghPutFile(path, obj, sha){
+  const url = 'https://api.github.com/repos/' + ghCfg.owner + '/' + ghCfg.repo + '/contents/' + path;
+  const payload = { message: 'board update ' + path, content: b64enc(JSON.stringify(obj, null, 2)), branch: ghCfg.branch || 'main' };
+  if (sha) payload.sha = sha;
+  const res = await fetch(url, { method: 'PUT', headers: { 'Authorization': 'Bearer ' + ghCfg.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  if (!res.ok) throw new Error('GitHub API ' + res.status);
+  const j = await res.json();
+  return j && j.content ? j.content.sha : null;
+}
+async function boardLoad(){
+  const f = await ghGetFile(BOARD_PATH);
+  if (f){ boardData = f.json; boardSha = f.sha; }
+  else { boardData = { posts: [] }; boardSha = null; }
+  if (!boardData || !Array.isArray(boardData.posts)) boardData = { posts: [] };
+}
+function fmtTs(ts){
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function renderBoard(){
+  const list = $('boardList'); list.innerHTML = '';
+  const posts = (boardData && boardData.posts) || [];
+  if (!posts.length){ list.innerHTML = '<div class="note">まだ投稿がありません。</div>'; return; }
+  posts.slice().reverse().forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'item post';
+    if (p.context){
+      const c = document.createElement('div');
+      c.className = 'pctx';
+      c.textContent = p.context.deck + '｜' + p.context.unit;
+      div.appendChild(c);
+      const cq = document.createElement('div');
+      cq.className = 'pctxq';
+      cq.textContent = p.context.question;
+      div.appendChild(cq);
+    }
+    const q = document.createElement('div');
+    q.className = 'pq';
+    q.textContent = p.question;
+    div.appendChild(q);
+    const meta = document.createElement('div');
+    meta.className = 'pmeta';
+    meta.textContent = fmtTs(p.ts);
+    div.appendChild(meta);
+    if (p.answer){
+      const a = document.createElement('div');
+      a.className = 'pans';
+      a.textContent = p.answer.text;
+      div.appendChild(a);
+      const am = document.createElement('div');
+      am.className = 'pmeta';
+      am.textContent = 'きなこの返信 ' + fmtTs(p.answer.ts);
+      div.appendChild(am);
+    } else {
+      const w = document.createElement('div');
+      w.className = 'pwait';
+      w.textContent = '返信待ち';
+      div.appendChild(w);
+    }
+    list.appendChild(div);
+  });
+}
+function updateBoardCtx(){
+  const chip = $('boardCtx');
+  if (boardCtx){ chip.style.display = ''; $('boardCtxText').textContent = '添付：' + boardCtx.label; }
+  else chip.style.display = 'none';
+}
+function openBoard(back){
+  boardBack = back || 'view-decks';
+  updateBoardCtx();
+  show('view-board');
+  if (!ghReady()){ $('boardStatus').textContent = '掲示板には GitHub トークンの設定が必要です。'; return; }
+  $('boardStatus').textContent = '読み込み中…';
+  boardLoad().then(() => { $('boardStatus').textContent = ''; renderBoard(); })
+    .catch(e => { $('boardStatus').textContent = '読み込みに失敗しました（' + e.message + '）'; });
+}
+async function boardPost(){
+  const text = $('boardInput').value.trim();
+  if (!text){ $('boardStatus').textContent = '質問を書いてください。'; return; }
+  if (!ghReady()){ $('boardStatus').textContent = '投稿には GitHub トークンの設定が必要です。'; return; }
+  $('boardStatus').textContent = '投稿中…';
+  try {
+    await boardLoad();
+    const post = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), ts: Date.now(), question: text, answer: null };
+    if (boardCtx){ post.deckId = boardCtx.deckId; post.qid = boardCtx.qid; post.context = boardCtx.context; }
+    boardData.posts.push(post);
+    boardSha = await ghPutFile(BOARD_PATH, boardData, boardSha);
+    $('boardInput').value = '';
+    boardCtx = null; updateBoardCtx();
+    $('boardStatus').textContent = '投稿しました。';
+    renderBoard();
+  } catch(e){
+    $('boardStatus').textContent = '投稿に失敗しました（' + e.message + '）。もう一度お試しください。';
+  }
+}
+$('btnBoardTop').addEventListener('click', () => { boardCtx = null; openBoard('view-decks'); });
+$('btnBoardBack').addEventListener('click', () => show(boardBack));
+$('boardCtxClear').addEventListener('click', () => { boardCtx = null; updateBoardCtx(); });
+$('btnBoardPost').addEventListener('click', boardPost);
+$('btnAskBoard').addEventListener('click', () => {
+  const q = session && session.list[session.idx];
+  if (q && curDeck){
+    boardCtx = {
+      deckId: curDeck.id, qid: q.id,
+      label: deckDisplayName(curDeck) + '｜' + q.unit,
+      context: { deck: deckDisplayName(curDeck), unit: q.unit, question: q.question, choices: q.choices, answer: q.choices[q.answer], explanation: q.explanation || '' }
+    };
+  }
+  openBoard('view-quiz');
+});
 
 // ---------- 起動 ----------
 (async function boot(){
