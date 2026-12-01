@@ -50,6 +50,10 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .item .meta{color:var(--accent);font-size:12px;margin-top:2px}
 .item.deckcard{padding:14px}
 .item.deckcard .ttl{font-size:21px;line-height:1.35}
+.deckbar{flex:1 1 100%;height:6px;background:var(--input);border-radius:3px;overflow:hidden}
+.deckbar>i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.mixcard{border:2px solid var(--accent);cursor:pointer}
+.mixcard .ttl{font-size:19px}
 .statchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .statchip{background:var(--input);border:1px solid var(--border);border-radius:10px;padding:6px 12px 7px;min-width:66px}
 .statchip .sl{display:block;font-size:10px;color:var(--muted)}
@@ -677,7 +681,6 @@ function firstUnansweredIdx(deck, list){
 function statsLine(st){
   let s = '全' + st.total + '問 ／ 回答済み ' + st.answeredQ + '問';
   if (st.rate !== null) s += ' ／ 正答率 ' + st.rate + '%';
-  s += ' ／ お気に入り ' + st.favN + '件';
   return s;
 }
 // 統計をチップで並べる（ラベル小・muted、数値大・accent）。due を渡すと「今日の復習」も出す。
@@ -685,10 +688,8 @@ function statChips(st, due){
   const wrap = document.createElement('div');
   wrap.className = 'statchips';
   const items = [
-    ['全問題', st.total + '問'],
-    ['回答済み', st.answeredQ + '問'],
-    ['正答率', st.rate !== null ? st.rate + '%' : '—'],
-    ['お気に入り', st.favN + '件']
+    ['回答済み/全問題', st.answeredQ + ' / ' + st.total + '問'],
+    ['正答率', st.rate !== null ? st.rate + '%' : '—']
   ];
   if (due !== null && due !== undefined) items.push(['今日の復習', due + '件']);
   items.forEach(pair => {
@@ -699,6 +700,15 @@ function statChips(st, due){
     c.appendChild(l); c.appendChild(v);
     wrap.appendChild(c);
   });
+  // 回答の進み具合を棒グラフで（回答済み ÷ 全問題）
+  if (st.total > 0){
+    const bar = document.createElement('div');
+    bar.className = 'deckbar';
+    const fill = document.createElement('i');
+    fill.style.width = Math.round(st.answeredQ / st.total * 100) + '%';
+    bar.appendChild(fill);
+    wrap.appendChild(bar);
+  }
   return wrap;
 }
 let deckSort = 'recent';
@@ -809,9 +819,31 @@ function startTagEdit(d, main){
   });
   input.addEventListener('blur', () => finish(true));
 }
+const MIX_N = 20;
+function buildMixList(){
+  const pool = [], ids = [];
+  decks.forEach(d => (d.questions || []).forEach(q => { pool.push(q); ids.push(d.id); }));
+  const order = shuffle(pool.map((_, i) => i)).slice(0, MIX_N);
+  return { list: order.map(i => pool[i]), deckIds: order.map(i => ids[i]), total: pool.length };
+}
+function startMix(){
+  const m = buildMixList();
+  if (!m.list.length) return;
+  if (!curDeck) curDeck = decks[0];
+  startSession(m.list, '全科目ランダム復習', null, { type: 'mix' }, true, 0, m.deckIds);
+}
 function renderDeckList(){
   const list = $('deckList'); list.innerHTML = '';
   $('deckSortBar').style.display = decks.length > 1 ? '' : 'none';
+  if (decks.length){
+    const m = buildMixList();
+    const mc = document.createElement('div');
+    mc.className = 'item deckcard mixcard';
+    mc.innerHTML = '<div class="deckmain"><div class="ttl">全科目の復習</div><div class="meta"></div></div>';
+    mc.querySelector('.meta').textContent = '全' + m.total + '問からランダムに' + m.list.length + '問出題';
+    mc.addEventListener('click', startMix);
+    list.appendChild(mc);
+  }
   document.querySelectorAll('#deckSortBar button').forEach(b => b.classList.toggle('on', b.dataset.sort === deckSort));
   let totalDue = 0;
   let lastGroup = null;
@@ -1062,13 +1094,22 @@ function openDeck(d){
 // ---------- 出題 ----------
 function shuffle(a){ const r = a.slice(); for (let i = r.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
 function skey(deckId, key){ return deckId + '|' + key; }
-function startSession(list, modeLabel, key, restart, force, startIdx){
+// 今の問題が属するデッキ（全科目ミックス時は問題ごとに違う）
+function backFromQuiz(){
+  if (session && session.deckIds){ session = null; renderDeckList(); show('view-decks'); }
+  else openDeck(curDeck);
+}
+function qDeckOf(idx){
+  if (session && session.deckIds) return decksById[session.deckIds[idx]] || curDeck;
+  return curDeck;
+}
+function startSession(list, modeLabel, key, restart, force, startIdx, deckIds){
   if (!list.length) return;
   const k = key ? skey(curDeck.id, key) : null;
   if (!force && k && sessions[k] && !sessions[k].done){
     session = sessions[k]; // 未完了の同じセッションがあれば、回答状態を保ったまま再開する
   } else {
-    session = { list: list, idx: startIdx || 0, modeLabel: modeLabel, answers: {}, key: key || null, deckId: curDeck.id, restart: restart || null, done: false };
+    session = { list: list, idx: startIdx || 0, modeLabel: modeLabel, answers: {}, key: key || null, deckId: curDeck ? curDeck.id : '__mix__', restart: restart || null, done: false, deckIds: deckIds || null };
     if (k) sessions[k] = session;
   }
   session.lastUsed = Date.now();
@@ -1089,15 +1130,16 @@ function renderQuestion(){
   const picked = session.answers[session.idx];
   session.lastUsed = Date.now();
   $('qUnit').textContent = unitLabel(q.unit);
-  $('qUnit').style.cursor = (curDeck.summaries && curDeck.summaries[q.unit]) ? 'pointer' : '';
+  $('qUnit').style.cursor = (!session.deckIds && curDeck.summaries && curDeck.summaries[q.unit]) ? 'pointer' : '';
   $('qProg').textContent = (session.idx + 1) + ' / ' + session.list.length;
   $('qBarFill').style.width = session.list.length ? Math.round((session.idx + 1) / session.list.length * 100) + '%' : '0%';
   $('qText').textContent = q.question;
   mathify($('qText'));
   renderQImg(q);
   const star = $('btnStar');
-  star.classList.toggle('on', isFav(curDeck.id, q.id));
-  star.querySelector('svg').setAttribute('fill', isFav(curDeck.id, q.id) ? 'currentColor' : 'none');
+  const favOn = isFav(qDeckOf(session.idx).id, q.id);
+  star.classList.toggle('on', favOn);
+  star.querySelector('svg').setAttribute('fill', favOn ? 'currentColor' : 'none');
   const box = $('qChoices'); box.innerHTML = '';
   q.choices.forEach((c, i) => {
     const b = document.createElement('button');
@@ -1133,7 +1175,7 @@ function showAnswered(q, picked){
   else trap.style.display = 'none';
   $('qPanel').classList.add('on');
   mathify($('qPanel'));
-  if (!correct && !isFav(curDeck.id, q.id)) $('favPrompt').classList.add('on');
+  if (!correct && !isFav(qDeckOf(session.idx).id, q.id)) $('favPrompt').classList.add('on');
   renderQuestionQA(q);
 }
 // この問題に付いた掲示板の質問と返答を、解説の下に表示する
@@ -1151,7 +1193,7 @@ async function renderQuestionQA(q){
   if (!ok || !boardData) return;
   const cur = session && session.list[session.idx];
   if (!cur || cur.id !== q.id || !curDeck) return; // 別の問題へ移っていたら表示しない
-  const mine = boardData.posts.filter(p => p.deckId === curDeck.id && p.qid === q.id);
+  const mine = boardData.posts.filter(p => p.deckId === qDeckOf(session.idx).id && p.qid === q.id);
   if (!mine.length) return;
   const h = document.createElement('div');
   h.className = 'qa-h';
@@ -1194,8 +1236,8 @@ function answer(i){
   const q = session.list[session.idx];
   session.answers[session.idx] = i;
   const correct = i === q.answer;
-  recordHist(curDeck.id, q.id, correct);
-  applySRS(curDeck.id, q.id, correct);
+  recordHist(qDeckOf(session.idx).id, q.id, correct);
+  applySRS(qDeckOf(session.idx).id, q.id, correct);
   saveState();
   renderQuestion();
 }
@@ -1204,8 +1246,8 @@ function answerUnknown(){
   if (session.answers[session.idx] !== undefined) return;
   const q = session.list[session.idx];
   session.answers[session.idx] = -1;
-  recordHist(curDeck.id, q.id, false);
-  applySRS(curDeck.id, q.id, false);
+  recordHist(qDeckOf(session.idx).id, q.id, false);
+  applySRS(qDeckOf(session.idx).id, q.id, false);
   saveState();
   renderQuestion();
 }
@@ -1225,12 +1267,12 @@ function renderResult(){
     const p = session.answers[i];
     if (p === undefined) return;
     answered += 1;
-    if (p === q.answer) correctCount += 1; else misses.push({ q: q, picked: p });
+    if (p === q.answer) correctCount += 1; else misses.push({ q: q, picked: p, deckId: session.deckIds ? session.deckIds[i] : curDeck.id });
   });
   // 全体（このリストを通算した最新結果）で表示する：途中から再開しても解いた数が小さくならないように
-  const dh = (state.hist && state.hist[curDeck.id]) || {};
   let wholeAnswered = 0, wholeCorrect = 0;
-  session.list.forEach(q => {
+  session.list.forEach((q, i) => {
+    const dh = (state.hist && state.hist[session.deckIds ? session.deckIds[i] : curDeck.id]) || {};
     const h = dh[q.id];
     if (h && h.seen > 0){ wholeAnswered += 1; if (h.last) wholeCorrect += 1; }
   });
@@ -1244,10 +1286,10 @@ function renderResult(){
     const qd = document.createElement('div'); qd.textContent = m.q.question;
     const ad = document.createElement('div'); ad.className = 'a'; ad.textContent = '正解：' + m.q.choices[m.q.answer];
     div.appendChild(qd); div.appendChild(ad);
-    if (!isFav(curDeck.id, m.q.id)){
+    if (!isFav(m.deckId, m.q.id)){
       const b = document.createElement('button');
       b.textContent = 'お気に入りに登録する';
-      b.addEventListener('click', () => { setFav(curDeck.id, m.q.id, true); b.textContent = '登録しました'; b.disabled = true; });
+      b.addEventListener('click', () => { setFav(m.deckId, m.q.id, true); b.textContent = '登録しました'; b.disabled = true; });
       div.appendChild(b);
     }
     box.appendChild(div);
@@ -1261,7 +1303,8 @@ function renderResult(){
     else if (r.type === 'all'){ list = curDeck.questions.slice(); }
     else if (r.type === 'review'){ list = dueList(curDeck); label = '復習をもう一度'; }
     else if (r.type === 'random'){ list = shuffle(curDeck.questions); }
-    if (list && list.length){ resultRestart = { list: list }; $('btnResRetry').textContent = label; $('btnResRetry').style.display = 'block'; }
+    else if (r.type === 'mix'){ const m = buildMixList(); list = m.list; resultRestart = { list: list, deckIds: m.deckIds }; label = 'もう一度（新しい20問）'; }
+    if (list && list.length){ if (!resultRestart || resultRestart.list !== list) resultRestart = { list: list }; $('btnResRetry').textContent = label; $('btnResRetry').style.display = 'block'; }
     else $('btnResRetry').style.display = 'none';
   } else {
     $('btnResRetry').style.display = 'none';
@@ -1284,7 +1327,7 @@ $('btnPrev').addEventListener('click', prevQuestion);
 $('btnNextQ').addEventListener('click', nextQuestion);
 $('btnStar').addEventListener('click', () => {
   const q = session.list[session.idx];
-  setFav(curDeck.id, q.id, !isFav(curDeck.id, q.id));
+  setFav(qDeckOf(session.idx).id, q.id, !isFav(qDeckOf(session.idx).id, q.id));
   renderQuestionStarOnly();
 });
 function renderQuestionStarOnly(){
@@ -1296,7 +1339,7 @@ function renderQuestionStarOnly(){
 }
 $('btnFavPrompt').addEventListener('click', () => {
   const q = session.list[session.idx];
-  setFav(curDeck.id, q.id, true);
+  setFav(qDeckOf(session.idx).id, q.id, true);
   renderQuestionStarOnly();
 });
 let lastView = 'view-decks';
@@ -1309,14 +1352,14 @@ function goHome(){
 }
 $('hdrHome').addEventListener('click', goHome);
 $('btnDeckHome').addEventListener('click', goHome);
-$('btnQuizBack').addEventListener('click', () => openDeck(curDeck));
-$('btnResTopBack').addEventListener('click', () => openDeck(curDeck));
+$('btnQuizBack').addEventListener('click', () => backFromQuiz());
+$('btnResTopBack').addEventListener('click', () => backFromQuiz());
 $('btnResRetry').addEventListener('click', () => {
   if (!resultRestart || !session) return;
-  startSession(resultRestart.list, session.modeLabel, session.key, session.restart, true);
+  startSession(resultRestart.list, session.modeLabel, session.key, session.restart, true, 0, resultRestart.deckIds || null);
 });
 $('qUnit').addEventListener('click', () => {
-  if (!session) return;
+  if (!session || session.deckIds) return;
   const q = session.list[session.idx];
   if (q && curDeck.summaries && curDeck.summaries[q.unit]) openSummary(q.unit, 'quiz');
 });
@@ -1711,11 +1754,12 @@ $('boardCtxClear').addEventListener('click', () => { boardCtx = null; updateBoar
 $('btnBoardPost').addEventListener('click', boardPost);
 $('btnAskBottom').addEventListener('click', () => {
   const q = session && session.list[session.idx];
-  if (q && curDeck){
+  if (q){
+    const qd = qDeckOf(session.idx);
     boardCtx = {
-      deckId: curDeck.id, qid: q.id,
-      label: deckDisplayName(curDeck) + '｜' + q.unit,
-      context: { deck: deckDisplayName(curDeck), unit: q.unit, question: q.question, choices: q.choices, answer: q.choices[q.answer], explanation: q.explanation || '' }
+      deckId: qd.id, qid: q.id,
+      label: deckDisplayName(qd) + '｜' + q.unit,
+      context: { deck: deckDisplayName(qd), unit: q.unit, question: q.question, choices: q.choices, answer: q.choices[q.answer], explanation: q.explanation || '' }
     };
   }
   openBoard('view-quiz');
