@@ -819,18 +819,18 @@ function startTagEdit(d, main){
   });
   input.addEventListener('blur', () => finish(true));
 }
-const MIX_N = 20;
 function buildMixList(){
-  const pool = [], ids = [];
-  decks.forEach(d => (d.questions || []).forEach(q => { pool.push(q); ids.push(d.id); }));
-  const order = shuffle(pool.map((_, i) => i)).slice(0, MIX_N);
-  return { list: order.map(i => pool[i]), deckIds: order.map(i => ids[i]), total: pool.length };
+  // 全科目の「今日の復習」（期限が来たお気に入り）を混ぜてシャッフルする
+  const list = [], ids = [];
+  decks.forEach(d => dueList(d).forEach(q => { list.push(q); ids.push(d.id); }));
+  const order = shuffle(list.map((_, i) => i));
+  return { list: order.map(i => list[i]), deckIds: order.map(i => ids[i]), total: list.length };
 }
 function startMix(){
   const m = buildMixList();
   if (!m.list.length) return;
   if (!curDeck) curDeck = decks[0];
-  startSession(m.list, '全科目ランダム復習', null, { type: 'mix' }, true, 0, m.deckIds);
+  startSession(m.list, '全科目の復習', null, { type: 'mix' }, true, 0, m.deckIds);
 }
 function renderDeckList(){
   const list = $('deckList'); list.innerHTML = '';
@@ -840,7 +840,7 @@ function renderDeckList(){
     const mc = document.createElement('div');
     mc.className = 'item deckcard mixcard';
     mc.innerHTML = '<div class="deckmain"><div class="ttl">全科目の復習</div><div class="meta"></div></div>';
-    mc.querySelector('.meta').textContent = '全' + m.total + '問からランダムに' + m.list.length + '問出題';
+    mc.querySelector('.meta').textContent = m.list.length ? '今日の復習 ' + m.list.length + '件（全科目ミックス）' : '今日の復習はありません';
     mc.addEventListener('click', startMix);
     list.appendChild(mc);
   }
@@ -1303,7 +1303,7 @@ function renderResult(){
     else if (r.type === 'all'){ list = curDeck.questions.slice(); }
     else if (r.type === 'review'){ list = dueList(curDeck); label = '復習をもう一度'; }
     else if (r.type === 'random'){ list = shuffle(curDeck.questions); }
-    else if (r.type === 'mix'){ const m = buildMixList(); list = m.list; resultRestart = { list: list, deckIds: m.deckIds }; label = 'もう一度（新しい20問）'; }
+    else if (r.type === 'mix'){ const m = buildMixList(); list = m.list; resultRestart = { list: list, deckIds: m.deckIds }; label = 'もう一度'; }
     if (list && list.length){ if (!resultRestart || resultRestart.list !== list) resultRestart = { list: list }; $('btnResRetry').textContent = label; $('btnResRetry').style.display = 'block'; }
     else $('btnResRetry').style.display = 'none';
   } else {
