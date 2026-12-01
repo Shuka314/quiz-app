@@ -1544,8 +1544,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => { if (ghReady() && !syncBusy) syncNow(); });
 
 // ---------- テーマ（単語アプリと同じ配色セット。初期値はソウル） ----------
-let quizTheme = 'souls';
-try { quizTheme = localStorage.getItem('quizTheme') || 'souls'; } catch(e){}
+let quizTheme = 'clear';
+try { quizTheme = localStorage.getItem('quizTheme') || 'clear'; } catch(e){}
 try { if (state.theme && state.theme.name) quizTheme = state.theme.name; } catch(e){}
 function paintTheme(){ document.body.className = quizTheme; const s = $('themeSel'); if (s) s.value = quizTheme; }
 $('themeSel').addEventListener('change', e => { quizTheme = e.target.value; try { localStorage.setItem('quizTheme', quizTheme); } catch(err){} state.theme = { name: quizTheme, ts: Date.now() }; saveState(); paintTheme(); });
