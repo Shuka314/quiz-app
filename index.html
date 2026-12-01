@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>問題アプリ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
 :root{
   --bg:#1e1e1e; --card:#2d2d2d; --border:#404040; --text:#e0e0e0; --muted:#a0a0a0;
@@ -94,6 +97,8 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .post .pmeta{font-size:11px;color:var(--muted);margin-top:6px}
 .post .pans{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;line-height:1.7;font-size:14px;white-space:pre-wrap}
 .post .pwait{margin-top:8px;font-size:12px;color:var(--muted)}
+.katex{font-size:1.06em}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .qqa{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
 .qqa .qa-h{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:2px}
 .qqa .qa-q{font-size:14px;line-height:1.6;white-space:pre-wrap;margin-top:10px}
@@ -968,6 +973,7 @@ function openSummary(unit, from){
   fill('sumPoints', s.points);
   fill('sumTips', s.tips);
   show('view-summary');
+  mathify($('view-summary'));
   window.scrollTo(0, 0);
 }
 $('btnSumStart').addEventListener('click', () => {
@@ -1076,6 +1082,7 @@ function renderQuestion(){
   $('qProg').textContent = (session.idx + 1) + ' / ' + session.list.length;
   $('qBarFill').style.width = session.list.length ? Math.round((session.idx + 1) / session.list.length * 100) + '%' : '0%';
   $('qText').textContent = q.question;
+  mathify($('qText'));
   renderQImg(q);
   const star = $('btnStar');
   star.classList.toggle('on', isFav(curDeck.id, q.id));
@@ -1087,6 +1094,7 @@ function renderQuestion(){
     b.addEventListener('click', () => answer(i));
     box.appendChild(b);
   });
+  mathify(box);
   $('qPanel').classList.remove('on');
   $('btnUnknown').disabled = picked !== undefined;
   $('favPrompt').classList.remove('on');
@@ -1113,6 +1121,7 @@ function showAnswered(q, picked){
   if (note){ trap.style.display = 'block'; trap.innerHTML = '<b>選んだ選択肢について：</b>'; trap.appendChild(document.createTextNode(note)); }
   else trap.style.display = 'none';
   $('qPanel').classList.add('on');
+  mathify($('qPanel'));
   if (!correct && !isFav(curDeck.id, q.id)) $('favPrompt').classList.add('on');
   renderQuestionQA(q);
 }
@@ -1148,6 +1157,7 @@ async function renderQuestionQA(q){
     box.appendChild(ad);
   });
   box.style.display = 'block';
+  mathify(box);
 }
 function answer(i){
   if (session.answers[session.idx] !== undefined) return; // 回答済みは数え直さない
@@ -1502,6 +1512,13 @@ $('themeSel').addEventListener('change', e => { quizTheme = e.target.value; try 
 paintTheme();
 $('ghForm').addEventListener('submit', e => e.preventDefault());
 
+// ---------- 数式表示（KaTeX） ----------
+// デッキや掲示板で \(...\) / \[...\] と書かれた部分を数式として描く。読み込めない環境では原文のまま表示される。
+function mathify(el){
+  if (!el || typeof renderMathInElement !== 'function') return;
+  try { renderMathInElement(el, { delimiters: [ { left: '\\[', right: '\\]', display: true }, { left: '\\(', right: '\\)', display: false } ], throwOnError: false }); } catch(e){}
+}
+
 // ---------- 質問掲示板 ----------
 // 投稿と返信は app-data の quiz_qa/board.json に保存する（端末を変えても残る）。
 // 返信は きなこ が定期的に付ける。アプリ側は投稿と表示だけを行う。
@@ -1568,6 +1585,7 @@ function renderBoard(){
     }
     list.appendChild(div);
   });
+  mathify(list);
 }
 function updateBoardCtx(){
   const chip = $('boardCtx');
