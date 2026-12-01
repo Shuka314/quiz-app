@@ -1227,8 +1227,15 @@ function renderResult(){
     answered += 1;
     if (p === q.answer) correctCount += 1; else misses.push({ q: q, picked: p });
   });
-  $('resScore').textContent = correctCount + ' / ' + answered + ' 問正解';
-  $('resSub').textContent = session.modeLabel + (answered < session.list.length ? '（全' + session.list.length + '問中 ' + answered + '問に回答）' : '');
+  // 全体（このリストを通算した最新結果）で表示する：途中から再開しても解いた数が小さくならないように
+  const dh = (state.hist && state.hist[curDeck.id]) || {};
+  let wholeAnswered = 0, wholeCorrect = 0;
+  session.list.forEach(q => {
+    const h = dh[q.id];
+    if (h && h.seen > 0){ wholeAnswered += 1; if (h.last) wholeCorrect += 1; }
+  });
+  $('resScore').textContent = wholeCorrect + ' / ' + wholeAnswered + ' 問正解';
+  $('resSub').textContent = session.modeLabel + '（全' + session.list.length + '問中 ' + wholeAnswered + '問に回答' + (answered && answered !== wholeAnswered ? '、今回は ' + answered + '問中 ' + correctCount + '問正解' : '') + '）';
   const box = $('resMiss'); box.innerHTML = '';
   $('resMissTitle').style.display = misses.length ? 'block' : 'none';
   misses.forEach(m => {
@@ -1260,6 +1267,7 @@ function renderResult(){
     $('btnResRetry').style.display = 'none';
   }
   show('view-result');
+  mathify($('view-result'));
 }
 
 // ---------- イベント ----------
