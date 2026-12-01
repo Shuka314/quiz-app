@@ -91,6 +91,15 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .boardform .rowbtns{margin-top:8px;display:flex;gap:8px}
 .boardform .rowbtns button{flex:1;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;cursor:pointer}
 .item.post{cursor:default}
+.post summary,.qqa summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+.post summary::-webkit-details-marker,.qqa summary::-webkit-details-marker{display:none}
+.post .ptitle,.qqa .ptitle{flex:1;font-size:15px;font-weight:700;line-height:1.5}
+.qqa .ptitle{font-size:14px}
+.post .pstate,.qqa .pstate{font-size:11px;color:var(--muted);flex:none}
+.post .pchev,.qqa .pchev{color:var(--muted);flex:none;display:inline-flex;transition:transform .15s}
+details[open ] > summary .pchev{transform:rotate(180deg)}
+.post .postbody{margin-top:8px}
+.qqa details.qa{margin-top:6px}
 .post .pctx{font-size:12px;color:var(--accent);margin-bottom:4px}
 .post .pctxq{font-size:12px;color:var(--muted);line-height:1.6;white-space:pre-wrap;margin-bottom:6px}
 .post .pq{font-size:15px;line-height:1.6;white-space:pre-wrap}
@@ -1147,14 +1156,30 @@ async function renderQuestionQA(q){
   h.textContent = 'この問題への質問と返答';
   box.appendChild(h);
   mine.forEach(p => {
+    const det = document.createElement('details');
+    det.className = 'qa';
+    const sum = document.createElement('summary');
+    const t = document.createElement('span');
+    t.className = 'ptitle';
+    t.textContent = postTitle(p);
+    sum.appendChild(t);
+    if (!p.answer){
+      const st = document.createElement('span');
+      st.className = 'pstate';
+      st.textContent = '返信待ち';
+      sum.appendChild(st);
+    }
+    sum.appendChild(chevSpan());
+    det.appendChild(sum);
     const qd = document.createElement('div');
     qd.className = 'qa-q';
     qd.textContent = p.question;
-    box.appendChild(qd);
+    det.appendChild(qd);
     const ad = document.createElement('div');
     ad.className = p.answer ? 'qa-a' : 'qa-wait';
     ad.textContent = p.answer ? p.answer.text : '返信待ち';
-    box.appendChild(ad);
+    det.appendChild(ad);
+    box.appendChild(det);
   });
   box.style.display = 'block';
   mathify(box);
@@ -1543,46 +1568,68 @@ function fmtTs(ts){
   const d = new Date(ts);
   return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
+function postTitle(p){
+  if (p.title) return p.title;
+  const q = (p.question || '').replace(/\s+/g, ' ');
+  return q.length > 28 ? q.slice(0, 28) + '…' : q;
+}
+function chevSpan(){
+  const ch = document.createElement('span');
+  ch.className = 'pchev';
+  ch.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg>';
+  return ch;
+}
 function renderBoard(){
   const list = $('boardList'); list.innerHTML = '';
   const posts = (boardData && boardData.posts) || [];
   if (!posts.length){ list.innerHTML = '<div class="note">まだ投稿がありません。</div>'; return; }
   posts.slice().reverse().forEach(p => {
-    const div = document.createElement('div');
+    const div = document.createElement('details');
     div.className = 'item post';
+    const sum = document.createElement('summary');
+    const t = document.createElement('span');
+    t.className = 'ptitle';
+    t.textContent = postTitle(p);
+    sum.appendChild(t);
+    if (!p.answer){
+      const st = document.createElement('span');
+      st.className = 'pstate';
+      st.textContent = '返信待ち';
+      sum.appendChild(st);
+    }
+    sum.appendChild(chevSpan());
+    div.appendChild(sum);
+    const body = document.createElement('div');
+    body.className = 'postbody';
     if (p.context){
       const c = document.createElement('div');
       c.className = 'pctx';
       c.textContent = p.context.deck + '｜' + p.context.unit;
-      div.appendChild(c);
+      body.appendChild(c);
       const cq = document.createElement('div');
       cq.className = 'pctxq';
       cq.textContent = p.context.question;
-      div.appendChild(cq);
+      body.appendChild(cq);
     }
     const q = document.createElement('div');
     q.className = 'pq';
     q.textContent = p.question;
-    div.appendChild(q);
+    body.appendChild(q);
     const meta = document.createElement('div');
     meta.className = 'pmeta';
     meta.textContent = fmtTs(p.ts);
-    div.appendChild(meta);
+    body.appendChild(meta);
     if (p.answer){
       const a = document.createElement('div');
       a.className = 'pans';
       a.textContent = p.answer.text;
-      div.appendChild(a);
+      body.appendChild(a);
       const am = document.createElement('div');
       am.className = 'pmeta';
       am.textContent = 'きなこの返信 ' + fmtTs(p.answer.ts);
-      div.appendChild(am);
-    } else {
-      const w = document.createElement('div');
-      w.className = 'pwait';
-      w.textContent = '返信待ち';
-      div.appendChild(w);
+      body.appendChild(am);
     }
+    div.appendChild(body);
     list.appendChild(div);
   });
   mathify(list);
