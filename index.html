@@ -116,6 +116,19 @@ details[open ] > summary .pchev{transform:rotate(180deg)}
 .post .pmeta{font-size:11px;color:var(--muted);margin-top:6px}
 .post .pans{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px;line-height:1.7;font-size:14px;white-space:pre-wrap}
 .post .pwait{margin-top:8px;font-size:12px;color:var(--muted)}
+.fu{margin-top:10px;border-top:1px dashed var(--border);padding-top:10px}
+.fu-q{font-size:14px;line-height:1.6;white-space:pre-wrap}
+.fu-q::before{content:'続き. ';color:var(--accent);font-weight:700}
+.fu-a{font-size:14px;line-height:1.7;white-space:pre-wrap;margin-top:2px}
+.fu-a::before{content:'A. ';color:var(--accent);font-weight:700}
+.fu-wait{font-size:12px;color:var(--muted);margin-top:2px}
+.fu-form{margin-top:12px}
+.fu-form textarea{width:100%;box-sizing:border-box;min-height:60px;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font:inherit;font-size:14px;resize:vertical}
+.fu-form button{margin-top:8px;width:100%;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;cursor:pointer}
+.fu-form button:disabled{opacity:.5}
+.pdel{margin-top:14px;background:none;border:1px solid var(--border);color:var(--warning);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.pdel:disabled{opacity:.5}
+.qqa .pmeta{font-size:11px;color:var(--muted);margin-top:6px}
 .katex{font-size:1.06em}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .qqa{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
@@ -1205,6 +1218,7 @@ async function ensureBoard(){
 }
 async function renderQuestionQA(q){
   const box = $('qQA');
+  const openIds = new Set(Array.from(box.querySelectorAll('details[open ]')).map(d => d.dataset.pid));
   box.style.display = 'none'; box.innerHTML = '';
   if (!curDeck || !q) return;
   const ok = await ensureBoard();
@@ -1220,22 +1234,22 @@ async function renderQuestionQA(q){
   mine.forEach(p => {
     const det = document.createElement('details');
     det.className = 'qa';
+    det.dataset.pid = p.id;
     const sum = document.createElement('summary');
     const t = document.createElement('span');
     t.className = 'ptitle';
     t.textContent = postTitle(p);
     sum.appendChild(t);
-    if (!p.answer){
+    if (hasPending(p)){
       const st = document.createElement('span');
       st.className = 'pstate';
       st.textContent = '返信待ち';
       sum.appendChild(st);
-    } else if (isUnread(p)){
-      sum.appendChild(unreadBadge());
     }
+    if (isUnread(p)) sum.appendChild(unreadBadge());
     sum.appendChild(chevSpan());
     det.appendChild(sum);
-    det.addEventListener('toggle', () => { if (det.open && p.answer) markBoardRead(det, p); });
+    det.addEventListener('toggle', () => { if (det.open) markBoardRead(det, p); });
     const qd = document.createElement('div');
     qd.className = 'qa-q';
     qd.textContent = p.question;
@@ -1244,6 +1258,8 @@ async function renderQuestionQA(q){
     ad.className = p.answer ? 'qa-a' : 'qa-wait';
     ad.textContent = p.answer ? p.answer.text : '返信待ち';
     det.appendChild(ad);
+    det.appendChild(buildThread(p, () => renderQuestionQA(q)));
+    if (openIds.has(p.id)) det.open = true;
     box.appendChild(det);
   });
   box.style.display = 'block';
@@ -1651,7 +1667,13 @@ function postTitle(p){
   const q = (p.question || '').replace(/\s+/g, ' ');
   return q.length > 28 ? q.slice(0, 28) + '…' : q;
 }
-function isUnread(p){ return !!p.answer && !(state.boardRead && state.boardRead[p.id]); }
+function fuReadKey(p, f){ return p.id + ':' + f.id; }
+function isUnread(p){
+  const br = state.boardRead || {};
+  if (p.answer && !br[p.id]) return true;
+  return (p.followups || []).some(f => f.answer && !br[fuReadKey(p, f)]);
+}
+function hasPending(p){ return !p.answer || (p.followups || []).some(f => !f.answer); }
 function unreadBadge(){
   const b = document.createElement('span');
   b.className = 'punread';
@@ -1659,9 +1681,12 @@ function unreadBadge(){
   return b;
 }
 function markBoardRead(det, p){
-  if (!state.boardRead[p.id]){ state.boardRead[p.id] = Date.now(); saveState(); }
-  const b = det.querySelector('.punread');
-  if (b) b.remove();
+  if (!state.boardRead) state.boardRead = {};
+  let changed = false;
+  if (p.answer && !state.boardRead[p.id]){ state.boardRead[p.id] = Date.now(); changed = true; }
+  (p.followups || []).forEach(f => { if (f.answer && !state.boardRead[fuReadKey(p, f)]){ state.boardRead[fuReadKey(p, f)] = Date.now(); changed = true; } });
+  if (changed) saveState();
+  det.querySelectorAll('.punread').forEach(b => b.remove());
   updateBoardBtn();
 }
 function updateBoardBtn(){
@@ -1670,6 +1695,96 @@ function updateBoardBtn(){
   const n = (boardData.posts || []).filter(isUnread).length;
   btn.textContent = n ? '質問掲示板（未読' + n + '）' : '質問掲示板';
 }
+// 1つの質問への「続き」（フォローアップ）と、その返信をスレッド状に表示する。末尾に続きを書く欄も付ける
+function buildThread(p, rerender){
+  const wrap = document.createElement('div');
+  (p.followups || []).forEach(f => {
+    const fu = document.createElement('div');
+    fu.className = 'fu';
+    const fq = document.createElement('div');
+    fq.className = 'fu-q';
+    fq.textContent = f.text;
+    fu.appendChild(fq);
+    const fm = document.createElement('div');
+    fm.className = 'pmeta';
+    fm.textContent = fmtTs(f.ts);
+    fu.appendChild(fm);
+    if (f.answer){
+      const fa = document.createElement('div');
+      fa.className = 'fu-a';
+      fa.textContent = f.answer.text;
+      fu.appendChild(fa);
+      const am = document.createElement('div');
+      am.className = 'pmeta';
+      am.textContent = 'きなこの返信 ' + fmtTs(f.answer.ts);
+      fu.appendChild(am);
+    } else {
+      const w = document.createElement('div');
+      w.className = 'fu-wait';
+      w.textContent = '返信待ち';
+      fu.appendChild(w);
+    }
+    wrap.appendChild(fu);
+  });
+  const form = document.createElement('div');
+  form.className = 'fu-form';
+  const ta = document.createElement('textarea');
+  ta.placeholder = '続きの質問や補足を書く';
+  form.appendChild(ta);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = '続きを書く';
+  btn.addEventListener('click', () => boardAddFollowup(p, ta, btn, rerender));
+  form.appendChild(btn);
+  const note = document.createElement('div');
+  note.className = 'note';
+  form.appendChild(note);
+  wrap.appendChild(form);
+  return wrap;
+}
+async function boardAddFollowup(p, ta, btn, rerender){
+  const text = ta.value.trim();
+  if (!text) return;
+  btn.disabled = true; btn.textContent = '送信中…';
+  try {
+    await boardLoad();
+    const cur = boardData.posts.find(x => x.id === p.id);
+    if (!cur) throw new Error('投稿が見つかりませんでした');
+    if (!Array.isArray(cur.followups)) cur.followups = [];
+    cur.followups.push({ id: 'f' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), ts: Date.now(), text: text, answer: null });
+    boardSha = await ghPutFile(BOARD_PATH, boardData, boardSha);
+    boardCacheAt = Date.now();
+    rerender();
+  } catch(e){
+    btn.disabled = false; btn.textContent = '続きを書く';
+    const note = btn.parentElement.querySelector('.note');
+    if (note) note.textContent = '送信に失敗しました（' + e.message + '）。もう一度お試しください。';
+  }
+}
+async function boardDeletePost(p, btn){
+  if (!btn.dataset.armed){
+    btn.dataset.armed = '1';
+    btn.textContent = '本当に削除する？（もう一度タップ）';
+    setTimeout(() => { if (btn.isConnected){ delete btn.dataset.armed; btn.textContent = 'この質問を削除'; } }, 4000);
+    return;
+  }
+  btn.disabled = true; btn.textContent = '削除中…';
+  try {
+    await boardLoad();
+    boardData.posts = boardData.posts.filter(x => x.id !== p.id);
+    boardSha = await ghPutFile(BOARD_PATH, boardData, boardSha);
+    boardCacheAt = Date.now();
+    if (state.boardRead){
+      let changed = false;
+      Object.keys(state.boardRead).forEach(k => { if (k === p.id || k.indexOf(p.id + ':') === 0){ delete state.boardRead[k]; changed = true; } });
+      if (changed) saveState();
+    }
+    renderBoard();
+  } catch(e){
+    btn.disabled = false; delete btn.dataset.armed;
+    btn.textContent = '削除に失敗しました（もう一度タップで再試行）';
+  }
+}
 function chevSpan(){
   const ch = document.createElement('span');
   ch.className = 'pchev';
@@ -1677,28 +1792,30 @@ function chevSpan(){
   return ch;
 }
 function renderBoard(){
-  const list = $('boardList'); list.innerHTML = '';
+  const list = $('boardList');
+  const openIds = new Set(Array.from(list.querySelectorAll('details[open ]')).map(d => d.dataset.pid));
+  list.innerHTML = '';
   const posts = (boardData && boardData.posts) || [];
   if (!posts.length){ list.innerHTML = '<div class="note">まだ投稿がありません。</div>'; return; }
   posts.slice().reverse().forEach(p => {
     const div = document.createElement('details');
     div.className = 'item post';
+    div.dataset.pid = p.id;
     const sum = document.createElement('summary');
     const t = document.createElement('span');
     t.className = 'ptitle';
     t.textContent = postTitle(p);
     sum.appendChild(t);
-    if (!p.answer){
+    if (hasPending(p)){
       const st = document.createElement('span');
       st.className = 'pstate';
       st.textContent = '返信待ち';
       sum.appendChild(st);
-    } else if (isUnread(p)){
-      sum.appendChild(unreadBadge());
     }
+    if (isUnread(p)) sum.appendChild(unreadBadge());
     sum.appendChild(chevSpan());
     div.appendChild(sum);
-    div.addEventListener('toggle', () => { if (div.open && p.answer) markBoardRead(div, p); });
+    div.addEventListener('toggle', () => { if (div.open) markBoardRead(div, p); });
     const body = document.createElement('div');
     body.className = 'postbody';
     if (p.context){
@@ -1729,7 +1846,15 @@ function renderBoard(){
       am.textContent = 'きなこの返信 ' + fmtTs(p.answer.ts);
       body.appendChild(am);
     }
+    body.appendChild(buildThread(p, renderBoard));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'pdel';
+    del.textContent = 'この質問を削除';
+    del.addEventListener('click', () => boardDeletePost(p, del));
+    body.appendChild(del);
     div.appendChild(body);
+    if (openIds.has(p.id)) div.open = true;
     list.appendChild(div);
   });
   mathify(list);
