@@ -374,7 +374,8 @@
       <div class="pal-group" id="noteOpsGroup">
         <button id="tieBtn" title="タイ：次の同じ高さの音と結ぶ／解除（T）">タイ</button>
         <button id="toRestBtn">休符にする</button>
-        <button id="addAfterBtn">＋ 音を追加</button>
+        <button id="addAfterBtn" title="選択中の音の直前に、パレットの音価で音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
+        <button id="barlineBtn" title="選択中の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
         <button id="delBtn" class="danger">削除</button>
       </div>
     </div>
@@ -2458,14 +2459,14 @@ function updateContextBar() {
     if (mg) mg.style.display = 'none';
     if (sep) sep.style.display = 'none';
     if (ng) ng.style.display = '';
-    ['tieBtn', 'toRestBtn', 'delBtn'].forEach(id => { const b = $(id); if (b) b.style.display = 'none'; });
+    ['tieBtn', 'toRestBtn', 'delBtn', 'barlineBtn'].forEach(id => { const b = $(id); if (b) b.style.display = 'none'; });
     const ab = $('addAfterBtn'); if (ab) ab.style.display = '';
   } else { /* single */
     ep.style.display = '';
     if (mg) mg.style.display = '';
     if (sep) sep.style.display = '';
     if (ng) ng.style.display = '';
-    ['tieBtn', 'toRestBtn', 'delBtn', 'addAfterBtn'].forEach(id => { const b = $(id); if (b) b.style.display = ''; });
+    ['tieBtn', 'toRestBtn', 'delBtn', 'addAfterBtn', 'barlineBtn'].forEach(id => { const b = $(id); if (b) b.style.display = ''; });
   }
   if (st === 'range') {
     const r = selRangeIdx();
@@ -2594,12 +2595,55 @@ function provisionalPitch() {
 function addAfter() {
   const base = selNote();
   pushUndo();
-  const nn = { p: base && base.p !== null ? base.p : provisionalPitch(), t: 48 };
-  const at = S.sel >= 0 ? S.sel + 1 : S.notes.length;
+  /* 挿入する音価はパレットで選ばれている音価（入力モードが使う inputDur/付点/三連符の状態）。
+     音程は選択中の音と同じ。選択があればその直前、なければ末尾に入れる */
+  const nn = { p: base && base.p !== null ? base.p : provisionalPitch(), t: inputTicks() };
+  const at = S.sel >= 0 ? S.sel : S.notes.length;
   S.notes.splice(at, 0, nn);
   S.sel = at;
   S.selTo = null;
   renderAll();
+}
+
+/* 付点・三連符を使わない通常分解（全・2分・4分・8分・16分・32分のみ）。
+   割り切れない長さは null を返す */
+function plainRestDecomp(t) {
+  if (t <= 0 || t % 6 !== 0) return null;
+  const out = [];
+  let rem = t;
+  for (const u of [192, 96, 48, 24, 12, 6]) {
+    while (rem >= u) { out.push(u); rem -= u; }
+  }
+  return rem === 0 ? out : null;
+}
+/* 「ここから小節」：選択中の音の直前に休符を入れて現在の小節を満たし、
+   その音を次の小節の先頭にする（後ろは全部ずれる）。弱起小節は弱起の長さで計算する */
+function barlineHere() {
+  const idx = S.sel;
+  if (idx < 0 || !S.notes[idx]) return;
+  const mt = measureTicks();
+  const cap0 = (S.pickupTicks > 0 && S.pickupTicks < mt) ? S.pickupTicks : mt;
+  const measures = buildMeasures();
+  let start = -1, cap = mt;
+  for (let mi = 0; mi < measures.length; mi++) {
+    const seg = measures[mi].find(sg => sg.flat === idx && sg.first);
+    if (seg) { start = seg.start; cap = (mi === 0) ? cap0 : mt; break; }
+  }
+  if (start < 0) return;
+  if (start === 0) { setStatus('すでに小節の先頭です'); return; }
+  const fill = cap - start;
+  const plain = plainRestDecomp(fill);
+  const parts = plain || decompose(fill).map(p => p.t);
+  if (parts.reduce((a, b) => a + b, 0) !== fill) { setStatus('この位置では小節の頭にできません'); return; }
+  pushUndo();
+  const rests = parts.map(t => ({ p: null, t }));
+  S.notes.splice(idx, 0, ...rests);
+  S.sel = idx + rests.length;
+  S.selTo = null;
+  renderAll();
+  const beats = fill / TPB;
+  const bt = Number.isInteger(beats) ? String(beats) : String(Math.round(beats * 100) / 100);
+  setStatus('小節の頭をずらしました（直前に休符 ' + bt + ' 拍分）');
 }
 
 /* ================= 移調・音域 ================= */
@@ -4110,6 +4154,7 @@ function wireEvents() {
   $('toRestBtn').addEventListener('click', toRest);
   $('delBtn').addEventListener('click', delNote);
   $('addAfterBtn').addEventListener('click', addAfter);
+  $('barlineBtn').addEventListener('click', barlineHere);
   /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
   $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
   $('tbRecBtn').addEventListener('click', e => { if (rec) stopRecording(); else startRecording(); e.currentTarget.blur(); });
