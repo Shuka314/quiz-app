@@ -213,6 +213,10 @@
   .cand{border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;background:var(--panel2);color:var(--ink);text-align:left}
   .cand:hover{border-color:var(--accent)}
   .cand.sel{border-color:var(--accent);background:rgba(79,156,249,.18)}
+  .scale-group{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
+  .scale-group + .scale-group{margin-top:4px}
+  .scale-group-head{font-size:13.5px;font-weight:700;color:var(--ink)}
+  .cand .prof{font-size:11px;color:var(--sub)}
   .chip{display:inline-block;padding:3px 10px;border-radius:11px;font-size:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
   .chip.ok{background:rgba(46,125,50,.25);border-color:#4c9950;color:#a5d6a7}
   .chip.ng{background:rgba(198,40,40,.22);border-color:#a3504a;color:#ffab9e}
@@ -463,6 +467,7 @@
   <!-- 分析 -->
   <details class="card">
     <summary>分析</summary>
+    <div class="row"><span class="small">同じ音の並びはグループにまとめています。中心の音の取り方で響きが変わります。</span></div>
     <div class="row" id="scaleCands"></div>
     <div class="row"><span id="keyInfo" class="small"></span></div>
     <div class="row" id="instChips"></div>
@@ -2808,6 +2813,68 @@ function analyzeScale() {
   lastAnalysis = results.slice(0, 3);
   return lastAnalysis;
 }
+/* ---- 分析候補のグループ表示（同じ音の並び＝同じピッチクラス集合でまとめる） ----
+   見出しは「その並びを長調として見た名前」に統一し、候補は「中心の音（グループの
+   長調をドとしたドレミ）＋響き」で表す。専門名は小さく括弧で添える。
+   分析ロジック・確定動作は従来どおりで、ここは表示の組み立てだけ。 */
+const SCALE_BY_TYPE = {};
+SCALES.forEach(s => { SCALE_BY_TYPE[s.type] = s; });
+const CENTER_FLAVOR = {
+  major: '長調の響き',
+  natminor: '短調の響き',
+  harminor: '短調の響き',
+  melminor: '短調の響き',
+  dorian: '短調系で少し明るい響き',
+  mixo: '明るい長調系',
+  majpenta: '長調の五音階',
+  gong: '長調の五音階',
+  shang: '長調系の五音階',
+  jue: '短調系の五音階',
+  zhi: '明るい長調系の五音階',
+  minpenta: '短調の五音階',
+  yu: '短調の五音階',
+};
+function pcSetKeyOf(tonic, sc) {
+  return sc.iv.map(v => (v + tonic) % 12).sort((a, b) => a - b).join(',');
+}
+/* 音集合のキーから「親の長調」の主音を探す。7音集合は長調そのもの、
+   5音集合はメジャーペンタトニックの並びとして照合する。見つからなければ null */
+function parentMajorOf(setKey) {
+  const size = setKey.split(',').length;
+  const ref = size === 7 ? SCALE_BY_TYPE.major : size === 5 ? SCALE_BY_TYPE.majpenta : null;
+  if (!ref) return null;
+  for (let p = 0; p < 12; p++) if (pcSetKeyOf(p, ref) === setKey) return p;
+  return null;
+}
+function groupCandidates(cands) {
+  const groups = [];
+  const byKey = {};
+  cands.forEach(c => {
+    const key = pcSetKeyOf(c.tonic, SCALE_BY_TYPE[c.type]);
+    if (!byKey[key]) { byKey[key] = { key, members: [] }; groups.push(byKey[key]); }
+    byKey[key].members.push(c);
+  });
+  groups.forEach(g => {
+    const size = g.key.split(',').length;
+    const parent = parentMajorOf(g.key);
+    g.maxConf = Math.max.apply(null, g.members.map(m => m.conf));
+    if (parent !== null) {
+      g.parent = parent;
+      g.title = PC_JP[parent] + (size === 5 ? '長調の五音階の並び' : '長調の音の並び');
+    } else {
+      /* 親の長調が取れない集合は、首位候補の従来名を見出しにする */
+      g.parent = g.members[0].tonic;
+      g.title = g.members[0].name + 'の音の並び';
+    }
+  });
+  return groups;
+}
+/* 中心の音を、グループの長調を「ド」としたドレミで表す（筒音作の中心＝1と同じ考え方） */
+function centerNameOf(c, parent) {
+  const rel = ((c.tonic - parent) % 12 + 12) % 12;
+  const idx = MAJOR_STEPS.indexOf(rel);
+  return idx >= 0 ? SOLFEGE[idx] : PC_JP[c.tonic];
+}
 function updateAnalysis() {
   const box = $('scaleCands');
   const hasPitch = S.notes.some(n => n.p !== null);
@@ -2816,12 +2883,21 @@ function updateAnalysis() {
     box.innerHTML = '<span class="small">音を入れるとスケール候補が出ます</span>';
   } else {
     const cands = analyzeScale();
-    cands.forEach((c, i) => {
-      const b = document.createElement('button');
-      b.className = 'cand' + (S.scaleChoice && S.scaleChoice.tonic === c.tonic && S.scaleChoice.type === c.type ? ' sel' : '');
-      b.innerHTML = (i + 1) + '位　' + c.name + '　<b>' + c.conf + '%</b>';
-      b.addEventListener('click', () => { S.keyTonic = c.tonic; S.scaleChoice = { tonic: c.tonic, type: c.type }; renderAll(); });
-      box.appendChild(b);
+    groupCandidates(cands).forEach(g => {
+      const wrap = document.createElement('div');
+      wrap.className = 'scale-group';
+      const h = document.createElement('div');
+      h.className = 'scale-group-head';
+      h.innerHTML = g.title + '　一致 <b>' + g.maxConf + '%</b>';
+      wrap.appendChild(h);
+      g.members.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'cand' + (S.scaleChoice && S.scaleChoice.tonic === c.tonic && S.scaleChoice.type === c.type ? ' sel' : '');
+        b.innerHTML = '中心：' + centerNameOf(c, g.parent) + '（' + (CENTER_FLAVOR[c.type] || '') + '）　<span class="prof">' + c.name + '</span>　<b>' + c.conf + '%</b>';
+        b.addEventListener('click', () => { S.keyTonic = c.tonic; S.scaleChoice = { tonic: c.tonic, type: c.type }; renderAll(); });
+        wrap.appendChild(b);
+      });
+      box.appendChild(wrap);
     });
     if (cands.length && cands[0].weak) {
       const s = document.createElement('span');
