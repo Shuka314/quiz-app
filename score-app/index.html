@@ -81,6 +81,13 @@
   #restBtn{font-size:17px;font-weight:700;padding:26px 10px;flex:0 1 130px;background:rgba(255,202,40,.13);border:2px solid #c9a227;color:#ffd54f;border-radius:12px}
   #recStatus{font-size:15px;font-weight:700;color:var(--ink);min-height:22px}
   .recording{color:var(--warn)!important}
+  .rec-badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub)}
+  .rec-badge.st-count{background:rgba(255,202,40,.15);border-color:#c9a227;color:#ffd54f}
+  .rec-badge.st-rec{background:rgba(198,40,40,.28);border-color:#a3504a;color:#ffab9e;animation:recpulse 1.2s ease-in-out infinite}
+  @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.5}}
+  #recStopBtn.armed{background:#b03a30;border-color:#d35a4e;color:#fff;font-weight:700}
+  #tapCard.live{border-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 6px 18px rgba(0,0,0,.35)}
+  .rec-guide{margin-top:8px;font-size:12.5px;color:var(--ink);background:rgba(198,40,40,.12);border:1px solid #a3504a;border-radius:8px;padding:6px 10px}
   /* detail（運指パネルは小さな紙として浮かせる） */
   #detailGrid{display:flex;flex-wrap:wrap;gap:14px}
   #bigFx{min-width:150px;text-align:center;background:#f7f8f9;border-radius:10px;padding:10px 6px;
@@ -221,7 +228,7 @@
   </section>
 
   <!-- タップ入力 -->
-  <section class="card">
+  <section class="card" id="tapCard">
     <h2>タップ入力（リズムを先に取る）</h2>
     <div class="row">
       <label class="lab">スナップ</label>
@@ -237,13 +244,15 @@
     <div class="row">
       <button id="recBtn" class="primary">● タップ入力を開始</button>
       <button id="recStopBtn" disabled>■ 終了して譜面に入れる</button>
+      <span id="recBadge" class="rec-badge">待機中</span>
       <span id="recStatus"></span>
     </div>
     <div class="row">
       <button id="tapBtn">TAP（音）</button>
       <button id="restBtn">休符</button>
     </div>
-    <div class="small">録音中はスペースキーでもTAPできます。タップした間隔がそのまま音の長さになり、スナップ単位にそろえて譜面へ入れます。音程は仮の音（主音）で入るので、あとから鍵盤で付け替えてください。</div>
+    <div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>R</kbd>・<kbd>F</kbd>＝休符 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了</div>
+    <div class="small">キーボードだけでも操作できます： <kbd>Enter</kbd>で開始／終了、<kbd>Space</kbd>＝TAP、<kbd>R</kbd>・<kbd>F</kbd>＝休符、<kbd>T</kbd>＝テンポ取り。タップした間隔がそのまま音の長さになり、スナップ単位にそろえて譜面へ入れます。音程は仮の音（主音）で入るので、あとから鍵盤で付け替えてください。</div>
   </section>
 
   </div>
@@ -309,9 +318,13 @@
         <tr><td><kbd>Shift</kbd>+<kbd>A</kbd>〜<kbd>G</kbd></td><td>♯付きの音名に変更</td></tr>
         <tr><td><kbd>1</kbd>〜<kbd>6</kbd></td><td>音価を変更（1=全音符 2=2分 3=4分 4=8分 5=16分 6=32分）</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
-        <tr><td><kbd>Space</kbd></td><td>再生／停止（タップ入力中は TAP）</td></tr>
-        <tr><td><kbd>R</kbd></td><td>休符を入れる（タップ入力中は休符タップ、通常時は選択中の音を休符にします）</td></tr>
-        <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>選択中の音を休符にする</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>再生／停止（録音中は TAP＝音）</td></tr>
+        <tr><td><kbd>R</kbd> / <kbd>F</kbd></td><td>休符タップ（録音中）。R は通常時、選択中の音を休符にします</td></tr>
+        <tr><td><kbd>Backspace</kbd></td><td>録音中は最後のタップを取り消し／通常時は選択中の音を休符にする</td></tr>
+        <tr><td><kbd>Delete</kbd></td><td>選択中の音を休符にする（録音中は最後のタップを取り消し）</td></tr>
+        <tr><td><kbd>T</kbd></td><td>テンポをタップで取る（テンポに合わせて数回押すとBPMが設定されます）</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>録音を止める（録音中）／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>JSONで保存</td></tr>
@@ -1121,6 +1134,22 @@ function tapTempo() {
     $('tapTempoInfo').textContent = 'テンポに合わせて続けてタップ…';
   }
 }
+function setRecUI(state) {
+  const b = $('recBadge');
+  if (b) {
+    b.className = 'rec-badge' + (state === 'count' ? ' st-count' : state === 'rec' ? ' st-rec' : '');
+    b.textContent = state === 'count' ? 'カウントイン' : state === 'rec' ? '● 録音中' : '待機中';
+  }
+  $('recGuide').style.display = state === 'idle' ? 'none' : '';
+  $('recStopBtn').classList.toggle('armed', state !== 'idle');
+  $('tapCard').classList.toggle('live', state !== 'idle');
+}
+function undoLastTap() {
+  if (!rec || !rec.taps.length) return;
+  rec.taps.pop();
+  $('recStatus').textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
+  $('recStatus').classList.add('recording');
+}
 function startRecording() {
   const ctx = audio();
   const spb = 60 / S.tempo;
@@ -1143,15 +1172,18 @@ function startRecording() {
     if (now < rec.start) {
       st.textContent = 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.spb)) + ' 拍';
       st.classList.remove('recording');
+      setRecUI('count');
     } else {
       st.textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
       st.classList.add('recording');
+      setRecUI('rec');
     }
   }, 40);
   $('recBtn').disabled = true;
   $('recStopBtn').disabled = false;
   $('recStatus').textContent = metro ? 'カウントイン中…' : '● 録音中（タップ 0 回）';
   $('recStatus').classList.toggle('recording', !metro);
+  setRecUI(metro ? 'count' : 'rec');
 }
 function doTap(isRest) {
   if (!rec) return;
@@ -1172,6 +1204,7 @@ function stopRecording() {
   $('recStopBtn').disabled = true;
   const st = $('recStatus');
   st.classList.remove('recording');
+  setRecUI('idle');
   if (!taps.length) { st.textContent = 'タップがありませんでした'; return; }
   const snapTicks = +$('snapSelect').value;
   const snapBeats = snapTicks / TPB;
@@ -1582,6 +1615,7 @@ function onKeyDown(e) {
     return;
   }
   if (e.altKey) return;
+  if (e.key === 'Escape') { if (rec) { e.preventDefault(); stopRecording(); } return; }
   if (e.key === '?') { e.preventDefault(); if (helpOpen()) closeHelp(); else openHelp(); return; }
   if (helpOpen()) return;
   if (e.code === 'Space') {
@@ -1592,11 +1626,17 @@ function onKeyDown(e) {
     return;
   }
   switch (e.key) {
+    case 'Enter':
+      e.preventDefault();
+      if (e.repeat) return;
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+      if (rec) stopRecording(); else startRecording();
+      return;
     case 'ArrowLeft': e.preventDefault(); moveSel(-1); return;
     case 'ArrowRight': e.preventDefault(); moveSel(1); return;
     case 'ArrowUp': e.preventDefault(); changePitch(e.shiftKey ? 12 : 1); return;
     case 'ArrowDown': e.preventDefault(); changePitch(e.shiftKey ? -12 : -1); return;
-    case 'Delete': case 'Backspace': e.preventDefault(); toRest(); return;
+    case 'Delete': case 'Backspace': e.preventDefault(); if (rec) undoLastTap(); else toRest(); return;
     case '.': toggleDot(); return;
     case '+': transposeAll(1); return;
     case '-': transposeAll(-1); return;
@@ -1606,7 +1646,9 @@ function onKeyDown(e) {
   const k = e.key || '';
   if (!e.shiftKey && DUR_KEYMAP[k]) { setDur(DUR_KEYMAP[k]); return; }
   const lk = k.toLowerCase();
-  if (lk === 'r') { if (rec) doTap(true); else toRest(); return; }
+  if (rec && (lk === 'r' || lk === 'f')) { doTap(true); return; }
+  if (lk === 'r') { toRest(); return; }
+  if (lk === 't') { tapTempo(); return; }
   if (/^[a-g]$/.test(lk)) { setPitchByLetter(lk.toUpperCase(), e.shiftKey); return; }
 }
 
@@ -1675,12 +1717,12 @@ function wireEvents() {
   $('toRestBtn').addEventListener('click', toRest);
   $('delBtn').addEventListener('click', delNote);
   $('addAfterBtn').addEventListener('click', addAfter);
-  /* タップ入力 */
-  $('tapTempoBtn').addEventListener('click', tapTempo);
-  $('recBtn').addEventListener('click', startRecording);
-  $('recStopBtn').addEventListener('click', stopRecording);
-  $('tapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(false); });
-  $('restBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(true); });
+  /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
+  $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
+  $('recBtn').addEventListener('click', e => { startRecording(); e.currentTarget.blur(); });
+  $('recStopBtn').addEventListener('click', e => { stopRecording(); e.currentTarget.blur(); });
+  $('tapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(false); e.currentTarget.blur(); });
+  $('restBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(true); e.currentTarget.blur(); });
   document.addEventListener('keydown', onKeyDown);
   $('helpBtn').addEventListener('click', openHelp);
   $('helpClose').addEventListener('click', closeHelp);
