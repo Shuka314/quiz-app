@@ -19,7 +19,7 @@
   .sticky-top{position:sticky;top:0;z-index:60}
   header.appbar{background:#1d2127;border-bottom:1px solid var(--line);
     box-shadow:0 2px 12px rgba(0,0,0,.5);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
-  /* 五線譜の直上に常時見える細いタップバー */
+  /* 五線譜の直上にある細いタップバー（固定せず通常配置） */
   #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#23272f;border-bottom:1px solid var(--line);
     box-shadow:0 3px 10px rgba(0,0,0,.4);padding:6px 14px}
   #tapBar.live{border-bottom-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 3px 10px rgba(0,0,0,.4)}
@@ -95,7 +95,13 @@
   .wk.dim,.bk.dim{opacity:.38}
   .wk.cur{outline:3px solid var(--accent);outline-offset:-3px}
   .bk.cur{outline:3px solid #64b5f6;outline-offset:-3px}
-  #kbCard.kb-fixed{position:fixed;left:0;right:0;bottom:0;z-index:130;margin:0;border-radius:0;box-shadow:0 -6px 24px rgba(0,0,0,.5);max-height:48vh;overflow-y:auto}
+  #kbCard.kb-fixed{position:fixed;left:0;right:0;bottom:0;z-index:130;margin:0;border-radius:0;box-shadow:0 -6px 24px rgba(0,0,0,.5);max-height:94vh;overflow-y:auto}
+  /* 鍵盤ドック時のリサイズハンドル（固定時のみ表示） */
+  #kbResize{display:none}
+  #kbCard.kb-fixed #kbResize{display:flex;align-items:center;justify-content:center;height:20px;margin:-16px -18px 8px;
+    background:var(--panel2);border-bottom:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
+  #kbResize .kb-grip{width:56px;height:5px;border-radius:3px;background:#5a636e;pointer-events:none}
+  #kbResize:active .kb-grip{background:var(--accent)}
   .measure-hl{position:absolute;top:0;height:126px;background:rgba(79,156,249,.16);pointer-events:none;z-index:0}
   /* 音価パレット */
   .palette{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:var(--panel2);
@@ -191,6 +197,7 @@
   <span style="flex:1"></span>
   <button id="helpBtn" title="キーボードショートカット一覧（? キー）">？ ショートカット</button>
 </header>
+</div>
 <div id="tapBar">
   <button id="tbRecBtn" class="primary">● 録音</button>
   <button id="tbTapBtn">TAP</button>
@@ -214,7 +221,6 @@
   <span id="recStatus"></span>
 </div>
 <div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了（カウントイン中のタップは弱起＝アウフタクトとして取り込まれます）</div>
-</div>
 <main>
 
 
@@ -306,6 +312,7 @@
 
   <!-- 鍵盤 -->
   <section class="card" id="kbCard">
+    <div id="kbResize" title="上下ドラッグで鍵盤の大きさを変えられます"><span class="kb-grip"></span></div>
     <div class="row" style="justify-content:space-between">
       <h2 style="margin:0">鍵盤</h2>
       <span class="row">
@@ -1218,30 +1225,77 @@ function setZoom(z) {
 /* ================= 鍵盤 ================= */
 const KB_LO = 55, KB_HI = 93, WHITE_W = 34;
 const PC_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+/* 鍵盤ドック時のリサイズ倍率（1＝従来サイズ）。localStorage に保存して復元する */
+const KB_SCALE_MIN = 0.55, KB_SCALE_MAX = 2.3;
+let kbScale = 1;
+try {
+  const v = parseFloat(localStorage.getItem('scoreapp.kbScale'));
+  if (isFinite(v) && v >= KB_SCALE_MIN && v <= KB_SCALE_MAX) kbScale = v;
+} catch (e) {}
 function buildKeyboard() {
   const kb = $('kb');
   kb.innerHTML = '';
+  const w = Math.round(WHITE_W * kbScale);
+  const bw = Math.round(22 * kbScale);
+  const wkH = Math.round(112 * kbScale), bkH = Math.round(68 * kbScale);
+  const wkFs = Math.max(7, Math.round(9 * kbScale)), bkFs = Math.max(6, Math.round(8 * kbScale));
   const whites = [];
   for (let m = KB_LO; m <= KB_HI; m++) if ([0, 2, 4, 5, 7, 9, 11].includes(m % 12)) whites.push(m);
-  kb.style.width = (whites.length * WHITE_W) + 'px';
+  kb.style.width = (whites.length * w) + 'px';
+  kb.style.height = Math.round(118 * kbScale) + 'px';
   whites.forEach((m, i) => {
     const el = document.createElement('button');
     el.className = 'wk'; el.dataset.midi = m;
-    el.style.left = (i * WHITE_W) + 'px'; el.style.width = WHITE_W + 'px';
+    el.style.left = (i * w) + 'px'; el.style.width = w + 'px'; el.style.height = wkH + 'px';
     el.innerHTML = '<small>' + PC_NAMES[m % 12] + (m % 12 === 0 ? (Math.floor(m / 12) - 1) : '') + '</small>';
+    el.firstElementChild.style.fontSize = wkFs + 'px';
     el.addEventListener('pointerdown', ev => { ev.preventDefault(); kbPress(m); });
     kb.appendChild(el);
     const nm = m + 1;
     if (nm <= KB_HI && [1, 3, 6, 8, 10].includes(nm % 12)) {
       const b = document.createElement('button');
       b.className = 'bk'; b.dataset.midi = nm;
-      b.style.left = ((i + 1) * WHITE_W - 11) + 'px'; b.style.width = '22px';
+      b.style.left = ((i + 1) * w - bw / 2) + 'px'; b.style.width = bw + 'px'; b.style.height = bkH + 'px';
       b.innerHTML = '<small>' + PC_NAMES[nm % 12] + '</small>';
+      b.firstElementChild.style.fontSize = bkFs + 'px';
       b.addEventListener('pointerdown', ev => { ev.preventDefault(); kbPress(nm); });
       kb.appendChild(b);
     }
   });
   refreshKeyboard();
+}
+/* 倍率を鍵盤へ反映し、ドック時はスペーサー（本文側の余白）も追随させる */
+function applyKbScale(save) {
+  const sc = $('kbScroll');
+  const sl = sc ? sc.scrollLeft : 0;
+  buildKeyboard();
+  if (sc) sc.scrollLeft = sl;
+  const card = $('kbCard'), sp = $('kbSpacer');
+  if (card && sp && card.classList.contains('kb-fixed')) sp.style.height = card.offsetHeight + 'px';
+  if (save) { try { localStorage.setItem('scoreapp.kbScale', String(kbScale)); } catch (e) {} }
+}
+/* ドック時の上端ハンドルを上下ドラッグして鍵盤サイズを変更する */
+function wireKbResize() {
+  const h = $('kbResize');
+  if (!h) return;
+  h.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    try { h.setPointerCapture(ev.pointerId); } catch (e) {}
+    const startY = ev.clientY, startScale = kbScale;
+    const move = e2 => {
+      const ns = Math.min(KB_SCALE_MAX, Math.max(KB_SCALE_MIN, startScale + (startY - e2.clientY) / 118));
+      if (Math.abs(ns - kbScale) > 0.002) { kbScale = ns; applyKbScale(false); }
+    };
+    const up = () => {
+      h.removeEventListener('pointermove', move);
+      h.removeEventListener('pointerup', up);
+      h.removeEventListener('pointercancel', up);
+      applyKbScale(true);
+    };
+    h.addEventListener('pointermove', move);
+    h.addEventListener('pointerup', up);
+    h.addEventListener('pointercancel', up);
+  });
 }
 function currentScalePcs() {
   if (S.scaleChoice) {
@@ -2746,6 +2800,7 @@ function wireEvents() {
   $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
   $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
   $('kbLockBtn').addEventListener('click', () => setKbLock(!$('kbCard').classList.contains('kb-fixed')));
+  wireKbResize();
   $('scaleLockBtn').addEventListener('click', () => {
     scaleLock = !scaleLock;
     try { localStorage.setItem('scoreapp.scaleLock', scaleLock ? '1' : '0'); } catch (e) {}
