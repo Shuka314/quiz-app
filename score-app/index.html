@@ -349,6 +349,7 @@
       <span class="tb-sep"></span>
       <button id="accToggleBtn" title="自動伴奏をメロディと一緒に再生します（分析パネルの「伴奏をつける」で生成）">伴奏</button>
       <select id="accPatternSel" title="伴奏のパターン">
+        <option value="once">小節に1回</option>
         <option value="block">ブロック</option>
         <option value="arp">アルペジオ</option>
       </select>
@@ -566,7 +567,7 @@
         <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
         <tr><td>調性ロック</td><td>鍵盤のボタンと、五線譜の上の編集バーの右端のボタンの2か所にあります（どちらを押しても連動します）。ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
-        <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）のダイアトニック三和音（7thなし）から、メロディに合うコードを小節ごとに自動で選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンはブロック（拍ごとに低音＋和音）／アルペジオ（ルート→3度→5度→3度）から選べます。「伴奏を消す」でコードを全部消せます。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
+        <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）のダイアトニック三和音（7thなし）から、メロディに合うコードを小節ごとに自動で選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンは小節に1回（小節の頭で低音＋和音を1回だけ、既定）／ブロック（拍ごとに低音＋和音）／アルペジオ（ルート→3度→5度→3度）から選べます。「伴奏を消す」でコードを全部消せます。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
         <tr><td>鍵盤の「下に固定」</td><td>鍵盤を画面下部の中央に固定表示します（譜面をスクロールしても常に押せます）。横スクロールは選択中の音が中央に来る位置から始まります。固定中は鍵盤上端のハンドルを上下にドラッグすると、鍵盤全体が下へスライドして隠れます（一番下まで下げてもハンドルの帯だけは残るので、引き上げて戻せます）。スライド位置は保存されます</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>録音を止める（録音中）／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
@@ -3431,10 +3432,11 @@ function skipCurrentTriplet() {
    serialize では measures[].chord に、deserialize ではそこから復元されるので、
    タブ保存・JSON保存・自動保存・GitHub同期のすべてにそのまま乗る。 */
 let accOn = false;
-let accPattern = 'block';
+let accPattern = 'once'; /* 既定は「小節に1回」。保存済みの選択（block/arp/once）があればそれを尊重する */
 try {
   accOn = localStorage.getItem('scoreapp.accOn') === '1';
-  if (localStorage.getItem('scoreapp.accPattern') === 'arp') accPattern = 'arp';
+  const savedAccPattern = localStorage.getItem('scoreapp.accPattern');
+  if (savedAccPattern === 'arp' || savedAccPattern === 'block' || savedAccPattern === 'once') accPattern = savedAccPattern;
 } catch (e) {}
 function saveAccPrefs() {
   try {
@@ -3588,7 +3590,15 @@ function pushAccompanimentTones(tones, baseBeat, spb) {
         if (root + fInt > 63) root -= 12;
         const tri = [root, root + tInt, root + fInt];
         const seq = [root, root + tInt, root + fInt, root + tInt];
-        for (let b = 0; b * TPB < contentTicks; b++) {
+        if (accPattern === 'once') {
+          /* 小節に1回：小節の頭でルート低音＋三和音を1回だけ鳴らし、小節の約9割まで伸ばす。
+             弱起などの短い小節は contentTicks 由来なので、その長さに自然に合う */
+          const dur = (contentTicks / TPB) * spb * 0.9;
+          tones.push({ p: root - 12 - shift, at: startBeat, dur, g: 0.35, acc: true });
+          tri.forEach(mp => tones.push({ p: mp - shift, at: startBeat, dur, g: 0.35, acc: true }));
+        }
+        /* 'once' のときは上の分岐で打ち終わっているので、拍ごとのループは回さない */
+        for (let b = 0; accPattern !== 'once' && b * TPB < contentTicks; b++) {
           const at = startBeat + b * spb;
           const dur = Math.min(spb, ((contentTicks - b * TPB) / TPB) * spb);
           if (accPattern === 'arp') {
@@ -4544,7 +4554,7 @@ function wireEvents() {
       setStatus(accOn ? '伴奏 ON' : '伴奏 OFF');
     }); }
   { const ap = $('accPatternSel'); if (ap) ap.addEventListener('change', () => {
-      accPattern = ap.value === 'arp' ? 'arp' : 'block';
+      accPattern = (ap.value === 'arp' || ap.value === 'block') ? ap.value : 'once';
       saveAccPrefs(); updateAccUI();
     }); }
   $('undoBtn').addEventListener('click', doUndo);
