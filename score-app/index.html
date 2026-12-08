@@ -78,7 +78,6 @@
   /* tap */
   #tapBtn{font-size:26px;font-weight:800;padding:26px 10px;flex:1 1 260px;background:var(--accent);border:2px solid var(--accent);color:#fff;border-radius:12px}
   #tapBtn:active{background:var(--accent-d)}
-  #restBtn{font-size:17px;font-weight:700;padding:26px 10px;flex:0 1 130px;background:rgba(255,202,40,.13);border:2px solid #c9a227;color:#ffd54f;border-radius:12px}
   #recStatus{font-size:15px;font-weight:700;color:var(--ink);min-height:22px}
   .recording{color:var(--warn)!important}
   .rec-badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub)}
@@ -234,8 +233,8 @@
       <label class="lab">スナップ</label>
       <select id="snapSelect">
         <option value="48">4分音符</option>
-        <option value="24" selected>8分音符</option>
-        <option value="12">16分音符</option>
+        <option value="24">8分音符</option>
+        <option value="12" selected>16分音符</option>
       </select>
       <label class="chk"><input type="checkbox" id="metroChk" checked> メトロノーム（1小節カウントイン）</label>
       <button id="tapTempoBtn">テンポをタップで取る</button>
@@ -249,10 +248,9 @@
     </div>
     <div class="row">
       <button id="tapBtn">TAP（音）</button>
-      <button id="restBtn">休符</button>
     </div>
-    <div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>R</kbd>・<kbd>F</kbd>＝休符 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了</div>
-    <div class="small">キーボードだけでも操作できます： <kbd>Enter</kbd>で開始／終了、<kbd>Space</kbd>＝TAP、<kbd>R</kbd>・<kbd>F</kbd>＝休符、<kbd>T</kbd>＝テンポ取り。タップした間隔がそのまま音の長さになり、スナップ単位にそろえて譜面へ入れます。音程は仮の音（主音）で入るので、あとから鍵盤で付け替えてください。</div>
+    <div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了</div>
+    <div class="small">キーボードだけでも操作できます： <kbd>Enter</kbd>で開始／終了、<kbd>Space</kbd>＝TAP、<kbd>T</kbd>＝テンポ取り。タップ1回が音符1つの開始になり、長さは次のタップまでの間隔をスナップ単位にそろえたものになります。押したリズムがそのまま音符に細分化されます。音程は仮の音（主音）で入るので、あとから鍵盤で付け替えてください。休符は、後から音を選んで <kbd>Delete</kbd> キー（または「休符にする」ボタン）で入れられます。</div>
   </section>
 
   </div>
@@ -320,7 +318,7 @@
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
         <tr><td><kbd>Space</kbd></td><td>再生／停止（録音中は TAP＝音）</td></tr>
-        <tr><td><kbd>R</kbd> / <kbd>F</kbd></td><td>休符タップ（録音中）。R は通常時、選択中の音を休符にします</td></tr>
+        <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする（録音中は無効）</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>録音中は最後のタップを取り消し／通常時は選択中の音を休符にする</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>選択中の音を休符にする（録音中は最後のタップを取り消し）</td></tr>
         <tr><td><kbd>T</kbd></td><td>テンポをタップで取る（テンポに合わせて数回押すとBPMが設定されます）</td></tr>
@@ -1185,11 +1183,11 @@ function startRecording() {
   $('recStatus').classList.toggle('recording', !metro);
   setRecUI(metro ? 'count' : 'rec');
 }
-function doTap(isRest) {
+function doTap() {
   if (!rec) return;
   const t = audio().currentTime;
   if (t < rec.start - 0.03) return;
-  rec.taps.push({ t, rest: !!isRest });
+  rec.taps.push({ t });
   $('recStatus').textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
   $('recStatus').classList.add('recording');
 }
@@ -1211,7 +1209,6 @@ function stopRecording() {
   const base = metro ? start : taps[0].t;
   const events = taps.map(tp => ({
     onset: Math.max(0, Math.round(((tp.t - base) / spb) / snapBeats) * snapBeats),
-    rest: tp.rest,
   })).sort((a, b) => a.onset - b.onset);
   const uniq = [];
   events.forEach(ev => { if (!uniq.length || ev.onset > uniq[uniq.length - 1].onset) uniq.push(ev); });
@@ -1224,7 +1221,7 @@ function stopRecording() {
     const next = (i + 1 < uniq.length) ? uniq[i + 1].onset : Math.max(endBeat, ev.onset + snapBeats);
     let durBeats = next - ev.onset;
     if (durBeats <= 0) durBeats = snapBeats;
-    notes.push({ p: ev.rest ? null : prov, t: Math.round(durBeats * TPB) });
+    notes.push({ p: prov, t: Math.round(durBeats * TPB) });
   });
   pushUndo();
   const startIdx = S.notes.length;
@@ -1620,7 +1617,7 @@ function onKeyDown(e) {
   if (helpOpen()) return;
   if (e.code === 'Space') {
     e.preventDefault();
-    if (rec) doTap(false);
+    if (rec) doTap();
     else if (play) stopPlayback();
     else startPlayback();
     return;
@@ -1646,7 +1643,7 @@ function onKeyDown(e) {
   const k = e.key || '';
   if (!e.shiftKey && DUR_KEYMAP[k]) { setDur(DUR_KEYMAP[k]); return; }
   const lk = k.toLowerCase();
-  if (rec && (lk === 'r' || lk === 'f')) { doTap(true); return; }
+  if (rec && (lk === 'r' || lk === 'f')) return; /* 録音中は休符タップ廃止のため無効 */
   if (lk === 'r') { toRest(); return; }
   if (lk === 't') { tapTempo(); return; }
   if (/^[a-g]$/.test(lk)) { setPitchByLetter(lk.toUpperCase(), e.shiftKey); return; }
@@ -1721,8 +1718,7 @@ function wireEvents() {
   $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
   $('recBtn').addEventListener('click', e => { startRecording(); e.currentTarget.blur(); });
   $('recStopBtn').addEventListener('click', e => { stopRecording(); e.currentTarget.blur(); });
-  $('tapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(false); e.currentTarget.blur(); });
-  $('restBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(true); e.currentTarget.blur(); });
+  $('tapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(); e.currentTarget.blur(); });
   document.addEventListener('keydown', onKeyDown);
   $('helpBtn').addEventListener('click', openHelp);
   $('helpClose').addEventListener('click', closeHelp);
