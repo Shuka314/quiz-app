@@ -347,6 +347,12 @@
         <option value="flute">フルート風</option>
       </select>
       <span class="tb-sep"></span>
+      <button id="accToggleBtn" title="自動伴奏をメロディと一緒に再生します（分析パネルの「伴奏をつける」で生成）">伴奏</button>
+      <select id="accPatternSel" title="伴奏のパターン">
+        <option value="block">ブロック</option>
+        <option value="arp">アルペジオ</option>
+      </select>
+      <span class="tb-sep"></span>
       <button id="inputModeBtn" title="音符入力モード (N)">✎ 入力</button>
       <button id="selToEndBtn" title="選択中の音から最後までを選択します（Shift+End）">⇥ 後半を選択</button>
       <span id="inputInfo" class="small"></span>
@@ -380,6 +386,8 @@
         <button class="ornbtn" data-orn="mordent" title="モルデント"><svg viewBox="0 0 26 20" aria-hidden="true"><polyline points="2,13 7,5 12,13 17,5 22,13" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="2" x2="12" y2="17" stroke="currentColor" stroke-width="2"/></svg></button>
         <button class="ornbtn" data-orn="turn" title="ターン"><svg viewBox="0 0 26 20" aria-hidden="true"><path d="M3 13 C6 5 10 5 12.5 10 C15 15 19 15 22 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       </div>
+      <span style="flex:1"></span>
+      <button id="scaleLockBtn2" title="ONにすると ↑↓キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります">🔒 調性ロック</button>
     </div>
     <div class="palette" id="editPalette">
       <div class="pal-group" id="measureGroup">
@@ -472,6 +480,11 @@
     <div class="row"><span id="keyInfo" class="small"></span></div>
     <div class="row" id="instChips"></div>
     <div id="rangeInfo"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="genChordsBtn" title="メロディに合うコードを、調のダイアトニック三和音から小節ごとに自動でつけます">伴奏をつける</button>
+      <button id="clearChordsBtn" class="danger" title="生成したコード（伴奏）を全部消します">伴奏を消す</button>
+    </div>
+    <div class="row"><span id="chordProg" class="small" style="word-break:break-all"></span></div>
   </details>
 
   <!-- 入出力 -->
@@ -552,7 +565,8 @@
         <tr><td>範囲選択中の移調</td><td>範囲の音程移動はキー操作です：<kbd>↑</kbd><kbd>↓</kbd>で半音、<kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>でオクターブ（装飾音も主音に付いて動きます）</td></tr>
         <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
-        <tr><td>調性ロック（鍵盤のボタン）</td><td>ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
+        <tr><td>調性ロック</td><td>鍵盤のボタンと、五線譜の上の編集バーの右端のボタンの2か所にあります（どちらを押しても連動します）。ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
+        <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）のダイアトニック三和音（7thなし）から、メロディに合うコードを小節ごとに自動で選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンはブロック（拍ごとに低音＋和音）／アルペジオ（ルート→3度→5度→3度）から選べます。「伴奏を消す」でコードを全部消せます。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
         <tr><td>鍵盤の「下に固定」</td><td>鍵盤を画面下部の中央に固定表示します（譜面をスクロールしても常に押せます）。横スクロールは選択中の音が中央に来る位置から始まります。固定中は鍵盤上端のハンドルを上下にドラッグすると、鍵盤全体が下へスライドして隠れます（一番下まで下げてもハンドルの帯だけは残るので、引き上げて戻せます）。スライド位置は保存されます</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>録音を止める（録音中）／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
@@ -844,6 +858,7 @@ let S = {
   tempo: 100,
   timeSig: '4/4',
   notes: [],            /* flat: {p: midi|null, t: ticks, tie?: true} */
+  chords: {},           /* 小節番号（0始まり）→ コードシンボル文字列（例 'Dm'）。自動伴奏で生成 */
   pickupTicks: 0,       /* 先頭が弱起（アウフタクト）小節のとき、その小節の長さ(ticks)。0=なし */
   sel: -1,
   selTo: null,          /* 範囲選択の終端（null=単一選択） */
@@ -914,8 +929,8 @@ function buildMeasures() {
 }
 /* データモデル形式へ */
 function serialize() {
-  const measures = buildMeasures().map(segs => ({
-    chord: '',
+  const measures = buildMeasures().map((segs, mi) => ({
+    chord: (S.chords && S.chords[mi]) || '',
     notes: segs.map(sg => {
       const o = { pitch: sg.p, start: sg.start / TPB, duration: sg.t / TPB };
       if (sg.last && S.notes[sg.flat] && S.notes[sg.flat].tie) o.tie = true;
@@ -947,6 +962,10 @@ function deserialize(obj) {
   S.scaleChoice = obj.scaleChoice || null;
   if (obj.preset && PRESETS[S.instrument].some(p => p.id === obj.preset)) S.preset[S.instrument] = obj.preset;
   S.notes = [];
+  S.chords = {};
+  obj.measures.forEach((m, mi) => {
+    if (m && typeof m.chord === 'string' && m.chord && parseChordSymbol(m.chord)) S.chords[mi] = m.chord;
+  });
   for (const m of obj.measures) {
     const ns = (m.notes || []).slice().sort((a, b) => (a.start || 0) - (b.start || 0));
     for (const n of ns) {
@@ -1145,8 +1164,12 @@ function renderStaff() {
     under.className = 'underlay'; under.style.height = underHeight() + 'px';
     sysDiv.appendChild(staffDiv); sysDiv.appendChild(under);
     zb.appendChild(sysDiv);
+    /* この段にコードが付いた小節があれば、五線を少し下げて上にコード名の行を作る */
+    const sysChord = mis.some(mi => S.chords && S.chords[mi]);
+    const staveY = sysChord ? 24 : 6;
+    const sysH = sysChord ? 144 : 126;
     const renderer = new VF.Renderer(staffDiv, VF.Renderer.Backends.SVG);
-    renderer.resize(totalW, 126);
+    renderer.resize(totalW, sysH);
     const ctx = renderer.getContext();
     let x = 0, elOffset = 0;
     const sysPieces = [];
@@ -1154,13 +1177,23 @@ function renderStaff() {
     const sysStaves = [];
     mis.forEach((mi, k) => {
       const segs = measures[mi];
-      const stave = new VF.Stave(x, 6, mws[mi]);
+      const stave = new VF.Stave(x, staveY, mws[mi]);
       if (k === 0) {
         stave.addClef('treble');
         if (key.spec) { try { stave.addKeySignature(key.spec); } catch (e) {} }
         if (sysIdx === 0) { try { stave.addTimeSignature(S.timeSig); } catch (e) {} }
       }
       stave.setContext(ctx).draw();
+      /* コード名を小節の五線の上に描く（SVG内なのでズーム・段組みに追随する） */
+      if (S.chords && S.chords[mi]) {
+        try {
+          ctx.save();
+          ctx.setFont('Arial', 13, 'bold');
+          ctx.setFillStyle('#4f9cf9');
+          ctx.fillText(S.chords[mi], x + 5, staveY - 8);
+          ctx.restore();
+        } catch (e) {}
+      }
       sysStaves.push(stave);
       const built = buildMeasureNotes(segs, key);
       const voice = makeVoice(beatsPerMeasure());
@@ -1228,6 +1261,7 @@ function renderStaff() {
         const hl = document.createElement('div');
         hl.className = 'measure-hl';
         hl.style.left = st.getX() + 'px'; hl.style.width = st.getWidth() + 'px';
+        hl.style.height = sysH + 'px';
         sysDiv.appendChild(hl);
       });
     }
@@ -2205,6 +2239,7 @@ function renderAll() {
   refreshKeyboard();
   updateDetail();
   updateAnalysis();
+  updateAccUI();
   syncTapBar();
   updateJianpu();
   saveLocal();
@@ -3391,6 +3426,184 @@ function skipCurrentTriplet() {
   else closeTripletSuggests();
 }
 
+/* ================= 自動伴奏（コード生成・表示・再生） =================
+   S.chords は「小節番号（0始まり）→ コードシンボル（例 'Dm'）」のマップ。
+   serialize では measures[].chord に、deserialize ではそこから復元されるので、
+   タブ保存・JSON保存・自動保存・GitHub同期のすべてにそのまま乗る。 */
+let accOn = false;
+let accPattern = 'block';
+try {
+  accOn = localStorage.getItem('scoreapp.accOn') === '1';
+  if (localStorage.getItem('scoreapp.accPattern') === 'arp') accPattern = 'arp';
+} catch (e) {}
+function saveAccPrefs() {
+  try {
+    localStorage.setItem('scoreapp.accOn', accOn ? '1' : '0');
+    localStorage.setItem('scoreapp.accPattern', accPattern);
+  } catch (e) {}
+}
+/* コードシンボル（'C' 'Dm' 'Bdim' 'Bb' 'F#m' など）を {root(pc), q, pcs} に分解する */
+function parseChordSymbol(sym) {
+  const m = /^([A-G])(#|b)?(m)?(dim|°)?$/.exec(String(sym || '').trim());
+  if (!m) return null;
+  let pc = LETTER_SEMI[m[1]];
+  if (m[2] === '#') pc += 1; else if (m[2] === 'b') pc -= 1;
+  pc = ((pc % 12) + 12) % 12;
+  const q = m[4] ? 'dim' : (m[3] ? 'min' : 'maj');
+  const third = q === 'maj' ? 4 : 3;
+  const fifth = q === 'dim' ? 6 : 7;
+  return { root: pc, q, pcs: [pc, (pc + third) % 12, (pc + fifth) % 12] };
+}
+/* スケール種別 → コード生成に使う親スケール（主音pc＋長調/短調）。
+   モード類は親長調に、五音階はその親の長調/短調に読み替える */
+function chordParentOf(tonic, type) {
+  const t = ((tonic % 12) + 12) % 12;
+  switch (type) {
+    case 'natminor': case 'harminor': case 'melminor': case 'minpenta': case 'yu':
+      return { tonic: t, minor: true };
+    case 'dorian': case 'shang':
+      return { tonic: (t + 10) % 12, minor: false };  /* 親長調は全音下 */
+    case 'mixo': case 'zhi':
+      return { tonic: (t + 5) % 12, minor: false };   /* 親長調は4度下 */
+    case 'jue':
+      return { tonic: (t + 8) % 12, minor: false };   /* 親長調は長3度下 */
+    default: /* major, majpenta, gong など */
+      return { tonic: t, minor: false };
+  }
+}
+/* 親スケールのダイアトニック三和音（長調 I ii iii IV V vi vii°／短調 i ii° III iv V VI vii°） */
+function diatonicChords(tonic, minor) {
+  const steps = minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  const tmpl = minor
+    ? [[0, 3, 7], [0, 3, 6], [0, 4, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7], [0, 3, 6]]
+    : [[0, 4, 7], [0, 3, 7], [0, 3, 7], [0, 4, 7], [0, 4, 7], [0, 3, 7], [0, 3, 6]];
+  const preferFlat = (minor ? [0, 2, 3, 5, 7, 10] : [1, 3, 5, 6, 8, 10]).includes(((tonic % 12) + 12) % 12);
+  const names = preferFlat ? FLAT_NAMES : SHARP_NAMES;
+  const chords = tmpl.map((iv, d) => {
+    const root = (((tonic + steps[d]) % 12) + 12) % 12;
+    const q = iv[2] === 6 ? 'dim' : (iv[1] === 3 ? 'min' : 'maj');
+    return {
+      root, q,
+      sym: names[root] + (q === 'min' ? 'm' : q === 'dim' ? 'dim' : ''),
+      pcs: iv.map(v => (((root + v) % 12) + 12) % 12),
+    };
+  });
+  return { chords, scaleSet: new Set(steps.map(s => (((tonic + s) % 12) + 12) % 12)) };
+}
+/* メロディから小節ごとにコードを自動生成する */
+function generateChords() {
+  if (!S.notes.some(n => n.p !== null)) { setStatus('音が無いので伴奏を作れません'); return; }
+  let src = null;
+  if (S.scaleChoice) src = { tonic: S.scaleChoice.tonic, type: S.scaleChoice.type };
+  else {
+    const cands = analyzeScale();
+    if (cands.length) src = { tonic: cands[0].tonic, type: cands[0].type };
+  }
+  if (!src) { setStatus('調が決められないので伴奏を作れません'); return; }
+  const parent = chordParentOf(src.tonic, src.type);
+  const table = diatonicChords(parent.tonic, parent.minor);
+  const measures = buildMeasures();
+  const out = {};
+  let prev = null;
+  measures.forEach((segs, mi) => {
+    const w = new Array(12).fill(0);
+    let any = false;
+    segs.forEach(sg => {
+      if (sg.p === null) return;
+      any = true;
+      let weight = sg.t;
+      if (sg.start === 0) weight *= 1.6;             /* 小節の頭は強め */
+      else if (sg.start % TPB === 0) weight *= 1.25; /* 拍の頭 */
+      w[((sg.p % 12) + 12) % 12] += weight;
+    });
+    if (!any) { /* 休符だけの小節は前のコードを引き継ぐ（無ければ主和音） */
+      const sym = prev || table.chords[0].sym;
+      out[mi] = sym; prev = sym;
+      return;
+    }
+    let best = null, bestScore = -Infinity;
+    table.chords.forEach(c => {
+      let s = 0;
+      for (let pc = 0; pc < 12; pc++) {
+        if (!w[pc]) continue;
+        if (c.pcs.includes(pc)) s += w[pc] * (pc === c.root ? 1.25 : 1);
+        else if (!table.scaleSet.has(pc)) s -= w[pc] * 0.6;
+      }
+      if (prev === c.sym) s += 30; /* 継続ボーナス：コードが小節ごとに暴れないように */
+      if (s > bestScore) { bestScore = s; best = c; }
+    });
+    out[mi] = best.sym; prev = best.sym;
+  });
+  S.chords = out;
+  accOn = true; saveAccPrefs();
+  renderStaff(); updateAccUI(); saveLocal();
+  setStatus('伴奏をつけました：' + Object.keys(out).sort((a, b) => a - b).map(k => out[k]).join(' → '));
+}
+function clearChords() {
+  if (!S.chords || !Object.keys(S.chords).length) return;
+  S.chords = {};
+  renderStaff(); updateAccUI(); saveLocal();
+  setStatus('伴奏を消しました');
+}
+/* 伴奏まわりのUI（再生トグル・パターン・進行表示・ボタン有効化）を現在状態に合わせる */
+function updateAccUI() {
+  const has = !!(S.chords && Object.keys(S.chords).length);
+  const tg = $('accToggleBtn');
+  if (tg) { tg.classList.toggle('on', accOn && has); tg.disabled = !has; }
+  const ps = $('accPatternSel');
+  if (ps) { ps.value = accPattern; ps.disabled = !has; }
+  const cc = $('clearChordsBtn');
+  if (cc) cc.disabled = !has;
+  const gc = $('genChordsBtn');
+  if (gc) gc.disabled = !S.notes.some(n => n.p !== null);
+  const cp = $('chordProg');
+  if (cp) {
+    if (!has) cp.textContent = '';
+    else {
+      const n = buildMeasures().length;
+      const parts = [];
+      for (let mi = 0; mi < n; mi++) parts.push(S.chords[mi] || '—');
+      cp.textContent = '伴奏：' + parts.join(' → ');
+    }
+  }
+}
+/* 伴奏の再生トーンを tones へ追加する（buildPlayTones から呼ぶ）。
+   at/dur はメロディと同じ「秒」タイムライン。音量は控えめ（g: 0.35）。
+   伴奏は絶対音高（C3〜C4あたり）で鳴らすので、楽器の実音オクターブ分を打ち消す */
+function pushAccompanimentTones(tones, baseBeat, spb) {
+  if (!accOn || !S.chords || !Object.keys(S.chords).length) return;
+  const shift = SOUND_OCTAVE[S.instrument] || 0;
+  const measures = buildMeasures();
+  let mStartTicks = 0;
+  measures.forEach((segs, mi) => {
+    const contentTicks = segs.reduce((a, sg) => a + sg.t, 0);
+    const sym = S.chords[mi];
+    if (sym && contentTicks > 0) {
+      const info = parseChordSymbol(sym);
+      const startBeat = (mStartTicks / TPB) * spb;
+      if (info && startBeat >= baseBeat - 1e-9) {
+        const tInt = info.q === 'maj' ? 4 : 3;
+        const fInt = info.q === 'dim' ? 6 : 7;
+        let root = 48 + info.root;
+        if (root + fInt > 63) root -= 12;
+        const tri = [root, root + tInt, root + fInt];
+        const seq = [root, root + tInt, root + fInt, root + tInt];
+        for (let b = 0; b * TPB < contentTicks; b++) {
+          const at = startBeat + b * spb;
+          const dur = Math.min(spb, ((contentTicks - b * TPB) / TPB) * spb);
+          if (accPattern === 'arp') {
+            tones.push({ p: seq[b % 4] - shift, at, dur, g: 0.35, acc: true });
+          } else {
+            tones.push({ p: root - 12 - shift, at, dur, g: 0.35, acc: true });
+            tri.forEach(mp => tones.push({ p: mp - shift, at, dur, g: 0.35, acc: true }));
+          }
+        }
+      }
+    }
+    mStartTicks += contentTicks;
+  });
+}
+
 /* ================= 再生 ================= */
 let play = null;
 function setElFill(el, color) {
@@ -3480,6 +3693,8 @@ function buildPlayTones(startIdx) {
     sched.push({ i, start: beat, dur });
     beat += dur;
   });
+  /* 伴奏トーンを追加（総時間 totalBeat は変えない）。開始位置より前の小節は入れない */
+  pushAccompanimentTones(tones, baseBeat, spb);
   /* 途中から再生のときは、開始位置を 0 に詰める（詰めないと前半の長さだけ無音が入る） */
   if (baseBeat > 0) {
     tones.forEach(t => { t.at -= baseBeat; });
@@ -3487,6 +3702,8 @@ function buildPlayTones(startIdx) {
     beat -= baseBeat;
     minAt = tones.reduce((m, t) => Math.min(m, t.at), 0);
   }
+  /* 伴奏と混ざってもスケジューラが時刻順に拾えるよう、開始時刻で安定ソートする */
+  tones.sort((a, b) => a.at - b.at);
   return { tones, sched, totalBeat: beat, minAt };
 }
 /* ルックアヘッド方式の再生：25ms間隔のタイマーで、現在時刻から0.15秒先までの
@@ -3518,10 +3735,17 @@ function startPlayback(forceStart) {
       const tt = play.tStart + tn.at;
       if (tt > horizon) break;
       let pd = tn.dur;
-      const nxt = play.tones[play.nextTone + 1];
-      if (nxt) { /* 次の音の開始12ms前には必ず終わらせる（最小の隙間を確保し、同音連打の位相ぶつかりを避ける） */
-        const maxD = (nxt.at - tn.at) - 0.012;
-        if (maxD > 0.02 && maxD < pd) pd = maxD;
+      /* 次の音の開始12ms前には必ず終わらせる（最小の隙間を確保し、同音連打の位相ぶつかりを避ける）。
+         ただし隙間の計算は「同じ流れ（メロディ同士／伴奏同士）」の中だけで行う。
+         伴奏の音が割り込んでメロディの長い音を途中で切ってしまわないように */
+      for (let k = play.nextTone + 1; k < play.tones.length; k++) {
+        const cand = play.tones[k];
+        if (!!cand.acc === !!tn.acc) {
+          const maxD = (cand.at - tn.at) - 0.012;
+          if (maxD > 0.02 && maxD < pd) pd = maxD;
+          break;
+        }
+        if (cand.at - tn.at - 0.012 >= pd) break;
       }
       playTone(tn.p, pd, tt, tn.g).forEach(o => play.oscs.push(o));
       play.nextTone++;
@@ -3923,10 +4147,26 @@ function stepRangePitch(dir) {
   renderAll();
 }
 function updateScaleLockUI() {
-  const btn = $('scaleLockBtn'); if (!btn) return;
-  btn.classList.toggle('on', scaleLock);
+  const btn = $('scaleLockBtn');
+  if (btn) btn.classList.toggle('on', scaleLock);
+  /* 上部固定バー側のトグルも同じ状態に同期する */
+  const btn2 = $('scaleLockBtn2');
+  if (btn2) {
+    btn2.classList.toggle('on', scaleLock);
+    btn2.textContent = scaleLock ? '🔒 調性ロック ON' : '🔒 調性ロック';
+    btn2.title = scaleLock
+      ? ('調性ロック ON：' + keyNameDual(scaleTonicPc(), scaleTypeName()) + ' の音だけをたどります（↑↓キーとドラッグ）')
+      : 'ONにすると ↑↓キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります';
+  }
   const info = $('scaleLockInfo');
   if (info) info.textContent = scaleLock ? ('ON：' + keyNameDual(scaleTonicPc(), scaleTypeName()) + ' の音だけ') : '';
+}
+/* 調性ロックの切り替え（鍵盤付近のボタンと上部固定バーのボタンで共有） */
+function toggleScaleLock() {
+  scaleLock = !scaleLock;
+  try { localStorage.setItem('scoreapp.scaleLock', scaleLock ? '1' : '0'); } catch (e) {}
+  updateScaleLockUI();
+  setStatus(scaleLock ? '調性ロック ON：↑↓キーとドラッグはスケールの音だけをたどります' : '調性ロック OFF');
 }
 
 /* ===== タイの選択 ===== */
@@ -4294,12 +4534,19 @@ function wireEvents() {
   $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
   $('kbLockBtn').addEventListener('click', () => setKbLock(!$('kbCard').classList.contains('kb-fixed')));
   wireKbHandle();
-  $('scaleLockBtn').addEventListener('click', () => {
-    scaleLock = !scaleLock;
-    try { localStorage.setItem('scoreapp.scaleLock', scaleLock ? '1' : '0'); } catch (e) {}
-    updateScaleLockUI();
-    setStatus(scaleLock ? '調性ロック ON：↑↓キーとドラッグはスケールの音だけをたどります' : '調性ロック OFF');
-  });
+  $('scaleLockBtn').addEventListener('click', toggleScaleLock);
+  { const b2 = $('scaleLockBtn2'); if (b2) b2.addEventListener('click', toggleScaleLock); }
+  { const gb = $('genChordsBtn'); if (gb) gb.addEventListener('click', generateChords); }
+  { const cb = $('clearChordsBtn'); if (cb) cb.addEventListener('click', clearChords); }
+  { const at = $('accToggleBtn'); if (at) at.addEventListener('click', () => {
+      if (!S.chords || !Object.keys(S.chords).length) return;
+      accOn = !accOn; saveAccPrefs(); updateAccUI();
+      setStatus(accOn ? '伴奏 ON' : '伴奏 OFF');
+    }); }
+  { const ap = $('accPatternSel'); if (ap) ap.addEventListener('change', () => {
+      accPattern = ap.value === 'arp' ? 'arp' : 'block';
+      saveAccPrefs(); updateAccUI();
+    }); }
   $('undoBtn').addEventListener('click', doUndo);
   $('redoBtn').addEventListener('click', doRedo);
   $('inputModeBtn').addEventListener('click', e => { toggleInputMode(); e.currentTarget.blur(); });
@@ -4310,7 +4557,7 @@ function wireEvents() {
   $('clearBtn').addEventListener('click', () => {
     if (!S.notes.length) return;
     pushUndo();
-    S.notes = []; S.sel = -1; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null; S.useAlt = {}; S.pickupTicks = 0;
+    S.notes = []; S.sel = -1; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null; S.useAlt = {}; S.pickupTicks = 0; S.chords = {};
     renderAll();
   });
   document.querySelectorAll('#durRow [data-dur]').forEach(b =>
