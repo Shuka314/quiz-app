@@ -23,14 +23,14 @@
   .tb-sep{width:1px;align-self:stretch;background:var(--line);margin:2px 1px;flex:0 0 auto}
   header.appbar input[type=text]{font-size:15px;padding:5px 8px;min-width:200px}
   header.appbar .lab{color:var(--sub)}
-  main{max-width:1300px;margin:0 auto;padding:12px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;
+  main{max-width:1300px;margin:0 auto;padding:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;
     box-shadow:0 3px 12px rgba(0,0,0,.35)}
   .card h2{font-size:13px;letter-spacing:.05em;margin:0 0 9px;color:#cfd6dd;border-bottom:1px solid var(--line);padding-bottom:6px}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;align-items:start}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
   .layout .card:last-child{margin-bottom:0}
   @media (max-width:980px){.layout{grid-template-columns:1fr}}
-  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
   .row + .row{margin-top:8px}
   label.lab,.lab{font-size:12px;color:var(--sub);margin-right:2px}
   select,input[type=number],input[type=text],input[type=password]{
@@ -112,6 +112,14 @@
   .modal td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
   .modal td:first-child{white-space:nowrap;width:170px}
   kbd{background:#14171c;border:1px solid var(--btnline);border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:12px;color:var(--ink)}
+  #dragTip{position:fixed;z-index:300;background:#1d2127;color:#fff;border:1px solid var(--accent);
+    border-radius:6px;padding:2px 9px;font-size:13px;font-weight:700;display:none;pointer-events:none}
+  .inputCursor{position:absolute;top:2px;width:2px;height:122px;background:var(--accent);
+    box-shadow:0 0 7px rgba(79,156,249,.9);z-index:4;pointer-events:none}
+  #zoomSizer{position:relative}
+  #zoomBox{transform-origin:0 0}
+  input[type=range]{accent-color:var(--accent)}
+  details.card>div.row:first-of-type{margin-top:10px}
   @media (max-width:760px){
     main{padding:8px}
     .anno{width:52px}
@@ -156,13 +164,16 @@
 
   <!-- 五線譜 -->
   <section class="card">
-    <h2>五線譜（音符をクリックで選択）</h2>
+    <h2>五線譜</h2>
     <div class="row">
       <button id="playBtn" class="primary">▶ 再生</button>
       <button id="stopBtn" disabled>■ 停止</button>
+      <button id="inputModeBtn" title="音符入力モード (N)">✎ 入力</button>
+      <span id="inputInfo" class="small"></span>
       <span id="playInfo" class="small"></span>
       <span style="flex:1"></span>
-      <button id="undoBtn">↩ 1つ戻る</button>
+      <button id="undoBtn">↩ 戻る</button>
+      <button id="redoBtn">↪ 進む</button>
       <button id="clearBtn" class="danger">全部消す</button>
     </div>
     <div class="row">
@@ -171,6 +182,10 @@
       <label class="chk"><input type="checkbox" id="showSol" checked> ドレミ</label>
       <label class="chk"><input type="checkbox" id="showJp" checked> 簡譜数字</label>
       <label class="chk"><input type="checkbox" id="scaleFilter"> スケールフィルタ</label>
+      <span class="tb-sep"></span>
+      <span class="lab">ズーム</span>
+      <input type="range" id="zoomRange" min="50" max="200" step="5" value="100" style="width:110px">
+      <span id="zoomVal" class="small">100%</span>
       <span class="tb-sep"></span>
       <span class="lab">移調</span>
       <button id="trDown">−1 半音</button>
@@ -185,7 +200,7 @@
   <div class="col-main">
   <!-- 選択中の音 -->
   <section class="card">
-    <h2>選択中の音と運指</h2>
+    <h2>運指</h2>
     <div id="detailGrid">
       <div id="bigFx"></div>
       <div id="bigFxInfo"></div>
@@ -196,7 +211,7 @@
           <button id="semiUp">半音 ↑</button>
           <button id="octDown">オクターブ ↓</button>
           <button id="octUp">オクターブ ↑</button>
-          <button id="playSel">この音を鳴らす</button>
+          <button id="playSel">▶ 鳴らす</button>
         </div>
         <div class="row" id="durRow">
           <span class="lab">音価</span>
@@ -211,9 +226,8 @@
         </div>
         <div class="row">
           <button id="toRestBtn">休符にする</button>
-          <button id="delBtn" class="danger">この音を削除</button>
-          <button id="addAfterBtn">後ろに音を追加</button>
-          <span class="small">鍵盤を押しても音程を変えられます</span>
+          <button id="delBtn" class="danger">削除</button>
+          <button id="addAfterBtn">＋ 音を追加</button>
         </div>
       </div>
     </div>
@@ -221,14 +235,13 @@
 
   <!-- 鍵盤 -->
   <section class="card">
-    <h2>鍵盤（クリックで選択中の音の高さに＋試聴）</h2>
-    <div id="kbScroll"><div id="kb"></div></div>
-    <div class="small">青い鍵盤＝その楽器で出せる音。スケールフィルタON時は、スケールの音がオレンジに光ります。</div>
+    <h2>鍵盤</h2>
+    <div id="kbScroll" title="青い鍵盤＝その楽器で出せる音。スケールフィルタON時は、スケールの音がオレンジに光ります。"><div id="kb"></div></div>
   </section>
 
   <!-- タップ入力 -->
   <section class="card" id="tapCard">
-    <h2>タップ入力（リズムを先に取る）</h2>
+    <h2>タップ入力</h2>
     <div class="row">
       <label class="lab">スナップ</label>
       <select id="snapSelect">
@@ -237,12 +250,12 @@
         <option value="12" selected>16分音符</option>
       </select>
       <label class="chk"><input type="checkbox" id="metroChk" checked> メトロノーム（1小節カウントイン）</label>
-      <button id="tapTempoBtn">テンポをタップで取る</button>
+      <button id="tapTempoBtn">テンポ取り</button>
       <span id="tapTempoInfo" class="small"></span>
     </div>
     <div class="row">
-      <button id="recBtn" class="primary">● タップ入力を開始</button>
-      <button id="recStopBtn" disabled>■ 終了して譜面に入れる</button>
+      <button id="recBtn" class="primary">● 録音</button>
+      <button id="recStopBtn" disabled>■ 終了</button>
       <span id="recBadge" class="rec-badge">待機中</span>
       <span id="recStatus"></span>
     </div>
@@ -250,50 +263,48 @@
       <button id="tapBtn">TAP（音）</button>
     </div>
     <div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了</div>
-    <div class="small">キーボードだけでも操作できます： <kbd>Enter</kbd>で開始／終了、<kbd>Space</kbd>＝TAP、<kbd>T</kbd>＝テンポ取り。タップ1回が音符1つの開始になり、長さは次のタップまでの間隔をスナップ単位にそろえたものになります。押したリズムがそのまま音符に細分化されます。音程は仮の音（主音）で入るので、あとから鍵盤で付け替えてください。休符は、後から音を選んで <kbd>Delete</kbd> キー（または「休符にする」ボタン）で入れられます。</div>
   </section>
 
   </div>
   <aside class="col-side">
   <!-- 分析 -->
-  <section class="card">
-    <h2>スケール分析と音域チェック</h2>
+  <details class="card">
+    <summary>分析・音域</summary>
     <div class="row" id="scaleCands"></div>
     <div class="row"><span id="keyInfo" class="small"></span></div>
     <div class="row" id="instChips"></div>
     <div id="rangeInfo"></div>
-  </section>
+  </details>
 
   <!-- 入出力 -->
-  <section class="card">
-    <h2>保存と入出力</h2>
+  <details class="card">
+    <summary>保存・入出力</summary>
     <div class="row">
-      <button id="jsonSaveBtn">JSONで保存</button>
-      <button id="jsonLoadBtn">JSONを読み込む</button>
+      <button id="jsonSaveBtn">JSON 保存</button>
+      <button id="jsonLoadBtn">JSON 読込</button>
       <input type="file" id="jsonFile" accept=".json,application/json" style="display:none">
-      <button id="midiLoadBtn">MIDIを読み込む</button>
+      <button id="midiLoadBtn">MIDI 読込</button>
       <input type="file" id="midiFile" accept=".mid,.midi,audio/midi" style="display:none">
-      <button id="midiSaveBtn">MIDIで書き出す</button>
-      <button id="xmlLoadBtn">MusicXMLを読み込む</button>
+      <button id="midiSaveBtn">MIDI 書出</button>
+      <button id="xmlLoadBtn">XML 読込</button>
       <input type="file" id="xmlFile" accept=".xml,.musicxml" style="display:none">
-      <button id="xmlSaveBtn">MusicXMLで書き出す</button>
+      <button id="xmlSaveBtn">XML 書出</button>
     </div>
     <div class="row"><span id="ioStatus" class="small"></span></div>
-  </section>
+  </details>
 
   <!-- GitHub同期 -->
   <details class="card">
-    <summary>GitHub同期（任意・単語アプリと同じ方式）</summary>
+    <summary>GitHub同期</summary>
     <div class="row" style="margin-top:8px">
       <label class="lab">owner</label><input type="text" id="ghOwner" placeholder="Shuka314" style="width:130px">
       <label class="lab">repo</label><input type="text" id="ghRepo" value="app-data" style="width:130px">
-      <label class="lab">token</label><input type="password" id="ghToken" placeholder="ghp_…" style="width:220px">
-      <button id="ghSaveCfg">設定を保存</button>
-      <span class="small">トークンはこのブラウザ内（localStorage）にだけ保存されます。保存先は score_app/ フォルダです。</span>
+      <label class="lab">token</label><input type="password" id="ghToken" placeholder="ghp_…" style="width:220px" title="トークンはこのブラウザ内（localStorage）にだけ保存されます。保存先は score_app/ フォルダです。">
+      <button id="ghSaveCfg">設定保存</button>
     </div>
     <div class="row">
-      <button id="ghSaveBtn">GitHubに保存</button>
-      <button id="ghListBtn">一覧を読み込む</button>
+      <button id="ghSaveBtn">↑ 保存</button>
+      <button id="ghListBtn">一覧</button>
       <span id="ghStatus" class="small"></span>
     </div>
     <div class="ghlist" id="ghList"></div>
@@ -301,7 +312,7 @@
 
   </aside>
   </div>
-  <p class="small">データは自動でこのブラウザに保存されます（localStorage）。オカリナは原図どおり記譜音で入力し、実音名は実音（1オクターブ上）で表示します。</p>
+  <div id="dragTip"></div>
   <div id="helpModal" class="modal-backdrop" style="display:none">
     <div class="modal" role="dialog" aria-label="キーボードショートカット">
       <div class="row" style="justify-content:space-between">
@@ -318,14 +329,23 @@
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
         <tr><td><kbd>Space</kbd></td><td>再生／停止（録音中は TAP＝音）</td></tr>
-        <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする（録音中は無効）</td></tr>
+        <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする（入力モード中は休符を入力／録音中は無効）</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>録音中は最後のタップを取り消し／通常時は選択中の音を休符にする</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>選択中の音を休符にする（録音中は最後のタップを取り消し）</td></tr>
-        <tr><td><kbd>T</kbd></td><td>テンポをタップで取る（テンポに合わせて数回押すとBPMが設定されます）</td></tr>
+        <tr><td><kbd>T</kbd></td><td>タイ（次の同じ高さの音と結ぶ／もう一度押すと解除）。テンポ取りは「テンポ取り」ボタンから</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>録音を止める（録音中）／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>JSONで保存</td></tr>
+        <tr><td>ドラッグ</td><td>音符を上下にドラッグすると音程が変わります（離すと確定）</td></tr>
+        <tr><td><kbd>N</kbd></td><td>音符入力モードの オン／オフ</td></tr>
+        <tr><td>入力モード中</td><td><kbd>A</kbd>〜<kbd>G</kbd>で音を入力、<kbd>R</kbd>で休符、<kbd>1</kbd>〜<kbd>6</kbd>で音価、<kbd>.</kbd>で付点、<kbd>↑</kbd><kbd>↓</kbd>で直前の音を調整。五線譜をクリックした位置にも入力できます</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd>・<kbd>Shift</kbd>+クリック</td><td>範囲選択</td></tr>
+        <tr><td>範囲選択中 <kbd>↑</kbd><kbd>↓</kbd></td><td>選択範囲を半音 移調</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>選択範囲をオクターブ移調</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>選択した音をコピー／貼り付け</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>・<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>進む（リドゥ）</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+ホイール</td><td>五線譜のズーム（ツールバーのスライダーでも変更可）</td></tr>
         <tr><td><kbd>?</kbd></td><td>この一覧を開く／閉じる</td></tr>
       </table>
       <p class="small">曲名・テンポなどの入力欄にフォーカスしている間は、ショートカットは効きません。</p>
@@ -433,27 +453,46 @@ let S = {
   preset: { hulusi: 'zuo5', dongxiao: 'zuo5', whistle: 'd1', ocarina: 'c1' },
   tempo: 100,
   timeSig: '4/4',
-  notes: [],            /* flat: {p: midi|null, t: ticks} */
+  notes: [],            /* flat: {p: midi|null, t: ticks, tie?: true} */
   sel: -1,
+  selTo: null,          /* 範囲選択の終端（null=単一選択） */
+  inputMode: false, inputDur: 48, inputDot: false,
+  zoom: 1,
   keyTonic: null,
   scaleChoice: null,    /* {tonic, type} */
   showName: true, showSol: true, showJp: true, scaleFilter: false,
   useAlt: {},           /* flatIdx -> true で替え指 */
 };
 let undoStack = [];
+let redoStack = [];
 function pushUndo() {
   undoStack.push(JSON.stringify(S.notes));
   if (undoStack.length > 60) undoStack.shift();
+  redoStack = [];
   refreshUndoBtn();
 }
 function doUndo() {
   if (!undoStack.length) return;
+  redoStack.push(JSON.stringify(S.notes));
   S.notes = JSON.parse(undoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
+  if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
   refreshUndoBtn();
   renderAll();
 }
-function refreshUndoBtn() { const b = $('undoBtn'); if (b) b.disabled = !undoStack.length; }
+function doRedo() {
+  if (!redoStack.length) return;
+  undoStack.push(JSON.stringify(S.notes));
+  S.notes = JSON.parse(redoStack.pop());
+  if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
+  if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
+  refreshUndoBtn();
+  renderAll();
+}
+function refreshUndoBtn() {
+  const b = $('undoBtn'); if (b) b.disabled = !undoStack.length;
+  const r = $('redoBtn'); if (r) r.disabled = !redoStack.length;
+}
 
 function beatsPerMeasure() {
   return { '2/4': 2, '3/4': 3, '4/4': 4, '6/8': 3 }[S.timeSig] || 4;
@@ -470,7 +509,7 @@ function buildMeasures() {
     while (rest > 0) {
       const room = mt - pos;
       const take = Math.min(room, rest);
-      cur.push({ p: n.p, t: take, flat: fi, first, start: pos });
+      cur.push({ p: n.p, t: take, flat: fi, first, last: rest - take === 0, start: pos });
       pos += take; rest -= take; first = false;
       if (pos >= mt) { measures.push(cur); cur = []; pos = 0; }
     }
@@ -482,7 +521,11 @@ function buildMeasures() {
 function serialize() {
   const measures = buildMeasures().map(segs => ({
     chord: '',
-    notes: segs.map(sg => ({ pitch: sg.p, start: sg.start / TPB, duration: sg.t / TPB })),
+    notes: segs.map(sg => {
+      const o = { pitch: sg.p, start: sg.start / TPB, duration: sg.t / TPB };
+      if (sg.last && S.notes[sg.flat] && S.notes[sg.flat].tie) o.tie = true;
+      return o;
+    }),
   }));
   return {
     title: S.title, instrument: S.instrument, tempo: S.tempo,
@@ -503,11 +546,16 @@ function deserialize(obj) {
   S.notes = [];
   for (const m of obj.measures) {
     const ns = (m.notes || []).slice().sort((a, b) => (a.start || 0) - (b.start || 0));
-    for (const n of ns) S.notes.push({ p: (n.pitch === null || n.pitch === undefined) ? null : n.pitch, t: Math.max(4, Math.round((n.duration || 1) * TPB)) });
+    for (const n of ns) {
+      const nn = { p: (n.pitch === null || n.pitch === undefined) ? null : n.pitch, t: Math.max(4, Math.round((n.duration || 1) * TPB)) };
+      if (n.tie) nn.tie = true;
+      S.notes.push(nn);
+    }
   }
   S.sel = S.notes.length ? 0 : -1;
+  S.selTo = null;
   S.useAlt = {};
-  undoStack = [];
+  undoStack = []; redoStack = [];
 }
 
 /* ================= 運指図SVG ================= */
@@ -644,6 +692,9 @@ function renderStaff() {
   if (cur.length) systems.push(cur);
   const key = currentKeySig();
   const playbar = document.createElement('div'); playbar.id = 'playbar';
+  const sizer = document.createElement('div'); sizer.id = 'zoomSizer';
+  const zb = document.createElement('div'); zb.id = 'zoomBox';
+  sizer.appendChild(zb); wrap.appendChild(sizer);
   systems.forEach((mis, sysIdx) => {
     const totalW = mis.reduce((a, mi) => a + mws[mi], 0);
     const sysDiv = document.createElement('div');
@@ -652,12 +703,13 @@ function renderStaff() {
     const under = document.createElement('div');
     under.className = 'underlay'; under.style.height = underHeight() + 'px';
     sysDiv.appendChild(staffDiv); sysDiv.appendChild(under);
-    wrap.appendChild(sysDiv);
+    zb.appendChild(sysDiv);
     const renderer = new VF.Renderer(staffDiv, VF.Renderer.Backends.SVG);
     renderer.resize(totalW, 126);
     const ctx = renderer.getContext();
     let x = 0, elOffset = 0;
     const sysPieces = [];
+    const sysStaves = [];
     mis.forEach((mi, k) => {
       const segs = measures[mi];
       const stave = new VF.Stave(x, 6, mws[mi]);
@@ -667,6 +719,7 @@ function renderStaff() {
         if (sysIdx === 0) { try { stave.addTimeSignature(S.timeSig); } catch (e) {} }
       }
       stave.setContext(ctx).draw();
+      sysStaves.push(stave);
       const built = buildMeasureNotes(segs, key);
       const voice = makeVoice(beatsPerMeasure());
       voice.addTickables(built.vfNotes);
@@ -678,7 +731,12 @@ function renderStaff() {
         pr.el = el || null;
         if (el) {
           el.style.cursor = 'pointer';
-          el.addEventListener('click', () => { S.sel = pr.seg.flat; updateDetail(); refreshKeyboard(); renderStaff(); });
+          el.addEventListener('pointerdown', ev => notePointerDown(ev, pr));
+          el.addEventListener('click', () => {
+            if (suppressClick) { suppressClick = false; return; }
+            if (S.inputMode) return;
+            S.sel = pr.seg.flat; S.selTo = null; updateDetail(); refreshKeyboard(); renderStaff();
+          });
           if (!pieceElsByFlat[pr.seg.flat]) pieceElsByFlat[pr.seg.flat] = [];
           pieceElsByFlat[pr.seg.flat].push(el);
         }
@@ -691,7 +749,9 @@ function renderStaff() {
     /* 小節をまたぐタイ（同じ段の中だけ） */
     for (let i = 0; i + 1 < sysPieces.length; i++) {
       const a = sysPieces[i], b = sysPieces[i + 1];
-      if (a.seg.p !== null && a.seg.flat === b.seg.flat) {
+      const aLast = !sysPieces.some((q, qi) => qi > i && q.seg === a.seg);
+      const userTie = aLast && b.isFirst && b.seg.flat === a.seg.flat + 1 && a.seg.p === b.seg.p && S.notes[a.seg.flat] && S.notes[a.seg.flat].tie;
+      if (a.seg.p !== null && (a.seg.flat === b.seg.flat || userTie)) {
         try { new VF.StaveTie({ first_note: a.note, last_note: b.note, first_indexes: [0], last_indexes: [0] }).setContext(ctx).draw(); } catch (e) {}
       }
     }
@@ -708,8 +768,11 @@ function renderStaff() {
       d.innerHTML = annoHTML(sg);
       under.appendChild(d);
     });
+    staffDiv.addEventListener('pointerdown', ev => { if (S.inputMode) staffClickInput(ev, staffDiv, sysStaves, sysPieces); });
     if (sysIdx === 0) sysDiv.appendChild(playbar);
   });
+  lastZoomBox = zb; lastZoomSizer = sizer; zb.style.width = 'max-content'; applyZoom();
+  if (S.inputMode) drawInputCursor();
 }
 function annoHTML(sg) {
   let h = '';
@@ -755,7 +818,7 @@ function buildMeasureNotes(segs, key) {
           accState[lk] = sp.acc;
         }
         const playable = !!entryFor(sg.p);
-        if (S.sel === sg.flat) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
+        if (inSel(sg.flat)) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
         else if (!playable) sn.setStyle({ fillStyle: '#c62828', strokeStyle: '#c62828' });
       }
       if (pc.dots) { try { VF.Dot.buildAndAttach([sn], { all: true }); } catch (e) {} }
@@ -766,6 +829,225 @@ function buildMeasureNotes(segs, key) {
   });
   flushTup();
   return { vfNotes, pieces, tuplets };
+}
+
+
+/* ================= 選択範囲・ドラッグ・入力モード・ズーム ================= */
+function selRangeIdx() {
+  if (S.sel < 0 || !S.notes[S.sel]) return null;
+  const b = (S.selTo === null || S.selTo === undefined) ? S.sel : S.selTo;
+  return [Math.min(S.sel, b), Math.max(S.sel, b)];
+}
+function inSel(flat) { const r = selRangeIdx(); return !!r && flat >= r[0] && flat <= r[1]; }
+function scrollSelIntoView() {
+  const wrap = $('staffWrap'); if (!wrap || S.sel < 0) return;
+  const els = pieceElsByFlat[S.sel]; if (!els || !els.length) return;
+  const r = els[0].getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  if (r.left < wr.left + 10) wrap.scrollLeft -= (wr.left + 10 - r.left);
+  else if (r.right > wr.right - 10) wrap.scrollLeft += (r.right - (wr.right - 10));
+}
+function transposeSelection(d) {
+  const r = selRangeIdx(); if (!r) return;
+  if (!S.notes.slice(r[0], r[1] + 1).some(n => n.p !== null)) return;
+  pushUndo();
+  for (let i = r[0]; i <= r[1]; i++) {
+    const n = S.notes[i];
+    if (n.p !== null) n.p = Math.max(24, Math.min(108, n.p + d));
+  }
+  const a = S.notes[S.sel];
+  if (a && a.p !== null) playTone(a.p, 0.25);
+  renderAll();
+}
+function restSelection() {
+  const r = selRangeIdx(); if (!r) return;
+  if (!S.notes.slice(r[0], r[1] + 1).some(n => n.p !== null)) return;
+  pushUndo();
+  for (let i = r[0]; i <= r[1]; i++) S.notes[i].p = null;
+  renderAll();
+}
+let clipNotes = null;
+function copySelection() {
+  const r = selRangeIdx(); if (!r) return;
+  clipNotes = S.notes.slice(r[0], r[1] + 1).map(n => {
+    const o = { p: n.p, t: n.t };
+    if (n.tie) o.tie = true;
+    return o;
+  });
+}
+function pasteSelection() {
+  if (!clipNotes || !clipNotes.length) return;
+  pushUndo();
+  const at = (S.sel >= 0) ? S.sel : S.notes.length;
+  const ins = clipNotes.map(n => ({ ...n }));
+  S.notes.splice(at, 0, ...ins);
+  S.sel = at; S.selTo = at + ins.length - 1;
+  renderAll();
+}
+function toggleTie() {
+  const n = selNote(); if (!n || n.p === null) return;
+  const nx = S.notes[S.sel + 1];
+  if (!nx || nx.p !== n.p) return;
+  pushUndo();
+  if (n.tie) delete n.tie; else n.tie = true;
+  renderAll();
+}
+
+/* ---- 音符ドラッグで音程変更 ---- */
+let dragNote = null, suppressClick = false;
+function notePointerDown(ev, pr) {
+  if (S.inputMode) return;
+  if (ev.button !== undefined && ev.button > 0) return;
+  const flat = pr.seg.flat;
+  if (ev.shiftKey) {
+    if (S.sel < 0) S.sel = flat;
+    S.selTo = flat;
+    suppressClick = true;
+    updateDetail(); refreshKeyboard(); renderStaff();
+    return;
+  }
+  S.sel = flat; S.selTo = null;
+  updateDetail(); refreshKeyboard();
+  const n = S.notes[flat];
+  dragNote = { flat, startY: ev.clientY, startPitch: n ? n.p : null, curPitch: n ? n.p : null, moved: false, undoPushed: false };
+  window.addEventListener('pointermove', onNoteDragMove);
+  window.addEventListener('pointerup', onNoteDragEnd, { once: true });
+}
+function onNoteDragMove(ev) {
+  if (!dragNote || dragNote.startPitch === null) return;
+  const n = S.notes[dragNote.flat]; if (!n) return;
+  const steps = Math.round(-(ev.clientY - dragNote.startY) / (6 * (S.zoom || 1)));
+  const np = Math.max(24, Math.min(108, dragNote.startPitch + steps));
+  if (np !== dragNote.curPitch) {
+    if (!dragNote.undoPushed) { pushUndo(); dragNote.undoPushed = true; }
+    dragNote.moved = true; suppressClick = true;
+    dragNote.curPitch = np;
+    n.p = np;
+    playTone(np, 0.16);
+    renderAll();
+  }
+  if (dragNote.moved) showDragTip(ev, dragNote.curPitch);
+}
+function onNoteDragEnd() {
+  window.removeEventListener('pointermove', onNoteDragMove);
+  hideDragTip();
+  if (dragNote && dragNote.moved) renderAll();
+  dragNote = null;
+}
+function showDragTip(ev, pitch) {
+  const tip = $('dragTip'); if (!tip) return;
+  tip.textContent = nameOf(S.instrument === 'ocarina' ? pitch + 12 : pitch);
+  tip.style.display = 'block';
+  tip.style.left = (ev.clientX + 16) + 'px';
+  tip.style.top = (ev.clientY + 14) + 'px';
+}
+function hideDragTip() { const tip = $('dragTip'); if (tip) tip.style.display = 'none'; }
+
+/* ---- 音符入力モード ---- */
+let inputPos = 0, lastInputPitch = 60;
+function inputTicks() { return Math.round(S.inputDur * (S.inputDot ? 1.5 : 1)); }
+function pitchForLetter(letter, sharp, ref) {
+  const oct = spellPitch(ref).octave;
+  const base = (oct + 1) * 12 + LETTER_SEMI[letter] + (sharp ? 1 : 0);
+  let best = base;
+  [base - 12, base, base + 12].forEach(c => { if (Math.abs(c - ref) < Math.abs(best - ref)) best = c; });
+  return Math.max(24, Math.min(108, best));
+}
+function updateInputInfo() {
+  const b = $('inputModeBtn'); if (b) b.classList.toggle('on', S.inputMode);
+  const el = $('inputInfo'); if (!el) return;
+  el.textContent = S.inputMode ? ('入力中：' + durName(inputTicks())) : '';
+}
+function toggleInputMode(force) {
+  const on = (typeof force === 'boolean') ? force : !S.inputMode;
+  S.inputMode = on;
+  if (on) {
+    inputPos = (S.sel >= 0) ? Math.min(S.sel + 1, S.notes.length) : S.notes.length;
+    const n = selNote();
+    lastInputPitch = (n && n.p !== null) ? n.p : provisionalPitch();
+  }
+  updateInputInfo();
+  renderStaff();
+}
+function insertInputNote(p) {
+  pushUndo();
+  const nn = { p, t: inputTicks() };
+  const at = Math.max(0, Math.min(inputPos, S.notes.length));
+  S.notes.splice(at, 0, nn);
+  inputPos = at + 1;
+  S.sel = at; S.selTo = null;
+  if (p !== null) { lastInputPitch = p; playTone(p, 0.3); }
+  renderAll();
+  scrollSelIntoView();
+}
+function adjustLastInput(d) {
+  const idx = inputPos - 1;
+  if (idx < 0 || !S.notes[idx] || S.notes[idx].p === null) return;
+  S.sel = idx; S.selTo = null;
+  changePitch(d);
+}
+function staffClickInput(ev, staffDiv, staves, pieces) {
+  const rect = staffDiv.getBoundingClientRect();
+  const z = S.zoom || 1;
+  const lx = (ev.clientX - rect.left) / z, ly = (ev.clientY - rect.top) / z;
+  let stave = staves[staves.length - 1];
+  for (const st of staves) { if (lx >= st.getX() && lx <= st.getX() + st.getWidth()) { stave = st; break; } }
+  if (!stave) return;
+  let y0;
+  try { y0 = stave.getYForLine(0); } catch (e) { return; }
+  const steps = Math.round((y0 - ly) / 5); /* 五線の1段差（線間隔10pxの半分） */
+  const D = 30 + steps; /* E4 のダイアトニック番号 = 4*7+2 */
+  const li = ((D % 7) + 7) % 7, oct = Math.floor(D / 7);
+  const letter = 'CDEFGAB'[li];
+  let midi = (oct + 1) * 12 + LETTER_SEMI[letter] + (currentKeySig().accMap[letter] || 0);
+  midi = Math.max(24, Math.min(108, midi));
+  let pos = S.notes.length;
+  for (const pr of pieces) {
+    if (!pr.el) continue;
+    const r = pr.el.getBoundingClientRect();
+    if (ev.clientX < (r.left + r.right) / 2) { pos = pr.isFirst ? pr.seg.flat : pr.seg.flat + 1; break; }
+    pos = pr.seg.flat + 1;
+  }
+  inputPos = pos;
+  insertInputNote(midi);
+}
+function drawInputCursor() {
+  const wrap = $('staffWrap'); if (!wrap) return;
+  if (inputPos > S.notes.length) inputPos = S.notes.length;
+  const c = document.createElement('div');
+  c.className = 'inputCursor';
+  if (!S.notes.length) {
+    const sys = wrap.querySelector('.system');
+    if (!sys) return;
+    c.style.left = '96px';
+    sys.appendChild(c);
+    return;
+  }
+  const after = inputPos >= S.notes.length;
+  const flat = after ? S.notes.length - 1 : inputPos;
+  const els = pieceElsByFlat[flat];
+  if (!els || !els.length) return;
+  const el = els[0];
+  const sys = el.closest('.system'); if (!sys) return;
+  const z = S.zoom || 1;
+  const r = el.getBoundingClientRect(), sr = sys.getBoundingClientRect();
+  c.style.left = ((after ? (r.right - sr.left) / z + 6 : (r.left - sr.left) / z - 3)) + 'px';
+  sys.appendChild(c);
+}
+
+/* ---- ズーム ---- */
+let lastZoomBox = null, lastZoomSizer = null;
+function applyZoom() {
+  if (!lastZoomBox || !lastZoomSizer) return;
+  const z = S.zoom || 1;
+  lastZoomBox.style.transform = 'scale(' + z + ')';
+  lastZoomSizer.style.width = (lastZoomBox.offsetWidth * z) + 'px';
+  lastZoomSizer.style.height = (lastZoomBox.offsetHeight * z) + 'px';
+}
+function setZoom(z) {
+  S.zoom = Math.max(0.5, Math.min(2, Math.round(z * 20) / 20));
+  const r = $('zoomRange'); if (r) r.value = Math.round(S.zoom * 100);
+  const v = $('zoomVal'); if (v) v.textContent = Math.round(S.zoom * 100) + '%';
+  applyZoom();
 }
 
 /* ================= 鍵盤 ================= */
@@ -902,7 +1184,7 @@ function updateDetail() {
   const idx = playingIdx >= 0 ? playingIdx : S.sel;
   const fx = $('bigFx'), info = $('bigFxInfo');
   if (idx < 0 || !S.notes[idx]) {
-    fx.innerHTML = '<div class="small" style="padding:14px 0">音符をクリックして選択してください</div>';
+    fx.innerHTML = '<div class="small" style="padding:14px 0">音符をクリックで選択</div>';
     info.innerHTML = '';
     return;
   }
@@ -926,7 +1208,7 @@ function updateDetail() {
   fx.innerHTML = fxSVG(S.instrument, e, useAlt, true);
   if (e.e) h += '<div style="margin-top:5px"><span class="badge">推定運指（原図に記載なし）</span></div>';
   if (S.instrument === 'ocarina') h += '<div class="small" style="margin-top:4px">第' + ((useAlt && e.ac) ? e.ac : e.c) + '管の運指</div>';
-  if (e.a) h += '<div style="margin-top:7px"><button id="altToggle">' + (useAlt ? '主運指に戻す' : '替え指に切り替え') + '</button></div>';
+  if (e.a) h += '<div style="margin-top:7px"><button id="altToggle">' + (useAlt ? '主運指' : '替え指') + '</button></div>';
   info.innerHTML = h;
   const at = $('altToggle');
   if (at) at.addEventListener('click', () => { S.useAlt[idx] = !S.useAlt[idx]; updateDetail(); renderStaff(); saveLocal(); });
@@ -971,6 +1253,7 @@ function delNote() {
   pushUndo();
   S.notes.splice(S.sel, 1);
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
+  S.selTo = null;
   renderAll();
 }
 function provisionalPitch() {
@@ -990,6 +1273,7 @@ function addAfter() {
   const at = S.sel >= 0 ? S.sel + 1 : S.notes.length;
   S.notes.splice(at, 0, nn);
   S.sel = at;
+  S.selTo = null;
   renderAll();
 }
 
@@ -1110,9 +1394,18 @@ function updateAnalysis() {
 }
 
 /* ================= タップ入力 ================= */
+/* テンポは S.tempo が唯一の正。録音中は開始時点の spb に固定し、
+   メトロノーム・タップ換算・（停止後の）再生が同じ値を参照する。 */
 let rec = null;
 let tempoTaps = [];
+/* 拍子の「1拍」の秒数とカウントイン/1小節のクリック数。6/8 は付点4分を1拍とする */
+function beatSecFor(timeSig, spb) { return timeSig === '6/8' ? spb * 1.5 : spb; }
+function countBeatsFor(timeSig) {
+  if (timeSig === '6/8') return 2;
+  return { '2/4': 2, '3/4': 3, '4/4': 4 }[timeSig] || 4;
+}
 function tapTempo() {
+  if (rec) return; /* 録音中はテンポ固定 */
   const now = performance.now();
   if (tempoTaps.length && now - tempoTaps[tempoTaps.length - 1] > 2000) tempoTaps = [];
   tempoTaps.push(now);
@@ -1132,6 +1425,29 @@ function tapTempo() {
     $('tapTempoInfo').textContent = 'テンポに合わせて続けてタップ…';
   }
 }
+/* タップ時刻列→音符列への純粋な換算。
+   tapTimes/base/stopT は AudioContext 時刻（秒）、spb は4分音符の秒数、
+   latency は出力遅延（秒）で、聞こえたクリックに合わせて打った分を差し引く */
+function tapsToNotes(tapTimes, base, spb, snapTicks, stopT, provPitch, latency) {
+  const snapBeats = snapTicks / TPB;
+  const lat = latency || 0;
+  const events = tapTimes.map(t => ({
+    onset: Math.max(0, Math.round(((t - lat - base) / spb) / snapBeats) * snapBeats),
+  })).sort((a, b) => a.onset - b.onset);
+  const uniq = [];
+  events.forEach(ev => { if (!uniq.length || ev.onset > uniq[uniq.length - 1].onset) uniq.push(ev); });
+  const notes = [];
+  if (!uniq.length) return notes;
+  const endBeat = Math.round(((stopT - base) / spb) / snapBeats) * snapBeats;
+  if (uniq[0].onset > 0) notes.push({ p: null, t: Math.round(uniq[0].onset * TPB) });
+  uniq.forEach((ev, i) => {
+    const next = (i + 1 < uniq.length) ? uniq[i + 1].onset : Math.max(endBeat, ev.onset + snapBeats);
+    let durBeats = next - ev.onset;
+    if (durBeats <= 0) durBeats = snapBeats;
+    notes.push({ p: provPitch, t: Math.round(durBeats * TPB) });
+  });
+  return notes;
+}
 function setRecUI(state) {
   const b = $('recBadge');
   if (b) {
@@ -1142,33 +1458,57 @@ function setRecUI(state) {
   $('recStopBtn').classList.toggle('armed', state !== 'idle');
   $('tapCard').classList.toggle('live', state !== 'idle');
 }
+function recBuildNotes(nowT) {
+  const snapTicks = +$('snapSelect').value;
+  const base = rec.metro ? rec.start : (rec.taps.length ? rec.taps[0].t : rec.start);
+  return tapsToNotes(rec.taps.map(x => x.t), base, rec.spb, snapTicks, nowT, provisionalPitch(), rec.latency);
+}
+/* 録音中のリアルタイム譜面化：タップ済み部分を S.notes の末尾にその都度反映する */
+function recRefresh(nowT, force) {
+  if (!rec) return;
+  const notes = recBuildNotes(nowT);
+  const key = JSON.stringify(notes);
+  if (!force && key === rec.lastKey) return;
+  rec.lastKey = key;
+  S.notes = S.notes.slice(0, rec.notesStart).concat(notes);
+  if (notes.length) S.sel = rec.notesStart + notes.length - 1;
+  S.selTo = null;
+  renderAll();
+  scrollSelIntoView();
+}
 function undoLastTap() {
   if (!rec || !rec.taps.length) return;
   rec.taps.pop();
   $('recStatus').textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
   $('recStatus').classList.add('recording');
+  recRefresh(audio().currentTime);
 }
 function startRecording() {
+  if (S.inputMode) toggleInputMode(false);
   const ctx = audio();
   const spb = 60 / S.tempo;
   const metro = $('metroChk').checked;
-  const countIn = metro ? beatsPerMeasure() : 0;
-  const tStart = ctx.currentTime + 0.25 + countIn * spb;
-  rec = { taps: [], spb, start: tStart, metro, nextClick: tStart - countIn * spb, timer: null };
+  const beatSec = beatSecFor(S.timeSig, spb);
+  const countBeats = countBeatsFor(S.timeSig);
+  const tStart = ctx.currentTime + 0.25 + countBeats * beatSec;
+  rec = { taps: [], spb, beatSec, countBeats, start: tStart, metro,
+    latency: (ctx.outputLatency || ctx.baseLatency || 0),
+    nextClick: tStart - countBeats * beatSec, clickIdx: 0, timer: null, growTimer: null,
+    notesStart: S.notes.length, undoSnapshot: JSON.stringify(S.notes), lastKey: null };
+  $('tempoInput').disabled = true;
+  $('timeSigSelect').disabled = true;
   rec.timer = setInterval(() => {
     if (!rec) return;
     const ahead = ctx.currentTime + 0.15;
     while (rec.nextClick < ahead) {
-      if (rec.metro) {
-        const rel = Math.round((rec.nextClick - rec.start) / rec.spb);
-        clickSound(((rel % beatsPerMeasure()) + beatsPerMeasure()) % beatsPerMeasure() === 0, rec.nextClick);
-      }
-      rec.nextClick += rec.spb;
+      if (rec.metro) clickSound(rec.clickIdx % rec.countBeats === 0, rec.nextClick);
+      rec.clickIdx++;
+      rec.nextClick += rec.beatSec;
     }
     const now = ctx.currentTime;
     const st = $('recStatus');
     if (now < rec.start) {
-      st.textContent = 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.spb)) + ' 拍';
+      st.textContent = 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.beatSec)) + ' 拍';
       st.classList.remove('recording');
       setRecUI('count');
     } else {
@@ -1177,6 +1517,8 @@ function startRecording() {
       setRecUI('rec');
     }
   }, 40);
+  /* 最後の音の仮の長さを伸ばすための軽い再描画（録音中のみ・変化したときだけ描く） */
+  rec.growTimer = setInterval(() => { if (rec && rec.taps.length) recRefresh(audio().currentTime); }, 110);
   $('recBtn').disabled = true;
   $('recStopBtn').disabled = false;
   $('recStatus').textContent = metro ? 'カウントイン中…' : '● 録音中（タップ 0 回）';
@@ -1190,44 +1532,34 @@ function doTap() {
   rec.taps.push({ t });
   $('recStatus').textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
   $('recStatus').classList.add('recording');
+  recRefresh(t);
 }
 function stopRecording() {
   if (!rec) return;
   clearInterval(rec.timer);
-  const taps = rec.taps.slice();
-  const spb = rec.spb, metro = rec.metro, start = rec.start;
+  clearInterval(rec.growTimer);
   const stopT = audio().currentTime;
+  const had = rec.taps.length > 0;
+  const notesStart = rec.notesStart;
+  if (had) {
+    recRefresh(stopT, true); /* 最終確定（換算式は従来と同じ tapsToNotes） */
+    undoStack.push(rec.undoSnapshot);
+    if (undoStack.length > 60) undoStack.shift();
+    redoStack = [];
+    refreshUndoBtn();
+    S.sel = notesStart;
+    S.selTo = null;
+  }
   rec = null;
+  $('tempoInput').disabled = false;
+  $('timeSigSelect').disabled = false;
   $('recBtn').disabled = false;
   $('recStopBtn').disabled = true;
   const st = $('recStatus');
   st.classList.remove('recording');
   setRecUI('idle');
-  if (!taps.length) { st.textContent = 'タップがありませんでした'; return; }
-  const snapTicks = +$('snapSelect').value;
-  const snapBeats = snapTicks / TPB;
-  const base = metro ? start : taps[0].t;
-  const events = taps.map(tp => ({
-    onset: Math.max(0, Math.round(((tp.t - base) / spb) / snapBeats) * snapBeats),
-  })).sort((a, b) => a.onset - b.onset);
-  const uniq = [];
-  events.forEach(ev => { if (!uniq.length || ev.onset > uniq[uniq.length - 1].onset) uniq.push(ev); });
-  if (!uniq.length) { st.textContent = 'タップがありませんでした'; return; }
-  const endBeat = Math.round(((stopT - base) / spb) / snapBeats) * snapBeats;
-  const notes = [];
-  if (uniq[0].onset > 0) notes.push({ p: null, t: Math.round(uniq[0].onset * TPB) });
-  const prov = provisionalPitch();
-  uniq.forEach((ev, i) => {
-    const next = (i + 1 < uniq.length) ? uniq[i + 1].onset : Math.max(endBeat, ev.onset + snapBeats);
-    let durBeats = next - ev.onset;
-    if (durBeats <= 0) durBeats = snapBeats;
-    notes.push({ p: prov, t: Math.round(durBeats * TPB) });
-  });
-  pushUndo();
-  const startIdx = S.notes.length;
-  S.notes = S.notes.concat(notes);
-  S.sel = startIdx;
-  st.textContent = notes.length + ' 音を入れました。鍵盤で音程を付け替えてください';
+  if (!had) { st.textContent = 'タップがありませんでした'; return; }
+  st.textContent = (S.notes.length - notesStart) + ' 音を入れました。鍵盤で音程を付け替えてください';
   renderAll();
 }
 
@@ -1245,7 +1577,7 @@ function setPlayingHighlight(ci) {
   if (ci >= 0 && pieceElsByFlat[ci]) pieceElsByFlat[ci].forEach(el => setElFill(el, '#e65100'));
   if (ci >= 0) {
     const n = S.notes[ci];
-    $('playInfo').textContent = '再生中： ' + (n.p === null ? '休符' : nameOf(S.instrument === 'ocarina' ? n.p + 12 : n.p)) + '（運指パネルも連動）';
+    $('playInfo').textContent = '再生中： ' + (n.p === null ? '休符' : nameOf(S.instrument === 'ocarina' ? n.p + 12 : n.p));
   }
   updateDetail();
 }
@@ -1257,12 +1589,16 @@ function startPlayback() {
   const t0 = ctx.currentTime + 0.15;
   const oscs = [], sched = [];
   let beat = 0;
+  const tones = [];
   S.notes.forEach((n, i) => {
     const dur = (n.t / TPB) * spb;
-    if (n.p !== null) playTone(n.p, Math.max(0.1, dur - 0.03), t0 + beat).forEach(o => oscs.push(o));
+    const tied = i > 0 && n.p !== null && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && tones.length;
+    if (tied) tones[tones.length - 1].dur += dur;
+    else if (n.p !== null) tones.push({ p: n.p, at: beat, dur });
     sched.push({ i, start: t0 + beat, end: t0 + beat + dur });
     beat += dur;
   });
+  tones.forEach(tn => playTone(tn.p, Math.max(0.1, tn.dur - 0.03), t0 + tn.at).forEach(o => oscs.push(o)));
   play = { oscs, sched, totalEnd: t0 + beat, timer: null };
   $('playBtn').disabled = true;
   $('stopBtn').disabled = false;
@@ -1578,14 +1914,23 @@ function formFocused() {
 function openHelp() { $('helpModal').style.display = 'flex'; }
 function closeHelp() { $('helpModal').style.display = 'none'; }
 function helpOpen() { return $('helpModal').style.display !== 'none'; }
-function moveSel(d) {
+function moveSel(d, extend) {
   if (!S.notes.length) return;
-  const cur = S.sel < 0 ? 0 : S.sel;
-  const ni = Math.max(0, Math.min(S.notes.length - 1, cur + d));
-  S.sel = ni;
-  const n = S.notes[ni];
-  if (n && n.p !== null) playTone(n.p, 0.22);
+  if (extend) {
+    if (S.sel < 0) S.sel = 0;
+    if (S.selTo === null || S.selTo === undefined) S.selTo = S.sel;
+    S.selTo = Math.max(0, Math.min(S.notes.length - 1, S.selTo + d));
+    const n = S.notes[S.selTo];
+    if (n && n.p !== null) playTone(n.p, 0.22);
+  } else {
+    S.selTo = null;
+    const cur = S.sel < 0 ? 0 : S.sel;
+    S.sel = Math.max(0, Math.min(S.notes.length - 1, cur + d));
+    const n = S.notes[S.sel];
+    if (n && n.p !== null) playTone(n.p, 0.22);
+  }
   renderStaff(); updateDetail(); refreshKeyboard();
+  scrollSelIntoView();
 }
 function setPitchByLetter(letter, sharp) {
   const n = selNote(); if (!n) return;
@@ -1608,11 +1953,20 @@ function onKeyDown(e) {
     if (e.altKey) return;
     const ck = (e.key || '').toLowerCase();
     if (ck === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
+    else if ((ck === 'z' && e.shiftKey) || ck === 'y') { e.preventDefault(); doRedo(); }
     else if (ck === 's') { e.preventDefault(); $('jsonSaveBtn').click(); }
+    else if (ck === 'c') { e.preventDefault(); copySelection(); }
+    else if (ck === 'v') { e.preventDefault(); pasteSelection(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); transposeSelection(12); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); transposeSelection(-12); }
     return;
   }
   if (e.altKey) return;
-  if (e.key === 'Escape') { if (rec) { e.preventDefault(); stopRecording(); } return; }
+  if (e.key === 'Escape') {
+    if (rec) { e.preventDefault(); stopRecording(); }
+    else if (S.inputMode) { e.preventDefault(); toggleInputMode(false); }
+    return;
+  }
   if (e.key === '?') { e.preventDefault(); if (helpOpen()) closeHelp(); else openHelp(); return; }
   if (helpOpen()) return;
   if (e.code === 'Space') {
@@ -1622,31 +1976,60 @@ function onKeyDown(e) {
     else startPlayback();
     return;
   }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+    if (rec) stopRecording(); else startRecording();
+    return;
+  }
+  if (rec) return; /* 録音中は他の編集キーを無効化（テンポと譜面の一貫性のため） */
+  const hasRange = S.selTo !== null && S.selTo !== undefined && S.selTo !== S.sel;
   switch (e.key) {
-    case 'Enter':
+    case 'ArrowLeft': e.preventDefault(); moveSel(-1, e.shiftKey); return;
+    case 'ArrowRight': e.preventDefault(); moveSel(1, e.shiftKey); return;
+    case 'ArrowUp':
       e.preventDefault();
-      if (e.repeat) return;
-      if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
-      if (rec) stopRecording(); else startRecording();
+      if (S.inputMode) adjustLastInput(e.shiftKey ? 12 : 1);
+      else if (e.shiftKey) { if (hasRange) transposeSelection(12); else changePitch(12); }
+      else if (hasRange) transposeSelection(1);
+      else changePitch(1);
       return;
-    case 'ArrowLeft': e.preventDefault(); moveSel(-1); return;
-    case 'ArrowRight': e.preventDefault(); moveSel(1); return;
-    case 'ArrowUp': e.preventDefault(); changePitch(e.shiftKey ? 12 : 1); return;
-    case 'ArrowDown': e.preventDefault(); changePitch(e.shiftKey ? -12 : -1); return;
-    case 'Delete': case 'Backspace': e.preventDefault(); if (rec) undoLastTap(); else toRest(); return;
-    case '.': toggleDot(); return;
+    case 'ArrowDown':
+      e.preventDefault();
+      if (S.inputMode) adjustLastInput(e.shiftKey ? -12 : -1);
+      else if (e.shiftKey) { if (hasRange) transposeSelection(-12); else changePitch(-12); }
+      else if (hasRange) transposeSelection(-1);
+      else changePitch(-1);
+      return;
+    case 'Delete': case 'Backspace':
+      e.preventDefault();
+      if (hasRange) restSelection(); else toRest();
+      return;
+    case '.':
+      if (S.inputMode) { S.inputDot = !S.inputDot; updateInputInfo(); }
+      else toggleDot();
+      return;
     case '+': transposeAll(1); return;
     case '-': transposeAll(-1); return;
   }
   if (e.code === 'NumpadAdd') { transposeAll(1); return; }
   if (e.code === 'NumpadSubtract') { transposeAll(-1); return; }
   const k = e.key || '';
-  if (!e.shiftKey && DUR_KEYMAP[k]) { setDur(DUR_KEYMAP[k]); return; }
+  if (!e.shiftKey && DUR_KEYMAP[k]) {
+    if (S.inputMode) { S.inputDur = DUR_KEYMAP[k]; updateInputInfo(); }
+    else setDur(DUR_KEYMAP[k]);
+    return;
+  }
   const lk = k.toLowerCase();
-  if (rec && (lk === 'r' || lk === 'f')) return; /* 録音中は休符タップ廃止のため無効 */
-  if (lk === 'r') { toRest(); return; }
-  if (lk === 't') { tapTempo(); return; }
-  if (/^[a-g]$/.test(lk)) { setPitchByLetter(lk.toUpperCase(), e.shiftKey); return; }
+  if (lk === 'n') { toggleInputMode(); return; }
+  if (lk === 't') { toggleTie(); return; }
+  if (lk === 'r') { if (S.inputMode) insertInputNote(null); else toRest(); return; }
+  if (/^[a-g]$/.test(lk)) {
+    if (S.inputMode) insertInputNote(pitchForLetter(lk.toUpperCase(), e.shiftKey, lastInputPitch));
+    else setPitchByLetter(lk.toUpperCase(), e.shiftKey);
+    return;
+  }
 }
 
 /* ================= イベント配線 ================= */
@@ -1683,6 +2066,7 @@ function wireEvents() {
   $('presetSelect').addEventListener('change', e => { S.preset[S.instrument] = e.target.value; renderAll(); });
   $('timeSigSelect').addEventListener('change', e => { S.timeSig = e.target.value; renderAll(); });
   $('tempoInput').addEventListener('change', e => {
+    if (rec) { e.target.value = S.tempo; return; } /* 録音中はテンポ固定 */
     const v = Math.max(30, Math.min(240, +e.target.value || 100));
     S.tempo = v; e.target.value = v; saveLocal();
   });
@@ -1696,6 +2080,12 @@ function wireEvents() {
   $('playBtn').addEventListener('click', startPlayback);
   $('stopBtn').addEventListener('click', stopPlayback);
   $('undoBtn').addEventListener('click', doUndo);
+  $('redoBtn').addEventListener('click', doRedo);
+  $('inputModeBtn').addEventListener('click', e => { toggleInputMode(); e.currentTarget.blur(); });
+  $('zoomRange').addEventListener('input', e => setZoom(+e.target.value / 100));
+  $('staffWrap').addEventListener('wheel', e => {
+    if (e.ctrlKey) { e.preventDefault(); setZoom((S.zoom || 1) + (e.deltaY < 0 ? 0.1 : -0.1)); }
+  }, { passive: false });
   $('clearBtn').addEventListener('click', () => {
     if (!S.notes.length) return;
     pushUndo();
