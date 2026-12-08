@@ -470,7 +470,7 @@
         <tr><td>簡譜</td><td>五線譜の上の「簡譜」ボタンで、曲を中国の数字譜（簡譜）で表示するパネルが開きます。数字は筒音作プリセット／確定キーが基準で、点がオクターブ、下線が音の短さ（1本＝8分、2本＝16分）、「-」が延ばし線、休符は 0 です。編集すると表示も追随します。「テキストをコピー」で簡譜テキスト（上点＝'、下点＝,、下線＝_）をコピーできます</td></tr>
         <tr><td>運指の表示</td><td>鍵盤の「運指」ボタンで、キー上に選択中の楽器の運指（●○◐）を表示／非表示できます（出ない音には出ません）。五線譜側の運指図は、表示行の「譜面の運指」チェックで切り替えます</td></tr>
         <tr><td>三連符の表示</td><td>同じ長さの三連符が3つそろうとブラケット（数字3つき）で表示され、そろわない三連符の音には1つずつ「3」の注記が付きます</td></tr>
-        <tr><td>装飾記号</td><td>パレットの tr／モルデント／ターンで表示を切り替え（表示のみで、再生には影響しません）</td></tr>
+        <tr><td>装飾記号</td><td>パレットの tr／モルデント／ターンで切り替え。再生でも実際に鳴ります（トリルは調の音階で上の音と交互、モルデントは主→上→主、ターンは上→主→下→主）</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
         <tr><td><kbd>A</kbd>〜<kbd>Z</kbd>・<kbd>0</kbd>〜<kbd>9</kbd></td><td>録音中は TAP＝音（<kbd>Space</kbd> と同じ。両手の別キーを交互に叩いて連打できます。キーの押しっぱなしによる自動リピートはタップとして数えません）</td></tr>
@@ -1720,15 +1720,19 @@ function audio() {
    1オクターブ高く鳴る楽器なので +12、葫芦丝・洞箫は記譜どおり 0 */
 const SOUND_OCTAVE = { hulusi: 0, whistle: 12, dongxiao: 0, ocarina: 12 };
 function soundingMidi(m) { return m + (SOUND_OCTAVE[S.instrument] || 0); }
-/* マスター段：全体を master gain(0.8)＋軽いローパス経由にしてクリッピングを防ぐ。
-   再生音は playBus 経由（停止時にバスごと短くフェードしてクリックノイズを防ぐ） */
+/* マスター段：全体を master gain(0.8)＋軽いローパス＋DynamicsCompressor 経由にして
+   クリッピングを防ぐ。再生音は playBus 経由（停止時にバスごと短くフェードして
+   クリックノイズを防ぐ） */
 let masterBus = null, playBus = null;
 function buses() {
   const ctx = audio();
   if (!masterBus) {
     const g = ctx.createGain(); g.gain.value = 0.8;
     const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000; f.Q.value = 0.4;
-    g.connect(f); f.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 8;
+    comp.attack.value = 0.003; comp.release.value = 0.18;
+    g.connect(f); f.connect(comp); comp.connect(ctx.destination);
     masterBus = g;
     const pb = ctx.createGain(); pb.gain.value = 1;
     pb.connect(g);
@@ -1755,88 +1759,46 @@ function fadePlayBus(oscs) {
     oscs.forEach(o => { try { o.stop(); } catch (e2) {} });
   }
 }
-/* ================= 音色（WebAudio合成） =================
-   外部サンプルは使わず、波形・倍音・フィルタ・ビブラート・息ノイズの
-   パラメータで3種を作り分ける。選択は localStorage に保存。 */
+/* ================= 音色（最小構成の合成） =================
+   ぶつぶつ（クリック/途切れ）対策として、再生経路は最小構成にする：
+   1音 = オシレータ1つ＋ゲイン1つだけ。倍音オシレータ・ノイズ・ビブラート・
+   音ごとのフィルタは使わない。音色3種は波形と減衰の違いだけで作り分ける。
+   エンベロープ：アタックは短い linearRamp、リリースは終わり40ms前から
+   0 への linearRamp、osc.stop はその直後。選択は localStorage に保存。 */
 const TIMBRES = {
-  standard: { label: '標準（今の音）', wave: 'sine', partials: [1, 0.22], attack: 0.005, decay: 0.35, sustain: 0.55, peak: 0.22 },
-  piano:    { label: 'ピアノ風', wave: 'sine', partials: [1, 0.55, 0.30, 0.16, 0.07], attack: 0.004, decay: 0.26, sustain: 0.16, lp: 5200, peak: 0.24 },
-  flute:    { label: 'フルート風', wave: 'sine', partials: [1, 0.09], attack: 0.03, sustain: 1, noise: 0.035, vibRate: 5.4, vibCents: 6, vibDelay: 0.28, peak: 0.22 },
+  standard: { label: '標準（今の音）', wave: 'sine', attack: 0.008, peak: 0.22, sustain: 1 },
+  piano:    { label: 'ピアノ風', wave: 'triangle', attack: 0.004, peak: 0.26, sustain: 0.22, decay: 0.32 },
+  flute:    { label: 'フルート風', wave: 'sine', attack: 0.045, peak: 0.22, sustain: 1 },
 };
 let curTimbre = 'standard';
 try { const v = localStorage.getItem('scoreapp.timbre'); if (v && TIMBRES[v]) curTimbre = v; } catch (e) {}
-let _noiseBuf = null;
-function noiseBuffer(ctx) {
-  if (_noiseBuf) return _noiseBuf;
-  const len = ctx.sampleRate;
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const ch = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
-  _noiseBuf = buf;
-  return buf;
-}
-/* 1音を鳴らす。エンベロープは単純化：アタックは短い linearRamp、（音色に decay が
-   あればサステイン量まで linearRamp で減衰）、リリースは終わり60ms前から
-   0.0001 への linearRamp、osc.stop はその後に予約。戻り値は stop 対象ノード群。 */
-function playTone(midi, durSec, when) {
+/* 1音を鳴らす（最小構成：オシレータ1つ＋ゲイン1つ）。
+   vol は音量倍率（装飾音は 0.8）。戻り値は stop 対象ノード（オシレータのみ）。 */
+function playTone(midi, durSec, when, vol) {
   const ctx = audio();
   const T = TIMBRES[curTimbre] || TIMBRES.standard;
   const bus = buses().bus;
   const t0 = (when !== undefined) ? when : ctx.currentTime;
   const freq = 440 * Math.pow(2, (soundingMidi(midi) - 69) / 12);
-  const d = Math.max(0.035, durSec || 0.4);
-  const nodes = [];
-  const out = ctx.createGain();
-  const peak = T.peak || 0.22;
-  const atk = Math.min(T.attack || 0.005, d * 0.35);
-  const relStart = Math.max(t0 + atk, t0 + d - 0.06);
-  const g = out.gain;
-  g.setValueAtTime(0.0001, t0);
-  g.linearRampToValueAtTime(peak, t0 + atk);
+  const d = Math.max(0.03, durSec || 0.4);
+  const peak = (T.peak || 0.22) * (vol || 1);
+  const atk = Math.min(T.attack || 0.008, d * 0.4);
+  const relStart = Math.max(t0 + atk, t0 + d - 0.04);
+  const o = ctx.createOscillator(); o.type = T.wave || 'sine'; o.frequency.value = freq;
+  const g = ctx.createGain();
+  const gn = g.gain;
+  gn.setValueAtTime(0, t0);
+  gn.linearRampToValueAtTime(peak, t0 + atk);
   let hold = peak;
   if (T.decay) {
     hold = peak * (T.sustain != null ? T.sustain : 1);
-    g.linearRampToValueAtTime(hold, Math.min(t0 + atk + T.decay, relStart));
+    gn.linearRampToValueAtTime(hold, Math.min(t0 + atk + T.decay, relStart));
   }
-  g.setValueAtTime(hold, relStart);
-  g.linearRampToValueAtTime(0.0001, t0 + d);
-  let dest = out;
-  if (T.lp) {
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = T.lp; f.Q.value = 0.4;
-    out.connect(f); dest = f;
-  }
-  dest.connect(bus);
-  const stopAt = t0 + d + 0.08;
-  (T.partials || [1]).forEach((amp, idx) => {
-    if (!amp) return;
-    const o = ctx.createOscillator(); o.type = T.wave || 'sine'; o.frequency.value = freq * (idx + 1);
-    const og = ctx.createGain(); og.gain.value = amp;
-    o.connect(og); og.connect(out);
-    if (T.vibCents) {
-      const lfo = ctx.createOscillator(); lfo.frequency.value = T.vibRate || 5.2;
-      const lg = ctx.createGain();
-      const vStart = t0 + (T.vibDelay || 0);
-      lg.gain.setValueAtTime(0, t0);
-      lg.gain.setValueAtTime(0, vStart);
-      lg.gain.linearRampToValueAtTime(T.vibCents, vStart + 0.25);
-      lfo.connect(lg); lg.connect(o.detune);
-      lfo.start(t0); lfo.stop(stopAt);
-      nodes.push(lfo);
-    }
-    o.start(t0); o.stop(stopAt);
-    nodes.push(o);
-  });
-  let noiseAmt = T.noise || 0;
-  if (noiseAmt && T.noiseFreqScale) noiseAmt *= Math.min(2, Math.max(0.6, freq / 660));
-  if (noiseAmt > 0) {
-    const src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx); src.loop = true;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
-    const ng = ctx.createGain(); ng.gain.value = noiseAmt;
-    src.connect(bp); bp.connect(ng); ng.connect(out);
-    src.start(t0, Math.random() * 0.5); src.stop(stopAt);
-    nodes.push(src);
-  }
-  return nodes;
+  gn.setValueAtTime(hold, relStart);
+  gn.linearRampToValueAtTime(0, t0 + d);
+  o.connect(g); g.connect(bus);
+  o.start(t0); o.stop(t0 + d + 0.03);
+  return [o];
 }
 function clickSound(accent, when) {
   const ctx = audio();
@@ -3022,11 +2984,52 @@ function setPlayingHighlight(ci) {
   }
   updateDetail();
 }
+/* 装飾記号（トリル/モルデント/ターン）を実際の音に展開する（純粋計算）。
+   音符の時間枠 [at, at+dur] の内側だけで展開し、枠の外には一切出ない。
+   上・下の音は半音ではなく、現在の調のスケール音を1つ上/下（stepScalePitch）。
+   トリルは32分音符相当の速さで主音と上の音を交互にし、最後は主音で終える。
+   モルデントは 主→上→主、ターンは 上→主→下→主 を冒頭で素早く演奏する。 */
+function ornamentTones(n, at, dur, spb) {
+  const p = n.p;
+  if (!n.ornament) return [{ p, at, dur }];
+  const seg32 = spb / 8; /* 32分音符相当の長さ（秒） */
+  if (n.ornament === 'trill') {
+    if (dur < seg32 * 2.5) return [{ p, at, dur }];
+    const up = stepScalePitch(p, 1);
+    const count = Math.max(3, Math.round(dur / seg32));
+    const sd = dur / count;
+    const out = [];
+    for (let k = 0; k < count; k++) out.push({ p: (k % 2 === 0) ? p : up, at: at + k * sd, dur: sd });
+    out[out.length - 1].p = p; /* 最後は主音で終える */
+    return out;
+  }
+  if (n.ornament === 'mordent') {
+    const up = stepScalePitch(p, 1);
+    const od = Math.min(seg32, dur / 4);
+    return [
+      { p, at, dur: od },
+      { p: up, at: at + od, dur: od },
+      { p, at: at + od * 2, dur: dur - od * 2 },
+    ];
+  }
+  if (n.ornament === 'turn') {
+    const up = stepScalePitch(p, 1), dn = stepScalePitch(p, -1);
+    const od = Math.min(seg32, dur / 5);
+    return [
+      { p: up, at, dur: od },
+      { p, at: at + od, dur: od },
+      { p: dn, at: at + od * 2, dur: od },
+      { p, at: at + od * 3, dur: dur - od * 3 },
+    ];
+  }
+  return [{ p, at, dur }];
+}
 /* 再生スケジュールの組み立て（純粋計算）：startIdx 以降の音だけを鳴らす。
-   装飾音は主音の開始時刻をずらさず、主音の直前に後ろ詰めで差し込む。
-   装飾音の長さは固定値ではなく各装飾音の音価（ticks）から計算する。
-   前の音の範囲に収まらない場合は装飾音列を比例圧縮する（1音最低40ms）。
-   前の音と重なる場合は前の音を短くする。先頭の装飾音は負の時刻になり、minAt で返す。 */
+   装飾音は主音の開始時刻から逆算して直前に後ろ詰めで置く。前の音は本来の
+   長さのまま一切短縮しない（前の音のリリースと重なってよい）。装飾音の
+   音量は主音より少し小さく（g: 0.8）。装飾音の長さは各装飾音の音価（ticks）
+   から計算する。先頭の装飾音は負の時刻になり、minAt で返す。
+   装飾記号つきの音は ornamentTones で枠内に展開する。 */
 function buildPlayTones(startIdx) {
   const spb = 60 / S.tempo;
   const tones = [], sched = [];
@@ -3042,22 +3045,13 @@ function buildPlayTones(startIdx) {
     const tone = { p: n.p, at: beat, dur };
     if (n.grace && n.grace.length) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
-      let total = durs.reduce((a, b) => a + b, 0);
-      if (lastTone && total > 0) {
-        const avail = beat - lastTone.at; /* 前の音の開始〜主音の開始までの全長 */
-        if (total > avail) {
-          const scale = avail / total;
-          for (let j = 0; j < durs.length; j++) durs[j] = Math.max(0.04, durs[j] * scale);
-          total = durs.reduce((a, b) => a + b, 0);
-        }
-      }
-      const gStart = beat - total;
-      if (lastTone && lastTone.at + lastTone.dur > gStart) lastTone.dur = Math.max(0.03, gStart - lastTone.at);
-      let gt = gStart;
-      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi] }); gt += durs[gi]; });
-      if (gStart < minAt) minAt = gStart;
+      const total = durs.reduce((a, b) => a + b, 0);
+      let gt = beat - total; /* 主音の開始から逆算して直前に置く（前の音は短縮しない） */
+      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 }); gt += durs[gi]; });
+      if (beat - total < minAt) minAt = beat - total;
     }
-    tones.push(tone); lastTone = tone;
+    ornamentTones(n, beat, dur, spb).forEach(t => tones.push(t));
+    lastTone = tone;
     sched.push({ i, start: beat, dur });
     beat += dur;
   });
@@ -3098,7 +3092,13 @@ function startPlayback(forceStart) {
       const tn = play.tones[play.nextTone];
       const tt = play.tStart + tn.at;
       if (tt > horizon) break;
-      playTone(tn.p, tn.dur, tt).forEach(o => play.oscs.push(o));
+      let pd = tn.dur;
+      const nxt = play.tones[play.nextTone + 1];
+      if (nxt) { /* 次の音の開始12ms前には必ず終わらせる（最小の隙間を確保し、同音連打の位相ぶつかりを避ける） */
+        const maxD = (nxt.at - tn.at) - 0.012;
+        if (maxD > 0.02 && maxD < pd) pd = maxD;
+      }
+      playTone(tn.p, pd, tt, tn.g).forEach(o => play.oscs.push(o));
       play.nextTone++;
     }
     const songNow = now - play.tStart;
