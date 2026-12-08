@@ -19,8 +19,21 @@
   /* 音符編集クラスタ（音価パレット＋編集バー＋選択中情報＋音域ステータス）の上部固定。
      五線譜カード内に置き、カードが画面を流れる間だけ上に留まる */
   .sticky-edit{position:sticky;top:0;z-index:60;background:var(--panel);
-    padding-bottom:8px;border-bottom:1px solid var(--line)}
-  #rangeStatusLine{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:20px}
+    padding-bottom:4px;border-bottom:1px solid var(--line)}
+  #rangeStatusLine{display:flex;align-items:center;gap:6px;margin-top:3px;min-height:15px}
+  #rangeStatusLine .small{font-size:11px}
+  #trApply{font-size:11px;padding:1px 7px}
+  /* 編集クラスタの畳み：畳んだときはステータス行（細いバー＋開くボタン）だけ残す */
+  #editCollapseBtn{font-size:11px;padding:1px 8px;flex:0 0 auto}
+  #editBarLabel{display:none;color:var(--sub);font-size:11px}
+  .sticky-edit.collapsed #editBarLabel{display:inline}
+  .sticky-edit.collapsed #trSuggest,.sticky-edit.collapsed #trApply{display:none!important}
+  .sticky-edit.collapsed>*:not(#rangeStatusLine){display:none!important}
+  /* 編集クラスタ内のボタンは一回り小さく */
+  .sticky-edit button{font-size:12px;padding:3px 8px}
+  .sticky-edit .notebtn{padding:2px 0 0}
+  .sticky-edit .ornbtn{padding:2px 4px}
+  .sticky-edit .gchip button{font-size:11px;padding:1px 5px}
   header.appbar{background:#1d2127;border-bottom:1px solid var(--line);
     box-shadow:0 2px 12px rgba(0,0,0,.5);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
   /* 五線譜の直上にある細いタップバー（固定せず通常配置） */
@@ -124,20 +137,20 @@
   #kbHandle:active .kb-grip{background:var(--accent)}
   .measure-hl{position:absolute;top:0;height:126px;background:rgba(79,156,249,.16);pointer-events:none;z-index:0}
   /* 音価パレット */
-  .palette{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:var(--panel2);
-    border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-top:10px}
-  .pal-group{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
-  .notebtn{width:38px;height:46px;padding:3px 0 0;display:inline-flex;align-items:flex-start;justify-content:center}
-  .notebtn svg{width:22px;height:33px}
+  .palette{display:flex;flex-wrap:wrap;gap:5px 7px;align-items:center;background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;padding:4px 7px;margin-top:5px}
+  .pal-group{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+  .notebtn{width:29px;height:35px;padding:2px 0 0;display:inline-flex;align-items:flex-start;justify-content:center}
+  .notebtn svg{width:16px;height:25px}
   .notebtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
-  .ornbtn{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:15px;min-width:38px;height:46px}
-  .ornbtn svg{width:24px;height:19px;vertical-align:middle}
+  .ornbtn{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:13px;min-width:29px;height:35px}
+  .ornbtn svg{width:19px;height:15px;vertical-align:middle}
   .ornbtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
-  #graceAddBtn{height:46px;display:inline-flex;align-items:center;gap:5px}
-  #graceAddBtn svg{width:20px;height:30px}
+  #graceAddBtn{height:35px;display:inline-flex;align-items:center;gap:4px;font-size:12px}
+  #graceAddBtn svg{width:15px;height:23px}
   /* 選択中情報バー（パレットの下の1行表示＋装飾音チップ） */
-  #selBar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:9px}
-  #selInfo{font-size:14px;font-weight:600;color:#fff;min-height:20px}
+  #selBar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px}
+  #selInfo{font-size:12.5px;font-weight:600;color:#fff;min-height:16px}
   #graceChips{flex-basis:100%}
   #graceChips:empty{display:none}
   /* 曲タブ */
@@ -304,8 +317,8 @@
       <button id="trDown">−1 半音</button>
       <button id="trUp">＋1 半音</button>
     </div>
-    <div class="sticky-edit">
-      <div id="rangeStatusLine"><span id="trSuggest" class="small"></span><button id="trApply" style="display:none">提案を適用</button></div>
+    <div class="sticky-edit" id="stickyEdit">
+      <div id="rangeStatusLine"><button id="editCollapseBtn" title="音符編集ツールバーを畳む／開く">▴ 畳む</button><span id="editBarLabel">音符編集</span><span id="trSuggest" class="small"></span><button id="trApply" style="display:none">提案を適用</button></div>
     <div class="palette" id="notePalette">
       <div class="pal-group" id="durRow">
         <button class="notebtn" data-dur="192" title="全音符"><svg viewBox="0 0 24 34" aria-hidden="true"><ellipse cx="12" cy="27" rx="6.2" ry="4.3" transform="rotate(-16 12 27)" fill="none" stroke="currentColor" stroke-width="2.4"/><ellipse cx="12" cy="27" rx="2.8" ry="1.7" transform="rotate(-16 12 27)" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
@@ -722,6 +735,18 @@ let measuresPerLine = 0; /* 1行あたりの小節数：0=自動（幅ベース�
 try { const v = parseInt(localStorage.getItem('scoreapp.measuresPerLine') || '0', 10); if ([0, 2, 3, 4, 5, 6, 8].includes(v)) measuresPerLine = v; } catch (e) {}
 let measureMode = false; /* 小節選択モード：ONのときだけ余白クリックで小節選択する */
 try { measureMode = localStorage.getItem('scoreapp.measureMode') === '1'; } catch (e) {}
+let editCollapsed = false; /* 音符編集クラスタ（上部固定）の畳み状態。ブラウザに保存する */
+try { editCollapsed = localStorage.getItem('scoreapp.editCollapsed') === '1'; } catch (e) {}
+/* 編集クラスタの開閉を反映する。persist=true のときだけ保存する
+   （録音中の一時的な畳みは保存せず、終わったら元の状態に戻す） */
+function applyEditCollapsed(state, persist) {
+  editCollapsed = !!state;
+  const se = $('stickyEdit');
+  if (se) se.classList.toggle('collapsed', editCollapsed);
+  const btn = $('editCollapseBtn');
+  if (btn) btn.textContent = editCollapsed ? '▾ 開く' : '▴ 畳む';
+  if (persist) { try { localStorage.setItem('scoreapp.editCollapsed', editCollapsed ? '1' : '0'); } catch (e) {} }
+}
 /* 小節インデックスを指定数ずつ段（システム）に分ける純粋関数。
    measures 配列の先頭がアウフタクト小節でも、それも1小節として数える */
 function groupSystemsFor(count, mpl) {
@@ -1289,12 +1314,38 @@ function selRangeIdx() {
   return [Math.min(S.sel, b), Math.max(S.sel, b)];
 }
 function inSel(flat) { const r = selRangeIdx(); return !!r && flat >= r[0] && flat <= r[1]; }
-function scrollSelIntoView() {
-  const wrap = $('staffWrap'); if (!wrap || S.sel < 0) return;
-  const els = pieceElsByFlat[S.sel]; if (!els || !els.length) return;
-  const r = els[0].getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+/* 画面内で「見えていてよい帯」[上端, 下端] を返す。
+   上端は上部固定中の編集クラスタの下端、下端は下固定中の鍵盤の上端を避ける */
+function visibleBand() {
+  let topLim = 6, botLim = window.innerHeight - 6;
+  const se = $('stickyEdit');
+  if (se) {
+    const sr = se.getBoundingClientRect();
+    if (sr.top <= 0 && sr.bottom > topLim) topLim = sr.bottom + 6;
+  }
+  const kb = $('kbCard');
+  if (kb && kb.classList.contains('kb-fixed')) {
+    const kr = kb.getBoundingClientRect();
+    if (kr.top > 0 && kr.top < botLim) botLim = kr.top - 6;
+  }
+  return [topLim, botLim];
+}
+/* 要素が #staffWrap 内（横スクロール）とウィンドウ内（縦スクロール）の
+   両方で見えるようスクロールする。横は従来どおり、縦は帯の外に出たときだけ動く */
+function ensurePieceVisible(el) {
+  const wrap = $('staffWrap'); if (!wrap || !el) return;
+  let r = el.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
   if (r.left < wr.left + 10) wrap.scrollLeft -= (wr.left + 10 - r.left);
   else if (r.right > wr.right - 10) wrap.scrollLeft += (r.right - (wr.right - 10));
+  r = el.getBoundingClientRect(); /* 横スクロール後の座標で縦を判定する */
+  const band = visibleBand();
+  if (r.top < band[0]) window.scrollBy(0, r.top - band[0]);
+  else if (r.bottom > band[1]) window.scrollBy(0, r.bottom - band[1]);
+}
+function scrollSelIntoView() {
+  if (S.sel < 0) return;
+  const els = pieceElsByFlat[S.sel]; if (!els || !els.length) return;
+  ensurePieceVisible(els[0]);
 }
 function transposeSelection(d) {
   const r = selRangeIdx(); if (!r) return;
@@ -2800,6 +2851,10 @@ function undoLastTap() {
 function startRecording() {
   if (S.inputMode) toggleInputMode(false);
   closeTripletSuggests();
+  /* 録音中は編集クラスタを一番細い形に畳んで譜面の表示領域を最大化する。
+     元の開閉状態は rec に覚えておき、停止時に復元する（保存はしない） */
+  const prevEditCollapsed = editCollapsed;
+  applyEditCollapsed(true, false);
   const ctx = audio();
   const spb = 60 / S.tempo;
   const metro = $('metroChk').checked;
@@ -2810,7 +2865,7 @@ function startRecording() {
     latency: (ctx.outputLatency || ctx.baseLatency || 0),
     nextClick: tStart - countBeats * beatSec, clickIdx: 0, timer: null, growTimer: null,
     notesStart: S.notes.length, undoSnapshot: JSON.stringify(S.notes), lastKey: null,
-    pickupActive: false, pickupSnapshot: S.pickupTicks };
+    pickupActive: false, pickupSnapshot: S.pickupTicks, editPrevCollapsed: prevEditCollapsed };
   $('tempoInput').disabled = true;
   $('timeSigSelect').disabled = true;
   rec.timer = setInterval(() => {
@@ -2841,6 +2896,22 @@ function startRecording() {
   $('recStatus').textContent = metro ? 'カウントイン中…' : '● 録音中（タップ 0 回）';
   $('recStatus').classList.toggle('recording', !metro);
   setRecUI(metro ? 'count' : 'rec');
+  /* 録音開始時：タップバー（通常配置のまま）と譜面の入力位置（末尾）が
+     両方見えるようスクロールする。まずタップバーを画面上端へ寄せ、
+     次に入力位置を「見える帯」の中へ入れる。以後は recRefresh →
+     scrollSelIntoView が段替えにも追随する */
+  const tb = $('tapBar');
+  if (tb) { const tr = tb.getBoundingClientRect(); if (tr.top < -1 || tr.top > 90) window.scrollBy(0, tr.top - 2); }
+  if (S.notes.length) {
+    const els = pieceElsByFlat[S.notes.length - 1];
+    if (els && els.length) ensurePieceVisible(els[0]);
+  } else {
+    const wrap = $('staffWrap');
+    if (wrap) {
+      const wr = wrap.getBoundingClientRect(), band = visibleBand();
+      if (wr.top < band[0] || wr.top > band[1] - 80) window.scrollBy(0, wr.top - band[0]);
+    }
+  }
 }
 function doTap() {
   if (!rec) return;
@@ -2858,6 +2929,7 @@ function doTap() {
 }
 function stopRecording() {
   if (!rec) return;
+  const prevEditCollapsed = rec.editPrevCollapsed;
   clearInterval(rec.timer);
   clearInterval(rec.growTimer);
   const stopT = audio().currentTime;
@@ -2890,6 +2962,8 @@ function stopRecording() {
     }
   }
   rec = null;
+  /* 録音中に一時的に畳んだ編集クラスタを、録音前の開閉状態に戻す */
+  if (prevEditCollapsed !== undefined) applyEditCollapsed(prevEditCollapsed, false);
   $('tempoInput').disabled = false;
   $('timeSigSelect').disabled = false;
   const st = $('recStatus');
@@ -3749,6 +3823,7 @@ function syncControlsFromState() {
   if ($('showFx')) $('showFx').checked = S.showFx;
 }
 function wireEvents() {
+  if ($('editCollapseBtn')) $('editCollapseBtn').addEventListener('click', e => { applyEditCollapsed(!editCollapsed, true); e.currentTarget.blur(); });
   if ($('tripFixBtn')) $('tripFixBtn').addEventListener('click', e => { applyCurrentTriplet(); e.currentTarget.blur(); });
   if ($('tripNoBtn')) $('tripNoBtn').addEventListener('click', e => { skipCurrentTriplet(); e.currentTarget.blur(); });
   $('titleInput').addEventListener('input', e => { S.title = e.target.value; renderTabBar(); saveLocal(); });
@@ -3989,6 +4064,7 @@ function init() {
   syncControlsFromState();
   buildKeyboard();
   wireEvents();
+  applyEditCollapsed(editCollapsed, false); /* 保存済みの開閉状態を復元 */
   renderTabBar();
   try { if (localStorage.getItem('scoreapp.kbLock') === '1') setKbLock(true); } catch (e) {}
   renderAll();
