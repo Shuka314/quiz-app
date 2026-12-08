@@ -337,6 +337,12 @@
       <button id="stopBtn" disabled>■ 停止</button>
       <button id="playStartBtn" title="曲の最初から再生します（Shift+Space）">⏮ 最初から</button>
       <span class="tb-sep"></span>
+      <label class="lab" for="timbreSelect">音色</label>
+      <select id="timbreSelect" title="再生・試聴の音色">
+        <option value="piano">ピアノ風</option>
+        <option value="flute">フルート風</option>
+      </select>
+      <span class="tb-sep"></span>
       <button id="inputModeBtn" title="音符入力モード (N)">✎ 入力</button>
       <button id="selToEndBtn" title="選択中の音から最後までを選択します（Shift+End）">⇥ 後半を選択</button>
       <span id="inputInfo" class="small"></span>
@@ -515,7 +521,7 @@
         <tr><td><kbd>1</kbd>〜<kbd>6</kbd></td><td>音価を変更（1=全音符 2=2分 3=4分 4=8分 5=16分 6=32分）</td></tr>
         <tr><td>音価パレット</td><td>五線譜の上のパレットで音符の形をクリックすると、選択中の音が「その音価そのもの」になります（付点・三連符は外れます。付け直すときは付点／三連符ボタンで）。入力モード中は入力音価になります</td></tr>
         <tr><td>装飾音（前打音）</td><td>パレットの「装飾音」ボタンで追加。装飾音は譜面クリックかパレット下のチップで装飾音だけを選択でき（紫色になり、主音は選択されません）、↑↓・鍵盤・ドラッグで音程変更、音価パレットで長さも変更でき、<kbd>Delete</kbd>で削除。再生時は主音の開始をずらさず、主音の直前に、その音価通りの長さで差し込まれて鳴ります</td></tr>
-        <tr><td>音色</td><td>再生・試聴の音は、ぶつぶつしない最小構成のシンセ音（サイン波）で固定です</td></tr>
+        <tr><td>音色</td><td>再生・試聴の音色は「ピアノ風」「フルート風」の2つから選べます（ぶつぶつしない最小構成のシンセ音です）</td></tr>
         <tr><td>楽器と再生音の高さ</td><td>楽器を選ぶと、再生・試聴の音の高さはその楽器の実音に自動で切り替わります。オカリナとティンホイッスルは記譜より1オクターブ高く鳴る楽器なので +1オクターブ、葫芦丝と洞箫は記譜どおりです。実音名の表示も同じ基準です</td></tr>
         <tr><td>簡譜</td><td>五線譜の上の「簡譜」ボタンで、曲を中国の数字譜（簡譜）で表示するパネルが開きます。数字は筒音作プリセット／確定キーが基準で、点がオクターブ、下線が音の短さ（1本＝8分、2本＝16分）、「-」が延ばし線、休符は 0 です。編集すると表示も追随します。「テキストをコピー」で簡譜テキスト（上点＝'、下点＝,、下線＝_）をコピーできます</td></tr>
         <tr><td>運指の表示</td><td>鍵盤の「運指」ボタンで、キー上に選択中の楽器の運指（●○◐）を表示／非表示できます（出ない音には出ません）。五線譜側の運指図は、五線譜の上の「表示」グループの「譜面の運指」チェックで切り替えます</td></tr>
@@ -1894,19 +1900,21 @@ function fadePlayBus(oscs) {
    1音 = オシレータ1つ＋ゲイン1つだけ。倍音オシレータ・ノイズ・ビブラート・
    音ごとのフィルタは使わない。エンベロープ：アタックは短い linearRamp、
    リリースは終わり40ms前から 0 への linearRamp、osc.stop はその直後。
-   音色は「標準」（サイン波）に固定（セレクタは廃止。TIMBRES の他プリセットや
-   localStorage の旧設定が残っていても、再生は常に standard を使う）。 */
+   音色は「ピアノ風」「フルート風」の2択（「標準」は廃止）。デフォルトは
+   ピアノ風で、localStorage の旧値（standard 等）はピアノ風にフォールバック
+   する。選択は scoreapp.timbre に保存する。 */
 const TIMBRES = {
   standard: { label: '標準（今の音）', wave: 'sine', attack: 0.008, peak: 0.22, sustain: 1 },
   piano:    { label: 'ピアノ風', wave: 'triangle', attack: 0.004, peak: 0.26, sustain: 0.22, decay: 0.32 },
   flute:    { label: 'フルート風', wave: 'sine', attack: 0.045, peak: 0.22, sustain: 1 },
 };
-const curTimbre = 'standard';
+let curTimbre = 'piano';
+try { const v = localStorage.getItem('scoreapp.timbre'); if (v === 'piano' || v === 'flute') curTimbre = v; } catch (e) {}
 /* 1音を鳴らす（最小構成：オシレータ1つ＋ゲイン1つ）。
    vol は音量倍率（装飾音は 0.8）。戻り値は stop 対象ノード（オシレータのみ）。 */
 function playTone(midi, durSec, when, vol) {
   const ctx = audio();
-  const T = TIMBRES[curTimbre] || TIMBRES.standard;
+  const T = TIMBRES[curTimbre] || TIMBRES.piano;
   const bus = buses().bus;
   const t0 = (when !== undefined) ? when : ctx.currentTime;
   const freq = 440 * Math.pow(2, (soundingMidi(midi) - 69) / 12);
@@ -4165,6 +4173,17 @@ function wireEvents() {
     e.currentTarget.blur();
   });
   updateMeasureModeBtn();
+  /* 音色（ピアノ風／フルート風の2択） */
+  const tsel = $('timbreSelect');
+  if (tsel) {
+    tsel.value = curTimbre;
+    tsel.addEventListener('change', () => {
+      curTimbre = (tsel.value === 'flute') ? 'flute' : 'piano';
+      try { localStorage.setItem('scoreapp.timbre', curTimbre); } catch (err) {}
+      playTone(69, 0.4); /* 試聴 */
+      tsel.blur();
+    });
+  }
   /* 1行あたりの小節数 */
   const mpl = $('mplSelect');
   if (mpl) {
