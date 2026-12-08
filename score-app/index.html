@@ -16,7 +16,11 @@
     font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;
     font-size:14px;line-height:1.5}
   /* ツールバー */
-  .sticky-top{position:sticky;top:0;z-index:60}
+  /* 音符編集クラスタ（音価パレット＋編集バー＋選択中情報＋音域ステータス）の上部固定。
+     五線譜カード内に置き、カードが画面を流れる間だけ上に留まる */
+  .sticky-edit{position:sticky;top:0;z-index:60;background:var(--panel);
+    padding-bottom:8px;border-bottom:1px solid var(--line)}
+  #rangeStatusLine{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:20px}
   header.appbar{background:#1d2127;border-bottom:1px solid var(--line);
     box-shadow:0 2px 12px rgba(0,0,0,.5);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
   /* 五線譜の直上にある細いタップバー（固定せず通常配置） */
@@ -195,7 +199,6 @@
 </style>
 </head>
 <body>
-<div class="sticky-top">
 <header class="appbar">
   <h1>楽譜づくり</h1>
   <span class="tb-sep"></span>
@@ -226,7 +229,6 @@
   <span style="flex:1"></span>
   <button id="helpBtn" title="キーボードショートカット一覧（? キー）">？ ショートカット</button>
 </header>
-</div>
 <div id="tapBar">
   <button id="tbRecBtn" class="primary">● 録音</button>
   <button id="tbTapBtn">TAP</button>
@@ -301,9 +303,9 @@
       <span class="lab">移調</span>
       <button id="trDown">−1 半音</button>
       <button id="trUp">＋1 半音</button>
-      <span id="trSuggest" class="small"></span>
-      <button id="trApply" style="display:none">提案を適用</button>
     </div>
+    <div class="sticky-edit">
+      <div id="rangeStatusLine"><span id="trSuggest" class="small"></span><button id="trApply" style="display:none">提案を適用</button></div>
     <div class="palette" id="notePalette">
       <div class="pal-group" id="durRow">
         <button class="notebtn" data-dur="192" title="全音符"><svg viewBox="0 0 24 34" aria-hidden="true"><ellipse cx="12" cy="27" rx="6.2" ry="4.3" transform="rotate(-16 12 27)" fill="none" stroke="currentColor" stroke-width="2.4"/><ellipse cx="12" cy="27" rx="2.8" ry="1.7" transform="rotate(-16 12 27)" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
@@ -357,6 +359,7 @@
         <span id="altSlot"></span>
       </span>
       <div id="graceChips"></div>
+    </div>
     </div>
     <div id="tripSuggest" class="trip-suggest" style="display:none">
       <span id="tripSuggestText"></span>
