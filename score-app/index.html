@@ -158,6 +158,7 @@
   .rec-badge.st-rec{background:rgba(198,40,40,.28);border-color:#a3504a;color:#ffab9e;animation:recpulse 1.2s ease-in-out infinite}
   @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.5}}
   .rec-guide{margin:6px 10px;font-size:12.5px;color:var(--ink);background:rgba(198,40,40,.12);border:1px solid #a3504a;border-radius:8px;padding:6px 10px}
+  .trip-suggest{margin:8px 0;padding:8px 10px;border:1px solid #c9a227;border-radius:8px;background:rgba(255,202,40,.13);display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--ink)}
   .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#ffe0b2;color:#e65100;border:1px solid #ffcc80}
   .badge.blue{background:#e3f2fd;color:#1565c0;border-color:#90caf9}
   /* analysis */
@@ -356,6 +357,12 @@
         <span id="altSlot"></span>
       </span>
       <div id="graceChips"></div>
+    </div>
+    <div id="tripSuggest" class="trip-suggest" style="display:none">
+      <span id="tripSuggestText"></span>
+      <button id="tripFixBtn" class="primary">補正する</button>
+      <button id="tripNoBtn">違う</button>
+      <span id="tripSuggestCount" class="small"></span>
     </div>
     <div id="staffWrap"><div id="staffMsg" class="small">読み込み中…</div></div>
   </section>
@@ -2622,6 +2629,103 @@ function tapTempo() {
     $('tapTempoInfo').textContent = 'テンポに合わせて続けてタップ…';
   }
 }
+/* 三連符の自動検出（純粋関数）：生タップ時刻列（AudioContext秒）から、
+   「三連符らしく並んだ3音」を厳しめの条件で検出する。
+   opts: {base, spb, latency, snapTicks, tpb}（base/spb/latency は tapsToNotes と同じ意味）
+   戻り値: [{kind:'eighth'|'quarter', beat:開始拍（4分音符単位）, onsets:[o1,o2,o3]（拍単位）}]
+   検出条件（すべて満たす場合のみ）:
+   - 対象区間内のオンセットがちょうど3つで、0・1/3・2/3 の位置（4分三連は 0・2/3・4/3）に
+     それぞれ拍の±5%以内に収まる
+   - 3音の間隔がほぼ均等（各間隔の理論値からのズレと、間隔同士の差が小さい）
+   - 次のオンセットが区間の切れ目（拍頭）にほぼ一致する（無ければ最後の組として許容）
+   - 通常スナップへの誤差より三連符グリッドへの誤差が明確に小さい（半分以下、かつ通常誤差が十分大きい） */
+function detectTriplets(tapTimes, opts) {
+  const tpb = opts.tpb || 48;
+  const snapBeats = opts.snapTicks / tpb;
+  const lat = opts.latency || 0;
+  const raw = tapTimes.map(t => (t - lat - opts.base) / opts.spb)
+    .filter(o => o > -0.06)
+    .sort((a, b) => a - b);
+  const os = [];
+  raw.forEach(o => { if (!os.length || o - os[os.length - 1] > 0.02) os.push(o); });
+  const POS_TOL = 0.05; /* 位置の許容誤差（拍の±5%） */
+  const used = new Array(os.length).fill(false);
+  const groups = [];
+  const errNorm = o => Math.abs(o - Math.round(o / snapBeats) * snapBeats);
+  function checkTriple(idxs, startBeat, unit) {
+    const targets = [startBeat, startBeat + unit, startBeat + 2 * unit];
+    for (let k = 0; k < 3; k++) if (Math.abs(os[idxs[k]] - targets[k]) > POS_TOL) return false;
+    const g1 = os[idxs[1]] - os[idxs[0]], g2 = os[idxs[2]] - os[idxs[1]];
+    const gapTol = unit * 0.14;
+    if (Math.abs(g1 - unit) > gapTol || Math.abs(g2 - unit) > gapTol) return false;
+    if (Math.abs(g1 - g2) > unit * 0.15) return false;
+    const nextIdx = idxs[2] + 1;
+    if (nextIdx < os.length && Math.abs(os[nextIdx] - (startBeat + 3 * unit)) > POS_TOL) return false;
+    let eT = 0, eN = 0;
+    for (let k = 0; k < 3; k++) { eT += Math.abs(os[idxs[k]] - targets[k]); eN += errNorm(os[idxs[k]]); }
+    if (eN < 0.05 || eT > eN * 0.5) return false;
+    return true;
+  }
+  function spanIdxs(from, to) {
+    const r = [];
+    for (let j = 0; j < os.length; j++) if (os[j] >= from && os[j] < to) r.push(j);
+    return r;
+  }
+  /* 4分三連符（2拍に3音）を先に探す */
+  for (let i = 0; i + 2 < os.length; i++) {
+    if (used[i]) continue;
+    const s = Math.round(os[i]);
+    if (Math.abs(os[i] - s) > POS_TOL) continue;
+    const inSpan = spanIdxs(s - POS_TOL, s + 2 - POS_TOL);
+    if (inSpan.length !== 3 || inSpan[0] !== i || inSpan.some(j => used[j])) continue;
+    if (checkTriple(inSpan, s, 2 / 3)) {
+      groups.push({ kind: 'quarter', beat: s, onsets: inSpan.map(j => os[j]) });
+      inSpan.forEach(j => { used[j] = true; });
+    }
+  }
+  /* 8分三連符（1拍に3音） */
+  for (let i = 0; i + 2 < os.length; i++) {
+    if (used[i]) continue;
+    const b = Math.round(os[i]);
+    if (Math.abs(os[i] - b) > POS_TOL) continue;
+    const inBeat = spanIdxs(b - POS_TOL, b + 1 - POS_TOL);
+    if (inBeat.length !== 3 || inBeat[0] !== i || inBeat.some(j => used[j])) continue;
+    if (checkTriple(inBeat, b, 1 / 3)) {
+      groups.push({ kind: 'eighth', beat: b, onsets: inBeat.map(j => os[j]) });
+      inBeat.forEach(j => { used[j] = true; });
+    }
+  }
+  groups.sort((a, b) => a.beat - b.beat);
+  return groups;
+}
+/* 検出した三連符グループを確定済みの音符列へ適用できるか調べる（純粋関数）。
+   notes: 音符列、fromIdx: 録音分が始まるインデックス、group: detectTriplets の要素。
+   3音が通常スナップで量子化された位置に実在し、3音の合計が三連符の総tickと一致するときだけ
+   {indices:[i1,i2,i3], ticks:[t,t,t]} を返す（総拍数を変えないため）。無理なら null */
+function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
+  const T = tpb || 48;
+  const unitTicks = group.kind === 'quarter' ? (2 * T / 3) : (T / 3);
+  const spanTicks = unitTicks * 3;
+  const starts = [];
+  let acc = 0;
+  for (let i = fromIdx; i < notes.length; i++) { starts.push(acc); acc += notes[i].t; }
+  const totalTicks = acc;
+  const qTick = o => Math.round(o * T / snapTicks) * snapTicks;
+  const idxs = [];
+  for (const o of group.onsets) {
+    const qt = qTick(o);
+    let found = -1;
+    for (let k = 0; k < starts.length; k++) if (starts[k] === qt) { found = fromIdx + k; break; }
+    if (found < 0) return null;
+    idxs.push(found);
+  }
+  if (!(idxs[1] === idxs[0] + 1 && idxs[2] === idxs[1] + 1)) return null;
+  for (const ix of idxs) if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) return null;
+  const startTick = starts[idxs[0] - fromIdx];
+  const endTick = (idxs[2] + 1 < notes.length) ? starts[idxs[2] + 1 - fromIdx] : totalTicks;
+  if (endTick - startTick !== spanTicks) return null;
+  return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks] };
+}
 /* タップ時刻列→音符列への純粋な換算。
    tapTimes/base/stopT は AudioContext 時刻（秒）、spb は4分音符の秒数、
    latency は出力遅延（秒）で、聞こえたクリックに合わせて打った分を差し引く */
@@ -2730,6 +2834,7 @@ function undoLastTap() {
 }
 function startRecording() {
   if (S.inputMode) toggleInputMode(false);
+  closeTripletSuggests();
   const ctx = audio();
   const spb = 60 / S.tempo;
   const metro = $('metroChk').checked;
@@ -2794,6 +2899,7 @@ function stopRecording() {
   const had = rec.taps.length > 0;
   const notesStart = rec.notesStart;
   const prevPickup = rec.pickupSnapshot;
+  let tripItems = [];
   if (had) {
     recRefresh(stopT, true); /* 最終確定（換算式は従来と同じ tapsToNotes） */
     /* 先頭への取り込みでカウントインタップがあったら弱起小節として記録する */
@@ -2804,6 +2910,19 @@ function stopRecording() {
     refreshUndoBtn();
     S.sel = notesStart;
     S.selTo = null;
+    /* 三連符の自動検出：生タップ列から「三連符かも」を厳しめに判定する。
+       既に三連符スナップ（16/8 tick）で録った場合は意味がないのでスキップ */
+    const snapTicksRec = +$('snapSelect').value;
+    if (snapTicksRec !== 16 && snapTicksRec !== 8) {
+      const base = rec.pickupActive ? rec.countStart : rec.start;
+      const groups = detectTriplets(rec.taps.map(x => x.t), {
+        base, spb: rec.spb, latency: rec.latency, snapTicks: snapTicksRec, tpb: TPB,
+      });
+      groups.forEach(g => {
+        const plan = tripletApplyPlan(S.notes, notesStart, g, snapTicksRec, TPB);
+        if (plan) tripItems.push({ group: g, plan, fromIdx: notesStart, snapTicks: snapTicksRec });
+      });
+    }
   }
   rec = null;
   $('tempoInput').disabled = false;
@@ -2823,6 +2942,63 @@ function stopRecording() {
   st.textContent = (notesStart === 0 && S.pickupTicks > 0 ? 'アウフタクト小節として ' : '')
     + (S.notes.length - notesStart) + ' 音を入れました。鍵盤で音程を付け替えてください';
   renderAll();
+  if (tripItems.length) showTripletSuggests(tripItems);
+}
+
+/* ================= 三連符サジェスト ================= */
+let tripQueue = [];
+function measureBeatLabel(idx) {
+  const measures = buildMeasures();
+  for (let mi = 0; mi < measures.length; mi++) {
+    for (const sg of measures[mi]) {
+      if (sg.flat === idx && sg.first) return (mi + 1) + '小節目 ' + (Math.floor(sg.start / TPB) + 1) + '拍目';
+    }
+  }
+  return '';
+}
+function showTripletSuggests(items) {
+  tripQueue = items.slice();
+  showCurrentTripletSuggest();
+}
+function showCurrentTripletSuggest() {
+  const bar = $('tripSuggest');
+  if (!bar) return;
+  if (!tripQueue.length) { bar.style.display = 'none'; return; }
+  const cur = tripQueue[0];
+  const label = measureBeatLabel(cur.plan.indices[0]);
+  $('tripSuggestText').textContent = 'もしかして三連符？ ' + label + ' の3音が '
+    + (cur.group.kind === 'quarter' ? '4分三連符' : '8分三連符') + ' の並びに近いです';
+  $('tripSuggestCount').textContent = tripQueue.length > 1 ? '（あと ' + (tripQueue.length - 1) + ' 件）' : '';
+  bar.style.display = '';
+  S.sel = cur.plan.indices[0];
+  S.selTo = cur.plan.indices[2];
+  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  renderAll();
+  scrollSelIntoView();
+}
+function closeTripletSuggests() {
+  tripQueue = [];
+  const bar = $('tripSuggest');
+  if (bar) bar.style.display = 'none';
+}
+function applyCurrentTriplet() {
+  const cur = tripQueue[0];
+  if (!cur) return;
+  /* 適用直前に再検証する（間に他の補正や編集が入っていたら、その件は飛ばす） */
+  const plan = tripletApplyPlan(S.notes, cur.fromIdx, cur.group, cur.snapTicks, TPB);
+  if (plan) {
+    pushUndo();
+    plan.ticks.forEach((t, k) => { S.notes[plan.indices[k]].t = t; });
+    saveLocal();
+  }
+  tripQueue.shift();
+  if (tripQueue.length) showCurrentTripletSuggest();
+  else { closeTripletSuggests(); renderAll(); }
+}
+function skipCurrentTriplet() {
+  tripQueue.shift();
+  if (tripQueue.length) showCurrentTripletSuggest();
+  else closeTripletSuggests();
 }
 
 /* ================= 再生 ================= */
@@ -3570,6 +3746,8 @@ function syncControlsFromState() {
   if ($('showFx')) $('showFx').checked = S.showFx;
 }
 function wireEvents() {
+  if ($('tripFixBtn')) $('tripFixBtn').addEventListener('click', e => { applyCurrentTriplet(); e.currentTarget.blur(); });
+  if ($('tripNoBtn')) $('tripNoBtn').addEventListener('click', e => { skipCurrentTriplet(); e.currentTarget.blur(); });
   $('titleInput').addEventListener('input', e => { S.title = e.target.value; renderTabBar(); saveLocal(); });
   $('instSelect').addEventListener('change', e => {
     S.instrument = e.target.value;
