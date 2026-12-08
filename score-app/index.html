@@ -791,8 +791,9 @@ function renderStaff() {
     const renderer = new VF.Renderer(staffDiv, VF.Renderer.Backends.SVG);
     renderer.resize(totalW, 126);
     const ctx = renderer.getContext();
-    let x = 0, elOffset = 0, graceOffset = 0;
+    let x = 0, elOffset = 0;
     const sysPieces = [];
+    const sysGraceHits = [];
     const sysStaves = [];
     mis.forEach((mi, k) => {
       const segs = measures[mi];
@@ -827,16 +828,15 @@ function renderStaff() {
         sysPieces.push(pr);
       });
       elOffset += built.pieces.length;
-      /* 装飾音の描画要素（.vf-gracenote）を (flat, gi) に対応付けて選択・ドラッグ可能にする */
-      const gEls = staffDiv.querySelectorAll('.vf-gracenote');
-      built.graceMap.forEach((gm, k) => {
-        const el = gEls[graceOffset + k];
-        if (!el) return;
-        el.style.cursor = 'pointer';
-        el.addEventListener('pointerdown', ev => gracePointerDown(ev, gm.flat, gm.gi));
-        if (S.graceSel && S.graceSel.flat === gm.flat && S.graceSel.gi === gm.gi) setElFill(el, '#8e24aa');
+      /* 装飾音は座標で当たり判定する（VexFlowのSVGクラス名に依存しない）。
+         描画後の GraceNote オブジェクトから絶対座標を取り、ヒット表へ登録する */
+      built.graceMap.forEach(gm => {
+        try {
+          const gx = gm.gn.getAbsoluteX() + 5;
+          const gy = (gm.gn.getYs && gm.gn.getYs().length) ? gm.gn.getYs()[0] : null;
+          if (gy !== null && isFinite(gx)) sysGraceHits.push({ x: gx, y: gy, flat: gm.flat, gi: gm.gi });
+        } catch (e) {}
       });
-      graceOffset += built.graceMap.length;
       built.tuplets.forEach(tp => { try { tp.setContext(ctx).draw(); } catch (e) {} });
       x += mws[mi];
     });
@@ -888,6 +888,18 @@ function renderStaff() {
     });
     staffDiv.addEventListener('pointerdown', ev => {
       if (S.inputMode) { staffClickInput(ev, staffDiv, sysStaves, sysPieces); return; }
+      /* 装飾音の当たり判定（座標ベース）：近ければ装飾音の選択・ドラッグを優先する */
+      {
+        const r0 = staffDiv.getBoundingClientRect();
+        const px = (ev.clientX - r0.left) / (S.zoom || 1);
+        const py = (ev.clientY - r0.top) / (S.zoom || 1);
+        let best = null, bestD = 1e9;
+        sysGraceHits.forEach(h => {
+          const dx = Math.abs(px - h.x), dy = Math.abs(py - h.y);
+          if (dx <= 17 && dy <= 19) { const d = dx + dy; if (d < bestD) { bestD = d; best = h; } }
+        });
+        if (best) { ev.stopPropagation(); gracePointerDown(ev, best.flat, best.gi); return; }
+      }
       if (ev.target.closest && ev.target.closest('.vf-stavenote, .vf-gracenote')) return;
       const rect = staffDiv.getBoundingClientRect();
       const lx = (ev.clientX - rect.left) / (S.zoom || 1);
@@ -952,17 +964,20 @@ function buildMeasureNotes(segs, key) {
       if (pi === 0 && sg.first && srcNote && sg.p !== null) {
         if (srcNote.grace && srcNote.grace.length) {
           try {
-            const gns = srcNote.grace.map(gp => {
+            const gns = srcNote.grace.map((gp, gi) => {
               const gsp = spellPitch(gp);
               const gk = gsp.letter.toLowerCase() + (gsp.acc === 1 ? '#' : gsp.acc === -1 ? 'b' : '') + '/' + gsp.octave;
               const gn = new VF.GraceNote({ keys: [gk], duration: '16', clef: 'treble', slash: true, auto_stem: true });
               if (gsp.acc !== (key.accMap[gsp.letter] || 0)) {
                 try { gn.addModifier(new VF.Accidental(gsp.acc === 1 ? '#' : gsp.acc === -1 ? 'b' : 'n'), 0); } catch (e) {}
               }
+              if (S.graceSel && S.graceSel.flat === sg.flat && S.graceSel.gi === gi) {
+                try { gn.setStyle({ fillStyle: '#8e24aa', strokeStyle: '#8e24aa' }); } catch (e) {}
+              }
+              graceMap.push({ flat: sg.flat, gi, gn });
               return gn;
             });
             sn.addModifier(new VF.GraceNoteGroup(gns, false), 0);
-            srcNote.grace.forEach((gp, gi) => graceMap.push({ flat: sg.flat, gi }));
           } catch (e) {}
         }
         if (srcNote.ornament) { try { sn.addModifier(new VF.Ornament(srcNote.ornament), 0); } catch (e) {} }
@@ -2018,6 +2033,8 @@ function buildPlayTones(startIdx) {
   const spb = 60 / S.tempo;
   const tones = [], sched = [];
   let beat = 0, minAt = 0, lastTone = null;
+  let baseBeat = 0;
+  for (let j = 0; j < startIdx && j < S.notes.length; j++) baseBeat += (S.notes[j].t / TPB) * spb;
   S.notes.forEach((n, i) => {
     const dur = (n.t / TPB) * spb;
     if (i < startIdx) { beat += dur; return; }
@@ -2038,6 +2055,13 @@ function buildPlayTones(startIdx) {
     sched.push({ i, start: beat, dur });
     beat += dur;
   });
+  /* 途中から再生のときは、開始位置を 0 に詰める（詰めないと前半の長さだけ無音が入る） */
+  if (baseBeat > 0) {
+    tones.forEach(t => { t.at -= baseBeat; });
+    sched.forEach(s => { s.start -= baseBeat; });
+    beat -= baseBeat;
+    minAt = tones.reduce((m, t) => Math.min(m, t.at), 0);
+  }
   return { tones, sched, totalBeat: beat, minAt };
 }
 function startPlayback(forceStart) {
