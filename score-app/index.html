@@ -231,6 +231,9 @@
       <button id="playBtn" class="primary">▶ 再生</button>
       <button id="stopBtn" disabled>■ 停止</button>
       <button id="playStartBtn" title="曲の最初から再生します（Shift+Space）">⏮ 最初から</button>
+      <span class="tb-sep"></span>
+      <label class="lab" for="timbreSelect">音色</label>
+      <select id="timbreSelect" title="再生・試聴の音色（シンセ合成）"></select>
       <button id="inputModeBtn" title="音符入力モード (N)">✎ 入力</button>
       <button id="selToEndBtn" title="選択中の音から最後までを選択します（Shift+End）">⇥ 後半を選択</button>
       <span id="inputInfo" class="small"></span>
@@ -387,7 +390,9 @@
         <tr><td><kbd>Shift</kbd>+<kbd>A</kbd>〜<kbd>G</kbd></td><td>♯付きの音名に変更</td></tr>
         <tr><td><kbd>1</kbd>〜<kbd>6</kbd></td><td>音価を変更（1=全音符 2=2分 3=4分 4=8分 5=16分 6=32分）</td></tr>
         <tr><td>音価パレット</td><td>五線譜の上のパレットで音符の形をクリックすると音価を変更（入力モード中は入力音価になります）。付点・三連符もパレットで切り替えます</td></tr>
-        <tr><td>装飾音（前打音）</td><td>パレットの「装飾音」ボタンで追加。装飾音は譜面クリックか運指パネルのチップで装飾音だけを選択でき（紫色になり、主音は選択されません）、↑↓・鍵盤・ドラッグで音程変更、<kbd>Delete</kbd>で削除。再生時は主音の開始をずらさず、主音の直前に差し込まれて鳴ります</td></tr>
+        <tr><td>装飾音（前打音）</td><td>パレットの「装飾音」ボタンで追加。装飾音は譜面クリックか運指パネルのチップで装飾音だけを選択でき（紫色になり、主音は選択されません）、↑↓・鍵盤・ドラッグで音程変更、音価パレットで長さも変更でき、<kbd>Delete</kbd>で削除。再生時は主音の開始をずらさず、主音の直前に、その音価通りの長さで差し込まれて鳴ります</td></tr>
+        <tr><td>音色</td><td>五線譜の上の「音色」セレクタで再生・試聴の音色を切り替えられます（シンセ合成で作る7種。実録サンプルではありません）。選択は記憶されます</td></tr>
+        <tr><td>三連符の表示</td><td>同じ長さの三連符が3つそろうとブラケット（数字3つき）で表示され、そろわない三連符の音には1つずつ「3」の注記が付きます</td></tr>
         <tr><td>装飾記号</td><td>パレットの tr／モルデント／ターンで表示を切り替え（表示のみで、再生には影響しません）</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
@@ -603,7 +608,7 @@ function serialize() {
       if (sg.last && S.notes[sg.flat] && S.notes[sg.flat].tie) o.tie = true;
       if (sg.first && S.notes[sg.flat]) {
         const srcN = S.notes[sg.flat];
-        if (srcN.grace && srcN.grace.length) o.grace = srcN.grace.slice();
+        if (srcN.grace && srcN.grace.length) o.grace = graceList(srcN.grace);
         if (srcN.ornament) o.ornament = srcN.ornament;
       }
       return o;
@@ -635,7 +640,7 @@ function deserialize(obj) {
       const nn = { p: (n.pitch === null || n.pitch === undefined) ? null : n.pitch, t: Math.max(4, Math.round((n.duration || 1) * TPB)) };
       if (n.tie) nn.tie = true;
       if (Array.isArray(n.grace)) {
-        const gs = n.grace.filter(x => Number.isFinite(x)).map(x => Math.max(24, Math.min(108, Math.round(x)))).slice(0, 4);
+        const gs = graceList(n.grace);
         if (gs.length) nn.grace = gs;
       }
       if (n.ornament === 'trill' || n.ornament === 'mordent' || n.ornament === 'turn') nn.ornament = n.ornament;
@@ -701,9 +706,11 @@ function miniFxHTML(pitch, flatIdx) {
 }
 
 /* ================= 五線譜描画 ================= */
-const UNITS = [[288, 'w', 1, 0], [192, 'w', 0, 0], [144, 'h', 1, 0], [128, 'h', 0, 1], [96, 'h', 0, 0],
-  [72, 'q', 1, 0], [64, 'q', 0, 1], [48, 'q', 0, 0], [36, '8', 1, 0], [32, '8', 0, 1], [24, '8', 0, 0],
-  [18, '16', 1, 0], [16, '16', 0, 1], [12, '16', 0, 0], [9, '32', 1, 0], [8, '32', 0, 1], [6, '32', 0, 0], [4, '32', 0, 1]];
+/* 三連符のピースは「3つで通常音価2つ分」の長さを持ち、符の形はその通常音価で描く。
+   例：8分三連符のメンバーは 16tick で、形は '8'。4分三連符は 32tick で形は 'q'。 */
+const UNITS = [[288, 'w', 1, 0], [192, 'w', 0, 0], [144, 'h', 1, 0], [128, 'w', 0, 1], [96, 'h', 0, 0],
+  [72, 'q', 1, 0], [64, 'h', 0, 1], [48, 'q', 0, 0], [36, '8', 1, 0], [32, 'q', 0, 1], [24, '8', 0, 0],
+  [18, '16', 1, 0], [16, '8', 0, 1], [12, '16', 0, 0], [9, '32', 1, 0], [8, '16', 0, 1], [6, '32', 0, 0], [4, '32', 0, 1]];
 const _decompMemo = {};
 function decompExact(t) {
   if (t === 0) return [];
@@ -720,6 +727,30 @@ function decompExact(t) {
   }
   _decompMemo[t] = best ? best.cand : null;
   return _decompMemo[t];
+}
+/* 三連符の描画計画（純粋関数）：三連符ピースの並びから、ブラケット表示する組と
+   「3」注記を付ける音を決める。仕様は一貫させる：
+   ・同じ ticks の三連符ピースが3つ連続したら1組として Tuplet（ブラケット）にする
+   ・組にならない三連符ピース（1つ・2つ・長さが混在）は、1つずつ「3」注記を付ける */
+function tupletPlan(pieces) {
+  const plan = [];
+  let run = [];
+  const flush = () => {
+    let i = 0;
+    while (i < run.length) {
+      if (i + 2 < run.length && run[i].t === run[i + 1].t && run[i + 1].t === run[i + 2].t) {
+        plan.push({ type: 'tuplet', idx: [run[i].pi, run[i + 1].pi, run[i + 2].pi] });
+        i += 3;
+      } else {
+        plan.push({ type: 'mark', idx: [run[i].pi] });
+        i += 1;
+      }
+    }
+    run = [];
+  };
+  pieces.forEach((pc, pi) => { if (pc.tup) run.push({ t: pc.t, pi }); else flush(); });
+  flush();
+  return plan;
 }
 function decompose(t) {
   const ex = decompExact(t);
@@ -938,15 +969,8 @@ function annoHTML(sg) {
 function buildMeasureNotes(segs, key) {
   const vfNotes = [], pieces = [], tuplets = [], graceMap = [];
   const accState = {};
-  let tupRun = [];
-  const flushTup = () => {
-    if (tupRun.length === 3) {
-      try { tuplets.push(new VF.Tuplet(tupRun.slice(), { num_notes: 3, notes_occupied: 2 })); } catch (e) {}
-    } else if (tupRun.length) {
-      try { tupRun[0].addModifier(new VF.Annotation('3').setVerticalJustification(1), 0); } catch (e) {}
-    }
-    tupRun = [];
-  };
+  const pcList = []; /* vfNotes と並行：{t, tup}（三連符の組判定用） */
+  const markTup = sn => { try { sn.addModifier(new VF.Annotation('3').setVerticalJustification(1), 0); } catch (e) {} };
   segs.forEach(sg => {
     decompose(sg.t).forEach((pc, pi) => {
       let sn;
@@ -971,10 +995,12 @@ function buildMeasureNotes(segs, key) {
       if (pi === 0 && sg.first && srcNote && sg.p !== null) {
         if (srcNote.grace && srcNote.grace.length) {
           try {
-            const gns = srcNote.grace.map((gp, gi) => {
-              const gsp = spellPitch(gp);
+            const gns = srcNote.grace.map((g, gi) => {
+              const gsp = spellPitch(g.p);
               const gk = gsp.letter.toLowerCase() + (gsp.acc === 1 ? '#' : gsp.acc === -1 ? 'b' : '') + '/' + gsp.octave;
-              const gn = new VF.GraceNote({ keys: [gk], duration: '16', clef: 'treble', slash: true, auto_stem: true });
+              const gd = graceDurFor(g.t);
+              const gn = new VF.GraceNote({ keys: [gk], duration: gd[0], clef: 'treble', slash: true, auto_stem: true });
+              if (gd[1]) { try { VF.Dot.buildAndAttach([gn], { all: true }); } catch (e) {} }
               if (gsp.acc !== (key.accMap[gsp.letter] || 0)) {
                 try { gn.addModifier(new VF.Accidental(gsp.acc === 1 ? '#' : gsp.acc === -1 ? 'b' : 'n'), 0); } catch (e) {}
               }
@@ -992,10 +1018,18 @@ function buildMeasureNotes(segs, key) {
       if (pc.dots) { try { VF.Dot.buildAndAttach([sn], { all: true }); } catch (e) {} }
       vfNotes.push(sn);
       pieces.push({ note: sn, seg: sg, isFirst: pi === 0 });
-      if (pc.tup) tupRun.push(sn); else flushTup();
+      pcList.push({ t: pc.t, tup: pc.tup });
     });
   });
-  flushTup();
+  /* 三連符：3つ組はブラケット、組にならないものは各音に「3」注記（tupletPlan の仕様） */
+  tupletPlan(pcList).forEach(a => {
+    if (a.type === 'tuplet') {
+      try { tuplets.push(new VF.Tuplet(a.idx.map(i => vfNotes[i]), { num_notes: 3, notes_occupied: 2 })); }
+      catch (e) { a.idx.forEach(i => markTup(vfNotes[i])); }
+    } else {
+      markTup(vfNotes[a.idx[0]]);
+    }
+  });
   return { vfNotes, pieces, tuplets, graceMap };
 }
 
@@ -1021,6 +1055,7 @@ function transposeSelection(d) {
   for (let i = r[0]; i <= r[1]; i++) {
     const n = S.notes[i];
     if (n.p !== null) n.p = Math.max(24, Math.min(108, n.p + d));
+    if (n.grace) n.grace.forEach(g => { g.p = Math.max(24, Math.min(108, g.p + d)); });
   }
   const a = S.notes[S.sel];
   if (a && a.p !== null) playTone(a.p, 0.25);
@@ -1039,7 +1074,7 @@ function copySelection() {
   clipNotes = S.notes.slice(r[0], r[1] + 1).map(n => {
     const o = { p: n.p, t: n.t };
     if (n.tie) o.tie = true;
-    if (n.grace && n.grace.length) o.grace = n.grace.slice();
+    if (n.grace && n.grace.length) o.grace = graceList(n.grace);
     if (n.ornament) o.ornament = n.ornament;
     return o;
   });
@@ -1048,7 +1083,11 @@ function pasteSelection() {
   if (!clipNotes || !clipNotes.length) return;
   pushUndo();
   const at = (S.sel >= 0) ? S.sel : S.notes.length;
-  const ins = clipNotes.map(n => ({ ...n }));
+  const ins = clipNotes.map(n => {
+    const c = { ...n };
+    if (n.grace) c.grace = n.grace.map(g => ({ p: g.p, t: g.t }));
+    return c;
+  });
   S.notes.splice(at, 0, ...ins);
   S.sel = at; S.selTo = at + ins.length - 1;
   renderAll();
@@ -1313,7 +1352,10 @@ function refreshKeyboard() {
   const scaleSet = currentScalePcs();
   const tonicPc = scaleTonicPc();
   let selPitch = (S.sel >= 0 && S.notes[S.sel]) ? S.notes[S.sel].p : null;
-  if (S.graceSel && S.notes[S.graceSel.flat] && S.notes[S.graceSel.flat].grace) selPitch = S.notes[S.graceSel.flat].grace[S.graceSel.gi];
+  if (S.graceSel && S.notes[S.graceSel.flat] && S.notes[S.graceSel.flat].grace) {
+    const gg = S.notes[S.graceSel.flat].grace[S.graceSel.gi];
+    if (gg) selPitch = gg.p;
+  }
   document.querySelectorAll('#kb .wk, #kb .bk').forEach(el => {
     const m = +el.dataset.midi;
     const pc = ((m % 12) + 12) % 12;
@@ -1399,27 +1441,92 @@ function fadePlayBus(oscs) {
     oscs.forEach(o => { try { o.stop(); } catch (e2) {} });
   }
 }
+/* ================= 音色（WebAudio合成） =================
+   外部サンプルは使わず、波形・倍音・フィルタ・ビブラート・息ノイズの
+   パラメータで6種＋標準を作り分ける。選択は localStorage に保存。 */
+const TIMBRES = {
+  standard: { label: '標準（今の音）', wave: 'sine', partials: [1, 0.22], attack: 0.005, decay: 0.35, sustain: 0.55, peak: 0.22 },
+  piano:    { label: 'ピアノ風', wave: 'sine', partials: [1, 0.55, 0.30, 0.16, 0.07], attack: 0.004, decay: 0.26, sustain: 0.16, lp: 5200, peak: 0.24 },
+  flute:    { label: 'フルート風', wave: 'sine', partials: [1, 0.09], attack: 0.03, sustain: 1, noise: 0.035, vibRate: 5.4, vibCents: 6, vibDelay: 0.28, peak: 0.22 },
+  hulusi:   { label: '葫芦丝風', wave: 'sawtooth', partials: [1], attack: 0.045, decay: 0.10, sustain: 0.9, lp: 1700, noise: 0.010, vibRate: 5.0, vibCents: 9, vibDelay: 0.22, peak: 0.15 },
+  whistle:  { label: 'ティンホイッスル風', wave: 'sine', partials: [1, 0.05], attack: 0.018, sustain: 1, noise: 0.045, noiseFreqScale: true, vibRate: 5.6, vibCents: 5, vibDelay: 0.20, peak: 0.20 },
+  dongxiao: { label: '洞箫風', wave: 'sine', partials: [1, 0.045], attack: 0.085, sustain: 1, noise: 0.030, vibRate: 4.6, vibCents: 5, vibDelay: 0.45, peak: 0.20 },
+  ocarina:  { label: 'オカリナ風', wave: 'sine', partials: [1, 0.12, 0.05], attack: 0.05, sustain: 0.95, noise: 0.010, vibRate: 5.0, vibCents: 2, vibDelay: 0.50, peak: 0.22 },
+};
+let curTimbre = 'standard';
+try { const v = localStorage.getItem('scoreapp.timbre'); if (v && TIMBRES[v]) curTimbre = v; } catch (e) {}
+let _noiseBuf = null;
+function noiseBuffer(ctx) {
+  if (_noiseBuf) return _noiseBuf;
+  const len = ctx.sampleRate;
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  _noiseBuf = buf;
+  return buf;
+}
+/* 1音を鳴らす。エンベロープは単純化：アタックは短い linearRamp、（音色に decay が
+   あればサステイン量まで linearRamp で減衰）、リリースは終わり60ms前から
+   0.0001 への linearRamp、osc.stop はその後に予約。戻り値は stop 対象ノード群。 */
 function playTone(midi, durSec, when) {
   const ctx = audio();
+  const T = TIMBRES[curTimbre] || TIMBRES.standard;
   const bus = buses().bus;
   const t0 = (when !== undefined) ? when : ctx.currentTime;
   const freq = 440 * Math.pow(2, (soundingMidi(midi) - 69) / 12);
-  const d = Math.max(0.06, durSec || 0.4);
-  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
-  const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2;
-  const g = ctx.createGain(), g2 = ctx.createGain();
-  /* クリックノイズ対策：8msの指数アタック→なだらかに減衰→音の終わりから
-     時定数25msの指数リリース（約75msでほぼ無音）。osc.stop はリリース後に予約 */
-  const peak = 0.22, atk = 0.008;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(peak, t0 + atk);
-  g.gain.setTargetAtTime(peak * 0.55, t0 + atk, Math.min(0.3, Math.max(0.04, d / 4)));
-  g.gain.setTargetAtTime(0.0001, t0 + d, 0.025);
-  g2.gain.value = 0.22;
-  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(bus);
-  const stopAt = t0 + d + 0.35;
-  o.start(t0); o2.start(t0); o.stop(stopAt); o2.stop(stopAt);
-  return [o, o2];
+  const d = Math.max(0.035, durSec || 0.4);
+  const nodes = [];
+  const out = ctx.createGain();
+  const peak = T.peak || 0.22;
+  const atk = Math.min(T.attack || 0.005, d * 0.35);
+  const relStart = Math.max(t0 + atk, t0 + d - 0.06);
+  const g = out.gain;
+  g.setValueAtTime(0.0001, t0);
+  g.linearRampToValueAtTime(peak, t0 + atk);
+  let hold = peak;
+  if (T.decay) {
+    hold = peak * (T.sustain != null ? T.sustain : 1);
+    g.linearRampToValueAtTime(hold, Math.min(t0 + atk + T.decay, relStart));
+  }
+  g.setValueAtTime(hold, relStart);
+  g.linearRampToValueAtTime(0.0001, t0 + d);
+  let dest = out;
+  if (T.lp) {
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = T.lp; f.Q.value = 0.4;
+    out.connect(f); dest = f;
+  }
+  dest.connect(bus);
+  const stopAt = t0 + d + 0.08;
+  (T.partials || [1]).forEach((amp, idx) => {
+    if (!amp) return;
+    const o = ctx.createOscillator(); o.type = T.wave || 'sine'; o.frequency.value = freq * (idx + 1);
+    const og = ctx.createGain(); og.gain.value = amp;
+    o.connect(og); og.connect(out);
+    if (T.vibCents) {
+      const lfo = ctx.createOscillator(); lfo.frequency.value = T.vibRate || 5.2;
+      const lg = ctx.createGain();
+      const vStart = t0 + (T.vibDelay || 0);
+      lg.gain.setValueAtTime(0, t0);
+      lg.gain.setValueAtTime(0, vStart);
+      lg.gain.linearRampToValueAtTime(T.vibCents, vStart + 0.25);
+      lfo.connect(lg); lg.connect(o.detune);
+      lfo.start(t0); lfo.stop(stopAt);
+      nodes.push(lfo);
+    }
+    o.start(t0); o.stop(stopAt);
+    nodes.push(o);
+  });
+  let noiseAmt = T.noise || 0;
+  if (noiseAmt && T.noiseFreqScale) noiseAmt *= Math.min(2, Math.max(0.6, freq / 660));
+  if (noiseAmt > 0) {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx); src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 0.9;
+    const ng = ctx.createGain(); ng.gain.value = noiseAmt;
+    src.connect(bp); bp.connect(ng); ng.connect(out);
+    src.start(t0, Math.random() * 0.5); src.stop(stopAt);
+    nodes.push(src);
+  }
+  return nodes;
 }
 function clickSound(accent, when) {
   const ctx = audio();
@@ -1452,21 +1559,21 @@ function renderAll() {
 /* 装飾音チップ（詳細パネル内）：クリックで選択、×で削除 */
 function graceChipsHTML(n, idx) {
   let h = '<div style="margin-top:9px"><div class="small">装飾音（前打音）</div><div class="row" style="margin-top:4px">';
-  (n.grace || []).forEach((gp, gi) => {
+  (n.grace || []).forEach((g, gi) => {
     const on = S.graceSel && S.graceSel.flat === idx && S.graceSel.gi === gi;
     h += '<span class="gchip"><button class="grace-chip' + (on ? ' on' : '') + '" data-gchip="' + gi + '">♪ ' +
-      nameOf(S.instrument === 'ocarina' ? gp + 12 : gp) + '</button>' +
+      nameOf(S.instrument === 'ocarina' ? g.p + 12 : g.p) + '（' + durName(g.t) + '）</button>' +
       '<button data-gdel="' + gi + '" title="装飾音を削除">×</button></span>';
   });
   h += '<button id="graceAddBtn2">＋ 装飾音</button></div>' +
-    '<div class="small">装飾音は選んで ↑↓・鍵盤・ドラッグで音程変更、Deleteで削除</div></div>';
+    '<div class="small">装飾音は選んで ↑↓・鍵盤・ドラッグで音程変更、音価パレットで長さ変更、Deleteで削除</div></div>';
   return h;
 }
 function wireGraceChips(idx) {
   document.querySelectorAll('[data-gchip]').forEach(b => b.addEventListener('click', () => {
     S.graceSel = { flat: idx, gi: +b.dataset.gchip };
     const n = S.notes[idx];
-    if (n && n.grace) playTone(n.grace[+b.dataset.gchip], 0.25);
+    if (n && n.grace && n.grace[+b.dataset.gchip]) playTone(n.grace[+b.dataset.gchip].p, 0.25);
     updateDetail(); renderStaff();
   }));
   document.querySelectorAll('[data-gdel]').forEach(b => b.addEventListener('click', () => {
@@ -1479,36 +1586,54 @@ function wireGraceChips(idx) {
 
 /* ================= 選択中の音パネル ================= */
 let playingIdx = -1;
-const DUR_NAMES = { 192: '全音符', 288: '付点2分音符', 144: '付点2分音符', 96: '2分音符', 128: '2分音符の三連符', 72: '付点4分音符', 64: '4分音符の三連符', 48: '4分音符', 36: '付点8分音符', 32: '8分音符の三連符', 24: '8分音符', 18: '付点16分音符', 16: '16分音符の三連符', 12: '16分音符', 9: '付点32分音符', 8: '32分音符の三連符', 6: '32分音符', 4: '32分音符の三連符' };
+const DUR_NAMES = { 192: '全音符', 288: '付点全音符', 144: '付点2分音符', 96: '2分音符', 128: '全音符の三連符', 72: '付点4分音符', 64: '2分音符の三連符', 48: '4分音符', 36: '付点8分音符', 32: '4分音符の三連符', 24: '8分音符', 18: '付点16分音符', 16: '8分音符の三連符', 12: '16分音符', 9: '付点32分音符', 8: '16分音符の三連符', 6: '32分音符', 4: '32分音符の三連符' };
 function durName(t) { return DUR_NAMES[t] || ((t / TPB) + '拍'); }
 function jianpuText(midi) {
   const j = jianpuOf(midi);
   return j.text + (j.dots > 0 ? '（上に点' + j.dots + '）' : j.dots < 0 ? '（下に点' + (-j.dots) + '）' : '');
 }
+const DUR_P = [192, 96, 48, 24, 12, 6], DUR_D = [288, 144, 72, 36, 18, 9], DUR_T = [128, 64, 32, 16, 8, 4];
+/* ticks の種別（通常/付点/三連符）と基本音価を求める */
+function durKindOf(t) {
+  let i = DUR_P.indexOf(t); if (i >= 0) return { i, k: 'P', base: t };
+  i = DUR_D.indexOf(t); if (i >= 0) return { i, k: 'D', base: DUR_P[i] };
+  i = DUR_T.indexOf(t); if (i >= 0) return { i, k: 'T', base: DUR_P[i] };
+  return null;
+}
+/* 付点トグル／三連符トグルの変換先（付点⇔通常、三連符⇔通常、付点→三連符など全状態で往復できる） */
+function durToggleTarget(t, which) {
+  const kd = durKindOf(t);
+  if (!kd) return null;
+  if (which === 'dot') return kd.k === 'D' ? DUR_P[kd.i] : DUR_D[kd.i];
+  return kd.k === 'T' ? DUR_P[kd.i] : DUR_T[kd.i];
+}
 function updateDurButtons() {
   const n = (S.sel >= 0) ? S.notes[S.sel] : null;
+  const gr = (!S.inputMode && S.graceSel) ? graceRef() : null;
   let baseT = null, dot = false, tup = false;
   if (S.inputMode) {
     baseT = S.inputDur; dot = S.inputDot; tup = S.inputTup;
-  } else if (n) {
-    const P = [192, 96, 48, 24, 12, 6], D = [288, 144, 72, 36, 18, 9], T = [128, 64, 32, 16, 8, 4];
-    if (P.includes(n.t)) baseT = n.t;
-    else if (D.includes(n.t)) { baseT = P[D.indexOf(n.t)]; dot = true; }
-    else if (T.includes(n.t)) { baseT = P[T.indexOf(n.t)]; tup = true; }
+  } else {
+    const kd = durKindOf(gr ? gr.t : (n ? n.t : null));
+    if (kd) { baseT = kd.base; dot = kd.k === 'D'; tup = kd.k === 'T'; }
   }
   document.querySelectorAll('#durRow [data-dur]').forEach(b => b.classList.toggle('on', baseT === +b.dataset.dur));
   if ($('dotBtn')) $('dotBtn').classList.toggle('on', dot);
   if ($('tupBtn')) $('tupBtn').classList.toggle('on', tup);
-  const orn = (!S.inputMode && n) ? n.ornament : null;
+  const orn = (!S.inputMode && !gr && n) ? n.ornament : null;
   document.querySelectorAll('[data-orn]').forEach(b => b.classList.toggle('on', orn === b.dataset.orn));
 }
-/* パレットの音価クリック：付点/三連符の状態は保ったまま基本音価だけ変える */
+/* パレットの音価クリック：付点/三連符の状態は保ったまま基本音価だけ変える。
+   装飾音を選択中は装飾音の音価が対象になる（setDur 側で振り分ける） */
 function paletteSetDur(base) {
   if (S.inputMode) { S.inputDur = base; updateInputInfo(); return; }
-  const n = selNote(); if (!n) return;
+  const gr = S.graceSel ? graceRef() : null;
+  const curT = gr ? gr.t : (selNote() ? selNote().t : null);
+  if (curT === null) return;
+  const kd = durKindOf(curT);
   let t = base;
-  if ([288, 144, 72, 36, 18, 9].includes(n.t)) t = Math.round(base * 1.5);
-  else if ([128, 64, 32, 16, 8, 4].includes(n.t)) t = Math.round(base * 2 / 3);
+  if (kd && kd.k === 'D') t = Math.round(base * 1.5);
+  else if (kd && kd.k === 'T') t = Math.round(base * 2 / 3);
   setDur(t);
 }
 function paletteToggleDot() {
@@ -1520,19 +1645,46 @@ function paletteToggleTup() {
   toggleTup();
 }
 /* ---- 装飾音（前打音） ---- */
+/* 装飾音のデータ形式は {p: MIDI, t: ticks}。旧形式（数値のみ）は読み込み時に
+   {p, t:12}（16分音符）へ自動移行する。 */
+const GRACE_TICKS = [192, 288, 144, 128, 96, 72, 64, 48, 36, 32, 24, 18, 16, 12, 9, 8, 6, 4];
+function graceNorm(g) {
+  if (typeof g === 'number' && Number.isFinite(g)) {
+    return { p: Math.max(24, Math.min(108, Math.round(g))), t: 12 };
+  }
+  if (g && typeof g === 'object' && Number.isFinite(g.p)) {
+    const t = GRACE_TICKS.includes(g.t) ? g.t : 12;
+    return { p: Math.max(24, Math.min(108, Math.round(g.p))), t };
+  }
+  return null;
+}
+function graceList(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.map(graceNorm).filter(Boolean).slice(0, 4);
+}
+/* 装飾音の ticks を VexFlow GraceNote の単一音価へ丸める（付点は Dot で付ける）。
+   三連符の ticks は本体の UNITS と同じ規約：符の形は通常音価（長さ×3/2）で描く */
+function graceDurFor(t) {
+  const M = { 192: ['w', 0], 288: ['w', 1], 144: ['h', 1], 128: ['w', 0], 96: ['h', 0],
+    72: ['q', 1], 64: ['h', 0], 48: ['q', 0], 36: ['8', 1], 32: ['q', 0], 24: ['8', 0],
+    18: ['16', 1], 16: ['8', 0], 12: ['16', 0], 9: ['32', 1], 8: ['16', 0], 6: ['32', 0], 4: ['32', 0] };
+  return M[t] || ['16', 0];
+}
 function graceRef() {
   const gs = S.graceSel;
   if (!gs) return null;
   const n = S.notes[gs.flat];
   if (!n || !n.grace || gs.gi < 0 || gs.gi >= n.grace.length) { S.graceSel = null; return null; }
-  return { n, gi: gs.gi, p: n.grace[gs.gi] };
+  const g = n.grace[gs.gi];
+  if (!g || typeof g !== 'object') { S.graceSel = null; return null; }
+  return { n, gi: gs.gi, p: g.p, t: g.t, g };
 }
 function addGrace() {
   const n = selNote(); if (!n || n.p === null) return;
   if (n.grace && n.grace.length >= 4) return;
   pushUndo();
   if (!n.grace) n.grace = [];
-  n.grace.push(n.p);
+  n.grace.push({ p: n.p, t: 12 });
   S.graceSel = { flat: S.sel, gi: n.grace.length - 1 };
   renderAll();
 }
@@ -1547,8 +1699,15 @@ function deleteGrace() {
 function setGracePitch(m) {
   const r = graceRef(); if (!r) return;
   pushUndo();
-  r.n.grace[r.gi] = Math.max(24, Math.min(108, m));
-  playTone(r.n.grace[r.gi], 0.3);
+  r.g.p = Math.max(24, Math.min(108, m));
+  playTone(r.g.p, 0.3);
+  renderAll();
+}
+function setGraceDur(ticks) {
+  const r = graceRef(); if (!r) return;
+  if (!GRACE_TICKS.includes(ticks)) return;
+  pushUndo();
+  r.g.t = ticks;
   renderAll();
 }
 function setOrnament(type) {
@@ -1566,7 +1725,7 @@ function gracePointerDown(ev, flat, gi) {
   S.sel = flat; S.selTo = null; S.tieSel = null; S.mSel = null;
   S.graceSel = { flat, gi };
   const n = S.notes[flat];
-  const p = (n && n.grace) ? n.grace[gi] : null;
+  const p = (n && n.grace && n.grace[gi]) ? n.grace[gi].p : null;
   graceDrag = { flat, gi, startY: ev.clientY, startPitch: p, curPitch: p, moved: false, undoPushed: false };
   window.addEventListener('pointermove', onGraceDragMove);
   window.addEventListener('pointerup', onGraceDragEnd, { once: true });
@@ -1582,7 +1741,7 @@ function onGraceDragMove(ev) {
     if (!graceDrag.undoPushed) { pushUndo(); graceDrag.undoPushed = true; }
     graceDrag.moved = true; suppressClick = true;
     graceDrag.curPitch = np;
-    n.grace[graceDrag.gi] = np;
+    n.grace[graceDrag.gi].p = np;
     playTone(np, 0.16);
     renderAll();
   }
@@ -1611,6 +1770,7 @@ function updateDetail() {
     let h = '';
     h += '<div style="font-size:21px;font-weight:700">' + nameOf(S.instrument === 'ocarina' ? gp + 12 : gp) + ' <span class="badge blue">装飾音</span></div>';
     h += '<div>' + solfegeOf(gp) + '　／　簡譜 ' + jianpuText(gp) + '</div>';
+    h += '<div class="small">長さ： ' + durName(gr.t) + '（音価パレットで変更できます）</div>';
     h += '<div class="small">主音 ' + nameOf(S.instrument === 'ocarina' ? n.p + 12 : n.p) + ' の前打音（再生時は主音の直前に差し込みます）</div>';
     h += graceChipsHTML(n, idx);
     info.innerHTML = h;
@@ -1659,24 +1819,27 @@ function changePitch(delta) {
   renderAll();
 }
 function setDur(ticks) {
+  if (S.graceSel && graceRef()) { setGraceDur(ticks); return; }
   const n = selNote(); if (!n) return;
   pushUndo(); n.t = ticks; renderAll();
 }
 function toggleDot() {
-  const n = selNote(); if (!n) return;
-  const P = [192, 96, 48, 24, 12, 6], D = [288, 144, 72, 36, 18, 9];
-  let i = P.indexOf(n.t);
-  if (i >= 0) { pushUndo(); n.t = D[i]; renderAll(); return; }
-  i = D.indexOf(n.t);
-  if (i >= 0) { pushUndo(); n.t = P[i]; renderAll(); }
+  const gr = S.graceSel ? graceRef() : null;
+  const t = gr ? gr.t : (selNote() ? selNote().t : null);
+  if (t === null) return;
+  const nt = durToggleTarget(t, 'dot');
+  if (nt === null) return;
+  if (gr) { setGraceDur(nt); return; }
+  pushUndo(); selNote().t = nt; renderAll();
 }
 function toggleTup() {
-  const n = selNote(); if (!n) return;
-  const P = [192, 96, 48, 24, 12, 6], T = [128, 64, 32, 16, 8, 4];
-  let i = P.indexOf(n.t);
-  if (i >= 0) { pushUndo(); n.t = T[i]; renderAll(); return; }
-  i = T.indexOf(n.t);
-  if (i >= 0) { pushUndo(); n.t = P[i]; renderAll(); }
+  const gr = S.graceSel ? graceRef() : null;
+  const t = gr ? gr.t : (selNote() ? selNote().t : null);
+  if (t === null) return;
+  const nt = durToggleTarget(t, 'tup');
+  if (nt === null) return;
+  if (gr) { setGraceDur(nt); return; }
+  pushUndo(); selNote().t = nt; renderAll();
 }
 function toRest() {
   const n = selNote(); if (!n || n.p === null) return;
@@ -1734,7 +1897,10 @@ function updateTransposeSuggest() {
 function transposeAll(d) {
   if (!S.notes.some(n => n.p !== null)) return;
   pushUndo();
-  S.notes.forEach(n => { if (n.p !== null) n.p += d; });
+  S.notes.forEach(n => {
+    if (n.p !== null) n.p += d;
+    if (n.grace) n.grace.forEach(g => { g.p += d; });
+  });
   renderAll();
 }
 
@@ -2081,7 +2247,9 @@ function setPlayingHighlight(ci) {
   updateDetail();
 }
 /* 再生スケジュールの組み立て（純粋計算）：startIdx 以降の音だけを鳴らす。
-   装飾音は主音の開始時刻をずらさず、主音の直前（前の音の末尾側）に差し込む。
+   装飾音は主音の開始時刻をずらさず、主音の直前に後ろ詰めで差し込む。
+   装飾音の長さは固定値ではなく各装飾音の音価（ticks）から計算する。
+   前の音の範囲に収まらない場合は装飾音列を比例圧縮する（1音最低40ms）。
    前の音と重なる場合は前の音を短くする。先頭の装飾音は負の時刻になり、minAt で返す。 */
 function buildPlayTones(startIdx) {
   const spb = 60 / S.tempo;
@@ -2097,12 +2265,20 @@ function buildPlayTones(startIdx) {
     if (tied) { lastTone.dur += dur; sched.push({ i, start: beat, dur }); beat += dur; return; }
     const tone = { p: n.p, at: beat, dur };
     if (n.grace && n.grace.length) {
-      const k = n.grace.length;
-      let gEach = 0.085;
-      if (lastTone) gEach = Math.min(0.085, Math.max(0.05, ((beat - lastTone.at) * 0.6) / k));
-      const gStart = beat - gEach * k;
+      const durs = n.grace.map(g => (g.t / TPB) * spb);
+      let total = durs.reduce((a, b) => a + b, 0);
+      if (lastTone && total > 0) {
+        const avail = beat - lastTone.at; /* 前の音の開始〜主音の開始までの全長 */
+        if (total > avail) {
+          const scale = avail / total;
+          for (let j = 0; j < durs.length; j++) durs[j] = Math.max(0.04, durs[j] * scale);
+          total = durs.reduce((a, b) => a + b, 0);
+        }
+      }
+      const gStart = beat - total;
       if (lastTone && lastTone.at + lastTone.dur > gStart) lastTone.dur = Math.max(0.03, gStart - lastTone.at);
-      n.grace.forEach((gp, gi) => tones.push({ p: gp, at: gStart + gi * gEach, dur: gEach }));
+      let gt = gStart;
+      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi] }); gt += durs[gi]; });
       if (gStart < minAt) minAt = gStart;
     }
     tones.push(tone); lastTone = tone;
@@ -2118,6 +2294,10 @@ function buildPlayTones(startIdx) {
   }
   return { tones, sched, totalBeat: beat, minAt };
 }
+/* ルックアヘッド方式の再生：25ms間隔のタイマーで、現在時刻から0.15秒先までの
+   音（装飾音を含む）を順次 AudioContext 時刻で予約する。全曲一括予約はしないので、
+   長い曲でもスケジューリングが詰まらず、ぷつぷつ（クリック/途切れ）が出にくい。 */
+const SCHED_AHEAD = 0.15, SCHED_TICK = 25;
 function startPlayback(forceStart) {
   stopPlayback();
   if (!S.notes.length) return;
@@ -2125,23 +2305,35 @@ function startPlayback(forceStart) {
   try { const bus = buses().bus; busFadeId++; bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setValueAtTime(1, ctx.currentTime); } catch (e) {}
   const startIdx = (!forceStart && S.sel >= 0 && S.sel < S.notes.length) ? S.sel : 0;
   const built = buildPlayTones(startIdx);
-  const t0 = ctx.currentTime + 0.15;
-  const tStart = t0 - built.minAt;
-  const oscs = [];
-  built.tones.forEach(tn => playTone(tn.p, Math.max(0.1, tn.dur - 0.03), tStart + tn.at).forEach(o => oscs.push(o)));
-  play = { oscs, sched: built.sched.map(s => ({ i: s.i, start: tStart + s.start, end: tStart + s.start + s.dur })), totalEnd: tStart + built.totalBeat, timer: null, startIdx };
+  const tStart = ctx.currentTime + 0.18 - built.minAt;
+  play = {
+    tones: built.tones, totalBeat: built.totalBeat, tStart, nextTone: 0, oscs: [],
+    sched: built.sched.map(s => ({ i: s.i, start: s.start, dur: s.dur })),
+    timer: null, startIdx,
+  };
   $('playBtn').disabled = true;
   $('stopBtn').disabled = false;
   setPlayingHighlight(startIdx);
-  play.timer = setInterval(() => {
+  const tick = () => {
     if (!play) return;
-    const now = audio().currentTime;
-    const cur = play.sched.find(s => now >= s.start && now < s.end);
-    let ci = cur ? cur.i : -1;
-    if (ci < 0 && play.sched.length && now < play.sched[0].start) ci = play.startIdx;
+    const now = ctx.currentTime;
+    const horizon = now + SCHED_AHEAD;
+    while (play.nextTone < play.tones.length) {
+      const tn = play.tones[play.nextTone];
+      const tt = play.tStart + tn.at;
+      if (tt > horizon) break;
+      playTone(tn.p, tn.dur, tt).forEach(o => play.oscs.push(o));
+      play.nextTone++;
+    }
+    const songNow = now - play.tStart;
+    let ci = -1;
+    for (const s of play.sched) { if (songNow >= s.start && songNow < s.start + s.dur) { ci = s.i; break; } }
+    if (ci < 0 && play.sched.length && songNow < play.sched[0].start) ci = play.startIdx;
     if (ci !== playingIdx) setPlayingHighlight(ci);
-    if (now >= play.totalEnd) stopPlayback();
-  }, 40);
+    if (songNow >= play.totalBeat + 0.05 && play.nextTone >= play.tones.length) stopPlayback();
+  };
+  tick();
+  play.timer = setInterval(tick, SCHED_TICK);
 }
 function stopPlayback() {
   if (play) {
@@ -2520,7 +2712,11 @@ function stepRangePitch(dir) {
   const idxs = selRangeIdx();
   if (idxs.length < 2) { stepSelectedPitch(dir); return; }
   pushUndo();
-  idxs.forEach(i => { const n = S.notes[i]; if (n.p !== null) n.p = stepScalePitch(n.p, dir); });
+  idxs.forEach(i => {
+    const n = S.notes[i];
+    if (n.p !== null) n.p = stepScalePitch(n.p, dir);
+    if (n.grace) n.grace.forEach(g => { g.p = stepScalePitch(g.p, dir); });
+  });
   const f = S.notes[idxs[0]];
   if (f && f.p !== null) playTone(f.p, 0.25);
   renderAll();
@@ -2722,7 +2918,7 @@ function onKeyDown(e) {
       e.preventDefault(); insertMeasure(e.shiftKey);
       return;
     case '.':
-      if (S.inputMode) { S.inputDot = !S.inputDot; updateInputInfo(); }
+      if (S.inputMode) { S.inputDot = !S.inputDot; if (S.inputDot) S.inputTup = false; updateInputInfo(); }
       else toggleDot();
       return;
     case '+': transposeAll(1); return;
@@ -2795,6 +2991,18 @@ function wireEvents() {
   $('playBtn').addEventListener('click', () => startPlayback(false));
   $('stopBtn').addEventListener('click', stopPlayback);
   $('playStartBtn').addEventListener('click', () => startPlayback(true));
+  const tsel = $('timbreSelect');
+  if (tsel) {
+    tsel.innerHTML = Object.keys(TIMBRES).map(k => '<option value="' + k + '">' + TIMBRES[k].label + '</option>').join('');
+    tsel.value = curTimbre;
+    tsel.addEventListener('change', () => {
+      curTimbre = TIMBRES[tsel.value] ? tsel.value : 'standard';
+      try { localStorage.setItem('scoreapp.timbre', curTimbre); } catch (e) {}
+      const sn = selNote();
+      playTone(sn && sn.p !== null ? sn.p : 69, 0.5); /* 試聴 */
+      tsel.blur();
+    });
+  }
   $('selToEndBtn').addEventListener('click', selectToEnd);
   $('insMeasureBtn').addEventListener('click', () => insertMeasure(false));
   $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
@@ -2824,7 +3032,11 @@ function wireEvents() {
   $('semiDown').addEventListener('click', () => changePitch(-1));
   $('octUp').addEventListener('click', () => changePitch(12));
   $('octDown').addEventListener('click', () => changePitch(-12));
-  $('playSel').addEventListener('click', () => { const n = selNote(); if (n && n.p !== null) playTone(n.p, 0.5); });
+  $('playSel').addEventListener('click', () => {
+    const gr = S.graceSel ? graceRef() : null;
+    if (gr) { playTone(gr.p, 0.5); return; }
+    const n = selNote(); if (n && n.p !== null) playTone(n.p, 0.5);
+  });
   document.querySelectorAll('#durRow [data-dur]').forEach(b =>
     b.addEventListener('click', () => paletteSetDur(+b.dataset.dur)));
   $('dotBtn').addEventListener('click', paletteToggleDot);
