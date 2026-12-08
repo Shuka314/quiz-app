@@ -20,8 +20,9 @@
   header.appbar{background:#1d2127;border-bottom:1px solid var(--line);
     box-shadow:0 2px 12px rgba(0,0,0,.5);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
   /* 五線譜の直上に常時見える細いタップバー */
-  #tapBar{display:flex;align-items:center;gap:10px;background:#23272f;border-bottom:1px solid var(--line);
+  #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#23272f;border-bottom:1px solid var(--line);
     box-shadow:0 3px 10px rgba(0,0,0,.4);padding:6px 14px}
+  #tapBar.live{border-bottom-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 3px 10px rgba(0,0,0,.4)}
   #tbRecBtn.armed{background:#b03a30;border-color:#d35a4e;color:#fff;font-weight:700}
   #tbTapBtn{font-size:19px;font-weight:800;padding:9px 38px;background:var(--accent);border:2px solid var(--accent);color:#fff;border-radius:11px}
   #tbTapBtn:active{background:var(--accent-d)}
@@ -80,13 +81,22 @@
   .wk{position:absolute;top:0;height:112px;background:#fff;border:1px solid #90a4ae;border-radius:0 0 5px 5px;cursor:pointer;padding:0}
   .wk small{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#90a4ae;pointer-events:none}
   .bk{position:absolute;top:0;height:68px;background:#263238;border:1px solid #000;border-radius:0 0 4px 4px;cursor:pointer;z-index:2;padding:0}
-  .wk.playable{background:#dcecfb}
-  .bk.playable{background:#0d47a1}
+  .bk small{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:8px;color:#b0bec5;pointer-events:none}
+  .wk.out{background:repeating-linear-gradient(45deg,#cfd8dc 0 6px,#b0bec5 6px 12px)}
+  .bk.out{background:repeating-linear-gradient(45deg,#37474f 0 5px,#263238 5px 10px)}
+  .wk.playable{background:#f4f8fc}
+  .bk.playable{background:#455a64}
+  .wk.scale{background:#cfe4fb}
+  .bk.scale{background:#1565c0}
+  .wk.tonic{background:#7fb2f0;box-shadow:inset 0 0 0 2px var(--accent)}
+  .bk.tonic{background:var(--accent);box-shadow:inset 0 0 0 2px #bbdefb}
   .wk.scalehl{background:#ffe7c2}
   .bk.scalehl{background:#e65100}
   .wk.dim,.bk.dim{opacity:.38}
   .wk.cur{outline:3px solid var(--accent);outline-offset:-3px}
   .bk.cur{outline:3px solid #64b5f6;outline-offset:-3px}
+  #kbCard.kb-fixed{position:fixed;left:0;right:0;bottom:0;z-index:130;margin:0;border-radius:0;box-shadow:0 -6px 24px rgba(0,0,0,.5);max-height:48vh;overflow-y:auto}
+  .measure-hl{position:absolute;top:0;height:126px;background:rgba(79,156,249,.16);pointer-events:none;z-index:0}
   /* 音価パレット */
   .palette{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:var(--panel2);
     border:1px solid var(--line);border-radius:9px;padding:7px 10px;margin-top:10px}
@@ -102,17 +112,13 @@
   .gchip{display:inline-flex;align-items:center;gap:2px}
   .grace-chip.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
   /* tap */
-  #tapBtn{font-size:26px;font-weight:800;padding:26px 10px;flex:1 1 260px;background:var(--accent);border:2px solid var(--accent);color:#fff;border-radius:12px}
-  #tapBtn:active{background:var(--accent-d)}
   #recStatus{font-size:15px;font-weight:700;color:var(--ink);min-height:22px}
   .recording{color:var(--warn)!important}
   .rec-badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub)}
   .rec-badge.st-count{background:rgba(255,202,40,.15);border-color:#c9a227;color:#ffd54f}
   .rec-badge.st-rec{background:rgba(198,40,40,.28);border-color:#a3504a;color:#ffab9e;animation:recpulse 1.2s ease-in-out infinite}
   @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.5}}
-  #recStopBtn.armed{background:#b03a30;border-color:#d35a4e;color:#fff;font-weight:700}
-  #tapCard.live{border-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 6px 18px rgba(0,0,0,.35)}
-  .rec-guide{margin-top:8px;font-size:12.5px;color:var(--ink);background:rgba(198,40,40,.12);border:1px solid #a3504a;border-radius:8px;padding:6px 10px}
+  .rec-guide{margin:6px 10px;font-size:12.5px;color:var(--ink);background:rgba(198,40,40,.12);border:1px solid #a3504a;border-radius:8px;padding:6px 10px}
   /* detail（運指パネルは小さな紙として浮かせる） */
   #detailGrid{display:flex;flex-wrap:wrap;gap:14px}
   #bigFx{min-width:150px;text-align:center;background:#f7f8f9;border-radius:10px;padding:10px 6px;
@@ -149,7 +155,6 @@
   @media (max-width:760px){
     main{padding:8px}
     .anno{width:52px}
-    #tapBtn{font-size:21px}
     header.appbar input[type=text]{min-width:140px}
   }
 </style>
@@ -192,7 +197,23 @@
   <span id="tbBadge" class="rec-badge">待機中</span>
   <span id="tbBeats" class="beat-dots"></span>
   <span id="tbBpm">100 BPM</span>
+  <span class="tb-sep"></span>
+  <label class="lab" for="snapSelect">スナップ</label>
+  <select id="snapSelect">
+    <option value="48">4分音符</option>
+    <option value="24">8分音符</option>
+    <option value="12" selected>16分音符</option>
+    <option value="6">32分音符</option>
+    <option value="16">8分三連符</option>
+    <option value="8">16分三連符</option>
+  </select>
+  <label class="chk"><input type="checkbox" id="metroChk" checked> メトロノーム</label>
+  <button id="tapTempoBtn">テンポ取り</button>
+  <span id="tapTempoInfo" class="small"></span>
+  <span style="flex:1"></span>
+  <span id="recStatus"></span>
 </div>
+<div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了（カウントイン中のタップは弱起＝アウフタクトとして取り込まれます）</div>
 </div>
 <main>
 
@@ -203,7 +224,9 @@
     <div class="row">
       <button id="playBtn" class="primary">▶ 再生</button>
       <button id="stopBtn" disabled>■ 停止</button>
+      <button id="playStartBtn" title="曲の最初から再生します（Shift+Space）">⏮ 最初から</button>
       <button id="inputModeBtn" title="音符入力モード (N)">✎ 入力</button>
+      <button id="selToEndBtn" title="選択中の音から最後までを選択します（Shift+End）">⇥ 後半を選択</button>
       <span id="inputInfo" class="small"></span>
       <span id="playInfo" class="small"></span>
       <span style="flex:1"></span>
@@ -227,6 +250,11 @@
       <button id="trUp">＋1 半音</button>
       <span id="trSuggest" class="small"></span>
       <button id="trApply" style="display:none">提案を適用</button>
+      <span class="tb-sep"></span>
+      <span class="lab">小節</span>
+      <button id="insMeasureBtn" title="選択中の小節の前に空の小節を挿入（Insert）">＋ 前に挿入</button>
+      <button id="insMeasureAfterBtn" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
+      <button id="delMeasureBtn" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
     </div>
     <div class="palette" id="notePalette">
       <div class="pal-group" id="durRow">
@@ -277,39 +305,18 @@
   </section>
 
   <!-- 鍵盤 -->
-  <section class="card">
-    <h2>鍵盤</h2>
-    <div id="kbScroll" title="青い鍵盤＝その楽器で出せる音。スケールフィルタON時は、スケールの音がオレンジに光ります。"><div id="kb"></div></div>
+  <section class="card" id="kbCard">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">鍵盤</h2>
+      <span class="row">
+        <button id="scaleLockBtn" title="ONにすると ↑↓キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります">調性ロック</button>
+        <span class="small" id="scaleLockInfo"></span>
+        <button id="kbLockBtn" title="鍵盤を画面の下部に固定します">⬇ 下に固定</button>
+      </span>
+    </div>
+    <div id="kbScroll" title="色分け：主音＝濃い青、スケールの音＝青、出せる音＝うすい色、スケール外＝暗め、音域外＝グレー＋斜線。スケールフィルタON時はスケールの音がオレンジに光ります。"><div id="kb"></div></div>
   </section>
-
-  <!-- タップ入力 -->
-  <section class="card" id="tapCard">
-    <h2>タップ入力</h2>
-    <div class="row">
-      <label class="lab">スナップ</label>
-      <select id="snapSelect">
-        <option value="48">4分音符</option>
-        <option value="24">8分音符</option>
-        <option value="12" selected>16分音符</option>
-        <option value="6">32分音符</option>
-        <option value="16">8分三連符</option>
-        <option value="8">16分三連符</option>
-      </select>
-      <label class="chk"><input type="checkbox" id="metroChk" checked> メトロノーム（1小節カウントイン）</label>
-      <button id="tapTempoBtn">テンポ取り</button>
-      <span id="tapTempoInfo" class="small"></span>
-    </div>
-    <div class="row">
-      <button id="recBtn" class="primary">● 録音</button>
-      <button id="recStopBtn" disabled>■ 終了</button>
-      <span id="recBadge" class="rec-badge">待機中</span>
-      <span id="recStatus"></span>
-    </div>
-    <div class="row">
-      <button id="tapBtn">TAP（音）</button>
-    </div>
-    <div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>＝音 ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了</div>
-  </section>
+  <div id="kbSpacer" style="display:none"></div>
 
   </div>
   <aside class="col-side">
@@ -373,15 +380,24 @@
         <tr><td><kbd>Shift</kbd>+<kbd>A</kbd>〜<kbd>G</kbd></td><td>♯付きの音名に変更</td></tr>
         <tr><td><kbd>1</kbd>〜<kbd>6</kbd></td><td>音価を変更（1=全音符 2=2分 3=4分 4=8分 5=16分 6=32分）</td></tr>
         <tr><td>音価パレット</td><td>五線譜の上のパレットで音符の形をクリックすると音価を変更（入力モード中は入力音価になります）。付点・三連符もパレットで切り替えます</td></tr>
-        <tr><td>装飾音（前打音）</td><td>パレットの「装飾音」ボタンで追加。装飾音は譜面クリックか運指パネルのチップで選択し、↑↓・鍵盤・ドラッグで音程変更、<kbd>Delete</kbd>で削除。再生時は主音の冒頭で短く鳴ります</td></tr>
+        <tr><td>装飾音（前打音）</td><td>パレットの「装飾音」ボタンで追加。装飾音は譜面クリックか運指パネルのチップで装飾音だけを選択でき（紫色になり、主音は選択されません）、↑↓・鍵盤・ドラッグで音程変更、<kbd>Delete</kbd>で削除。再生時は主音の開始をずらさず、主音の直前に差し込まれて鳴ります</td></tr>
         <tr><td>装飾記号</td><td>パレットの tr／モルデント／ターンで表示を切り替え（表示のみで、再生には影響しません）</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
-        <tr><td><kbd>Space</kbd></td><td>再生／停止（録音中は TAP＝音）</td></tr>
+        <tr><td>弱起（アウフタクト）</td><td>タップ録音のカウントイン中にタップし始めると、その分が先頭の弱起小節として取り込まれます（叩き始めた位置に応じて先頭に休符が入ります）</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>選択中の音から再生／停止（未選択なら頭から。録音中は TAP＝音）</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td>頭から再生</td></tr>
         <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする（入力モード中は休符を入力／録音中は無効）</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>録音中は最後のタップを取り消し／通常時は選択中の音を休符にする</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>選択中の音を休符にする（録音中は最後のタップを取り消し）</td></tr>
         <tr><td><kbd>T</kbd></td><td>タイ（次の同じ高さの音と結ぶ／もう一度押すと解除）。テンポ取りは「テンポ取り」ボタンから</td></tr>
+        <tr><td>タイをクリック</td><td>譜面上のタイ自体を選択（オレンジ色）。<kbd>Delete</kbd> でタイだけを外せます（音符は消えません）</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>End</kbd></td><td>選択中の音から最後までを選択</td></tr>
+        <tr><td>小節の余白をクリック</td><td>その小節全体を選択（背景色が付きます）。<kbd>Shift</kbd>+クリックで複数小節の範囲選択。中音も範囲選択され、移調などが効きます</td></tr>
+        <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
+        <tr><td>調性ロック（鍵盤のボタン）</td><td>ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
+        <tr><td>鍵盤の「下に固定」</td><td>鍵盤を画面の下部に固定表示します（譜面をスクロールしても常に押せます）</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>録音を止める（録音中）／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す</td></tr>
@@ -503,9 +519,10 @@ let S = {
   tempo: 100,
   timeSig: '4/4',
   notes: [],            /* flat: {p: midi|null, t: ticks, tie?: true} */
+  pickupTicks: 0,       /* 先頭が弱起（アウフタクト）小節のとき、その小節の長さ(ticks)。0=なし */
   sel: -1,
   selTo: null,          /* 範囲選択の終端（null=単一選択） */
-  inputMode: false, inputDur: 48, inputDot: false, inputTup: false, graceSel: null,
+  inputMode: false, inputDur: 48, inputDot: false, inputTup: false, graceSel: null, tieSel: null, mSel: null,
   zoom: 1,
   keyTonic: null,
   scaleChoice: null,    /* {tonic, type} */
@@ -526,6 +543,7 @@ function doUndo() {
   S.notes = JSON.parse(undoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
+  S.tieSel = null; S.mSel = null;
   refreshUndoBtn();
   renderAll();
 }
@@ -535,6 +553,7 @@ function doRedo() {
   S.notes = JSON.parse(redoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
+  S.tieSel = null; S.mSel = null;
   refreshUndoBtn();
   renderAll();
 }
@@ -548,19 +567,21 @@ function beatsPerMeasure() {
 }
 function measureTicks() { return beatsPerMeasure() * TPB; }
 
-/* flat notes → 小節ごとのセグメント [{p, t, flat, startTick(小節内), segFirst}] */
+/* flat notes → 小節ごとのセグメント [{p, t, flat, startTick(小節内), segFirst}]
+   先頭が弱起小節（S.pickupTicks > 0）のときは、1小節目だけその長さを容量にする */
 function buildMeasures() {
   const mt = measureTicks();
+  const cap0 = (S.pickupTicks > 0 && S.pickupTicks < mt) ? S.pickupTicks : mt;
   const measures = [];
-  let cur = [], pos = 0;
+  let cur = [], pos = 0, cap = cap0;
   S.notes.forEach((n, fi) => {
     let rest = n.t, first = true;
     while (rest > 0) {
-      const room = mt - pos;
+      const room = cap - pos;
       const take = Math.min(room, rest);
       cur.push({ p: n.p, t: take, flat: fi, first, last: rest - take === 0, start: pos });
       pos += take; rest -= take; first = false;
-      if (pos >= mt) { measures.push(cur); cur = []; pos = 0; }
+      if (pos >= cap) { measures.push(cur); cur = []; pos = 0; cap = mt; }
     }
   });
   if (cur.length || !measures.length) measures.push(cur);
@@ -584,6 +605,7 @@ function serialize() {
   return {
     title: S.title, instrument: S.instrument, tempo: S.tempo,
     time_signature: S.timeSig, measures,
+    pickup: S.pickupTicks ? S.pickupTicks / TPB : 0,
     keyTonic: S.keyTonic, scaleChoice: S.scaleChoice,
     preset: S.preset[S.instrument],
   };
@@ -594,6 +616,8 @@ function deserialize(obj) {
   if (INST_META[obj.instrument]) S.instrument = obj.instrument;
   S.tempo = obj.tempo || 100;
   S.timeSig = obj.time_signature || '4/4';
+  S.pickupTicks = (typeof obj.pickup === 'number' && obj.pickup > 0) ? Math.round(obj.pickup * TPB)
+    : (obj.pickup === true ? measureTicks() : 0);
   S.keyTonic = (obj.keyTonic === undefined) ? null : obj.keyTonic;
   S.scaleChoice = obj.scaleChoice || null;
   if (obj.preset && PRESETS[S.instrument].some(p => p.id === obj.preset)) S.preset[S.instrument] = obj.preset;
@@ -613,6 +637,7 @@ function deserialize(obj) {
   }
   S.sel = S.notes.length ? 0 : -1;
   S.selTo = null;
+  S.graceSel = null; S.tieSel = null; S.mSel = null;
   S.useAlt = {};
   undoStack = []; redoStack = [];
 }
@@ -809,20 +834,44 @@ function renderStaff() {
         if (!el) return;
         el.style.cursor = 'pointer';
         el.addEventListener('pointerdown', ev => gracePointerDown(ev, gm.flat, gm.gi));
-        if (S.graceSel && S.graceSel.flat === gm.flat && S.graceSel.gi === gm.gi) setElFill(el, '#1565c0');
+        if (S.graceSel && S.graceSel.flat === gm.flat && S.graceSel.gi === gm.gi) setElFill(el, '#8e24aa');
       });
       graceOffset += built.graceMap.length;
       built.tuplets.forEach(tp => { try { tp.setContext(ctx).draw(); } catch (e) {} });
       x += mws[mi];
     });
     /* 小節をまたぐタイ（同じ段の中だけ） */
+    const svgEl = staffDiv.querySelector('svg');
     for (let i = 0; i + 1 < sysPieces.length; i++) {
       const a = sysPieces[i], b = sysPieces[i + 1];
       const aLast = !sysPieces.some((q, qi) => qi > i && q.seg === a.seg);
       const userTie = aLast && b.isFirst && b.seg.flat === a.seg.flat + 1 && a.seg.p === b.seg.p && S.notes[a.seg.flat] && S.notes[a.seg.flat].tie;
       if (a.seg.p !== null && (a.seg.flat === b.seg.flat || userTie)) {
+        const beforePaths = (userTie && svgEl) ? new Set(svgEl.querySelectorAll('path')) : null;
         try { new VF.StaveTie({ first_note: a.note, last_note: b.note, first_indexes: [0], last_indexes: [0] }).setContext(ctx).draw(); } catch (e) {}
+        if (beforePaths) {
+          const tieFlat = a.seg.flat;
+          svgEl.querySelectorAll('path').forEach(pth => {
+            if (beforePaths.has(pth)) return;
+            pth.style.cursor = 'pointer';
+            pth.setAttribute('data-tie', String(tieFlat));
+            pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie(tieFlat); });
+            if (S.tieSel === tieFlat) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+          });
+        }
       }
+    }
+    /* 選択小節の背景ハイライト */
+    if (S.mSel) {
+      staffDiv.style.position = 'relative'; staffDiv.style.zIndex = '1';
+      mis.forEach((mi, k) => {
+        if (mi < S.mSel[0] || mi > S.mSel[1]) return;
+        const st = sysStaves[k]; if (!st) return;
+        const hl = document.createElement('div');
+        hl.className = 'measure-hl';
+        hl.style.left = st.getX() + 'px'; hl.style.width = st.getWidth() + 'px';
+        sysDiv.appendChild(hl);
+      });
     }
     /* 音符下の注記（ラベル＋運指） */
     const seenSeg = new Set();
@@ -837,7 +886,15 @@ function renderStaff() {
       d.innerHTML = annoHTML(sg);
       under.appendChild(d);
     });
-    staffDiv.addEventListener('pointerdown', ev => { if (S.inputMode) staffClickInput(ev, staffDiv, sysStaves, sysPieces); });
+    staffDiv.addEventListener('pointerdown', ev => {
+      if (S.inputMode) { staffClickInput(ev, staffDiv, sysStaves, sysPieces); return; }
+      if (ev.target.closest && ev.target.closest('.vf-stavenote, .vf-gracenote')) return;
+      const rect = staffDiv.getBoundingClientRect();
+      const lx = (ev.clientX - rect.left) / (S.zoom || 1);
+      let miSel = -1;
+      sysStaves.forEach((st, k) => { if (lx >= st.getX() && lx < st.getX() + st.getWidth()) miSel = mis[k]; });
+      if (miSel >= 0) selectMeasure(miSel, ev.shiftKey);
+    });
     if (sysIdx === 0) sysDiv.appendChild(playbar);
   });
   lastZoomBox = zb; lastZoomSizer = sizer; zb.style.width = 'max-content'; applyZoom();
@@ -887,7 +944,8 @@ function buildMeasureNotes(segs, key) {
           accState[lk] = sp.acc;
         }
         const playable = !!entryFor(sg.p);
-        if (inSel(sg.flat)) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
+        const graceOwned = S.graceSel && S.graceSel.flat === sg.flat;
+        if (inSel(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
         else if (!playable) sn.setStyle({ fillStyle: '#c62828', strokeStyle: '#c62828' });
       }
       const srcNote = S.notes[sg.flat];
@@ -995,7 +1053,7 @@ function notePointerDown(ev, pr) {
     updateDetail(); refreshKeyboard(); renderStaff();
     return;
   }
-  S.sel = flat; S.selTo = null; S.graceSel = null;
+  S.sel = flat; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null;
   updateDetail(); refreshKeyboard();
   const n = S.notes[flat];
   dragNote = { flat, startY: ev.clientY, startPitch: n ? n.p : null, curPitch: n ? n.p : null, moved: false, undoPushed: false };
@@ -1006,7 +1064,8 @@ function onNoteDragMove(ev) {
   if (!dragNote || dragNote.startPitch === null) return;
   const n = S.notes[dragNote.flat]; if (!n) return;
   const steps = Math.round(-(ev.clientY - dragNote.startY) / (6 * (S.zoom || 1)));
-  const np = Math.max(24, Math.min(108, dragNote.startPitch + steps));
+  let np = Math.max(24, Math.min(108, dragNote.startPitch + steps));
+  if (scaleLock) np = snapToScale(np, dragNote.startPitch);
   if (np !== dragNote.curPitch) {
     if (!dragNote.undoPushed) { pushUndo(); dragNote.undoPushed = true; }
     dragNote.moved = true; suppressClick = true;
@@ -1074,7 +1133,7 @@ function adjustLastInput(d) {
   const idx = inputPos - 1;
   if (idx < 0 || !S.notes[idx] || S.notes[idx].p === null) return;
   S.sel = idx; S.selTo = null;
-  changePitch(d);
+  if (scaleLock && Math.abs(d) === 1) stepSelectedPitch(d); else changePitch(d);
 }
 function staffClickInput(ev, staffDiv, staves, pieces) {
   const rect = staffDiv.getBoundingClientRect();
@@ -1143,6 +1202,7 @@ function setZoom(z) {
 
 /* ================= 鍵盤 ================= */
 const KB_LO = 55, KB_HI = 93, WHITE_W = 34;
+const PC_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 function buildKeyboard() {
   const kb = $('kb');
   kb.innerHTML = '';
@@ -1153,7 +1213,7 @@ function buildKeyboard() {
     const el = document.createElement('button');
     el.className = 'wk'; el.dataset.midi = m;
     el.style.left = (i * WHITE_W) + 'px'; el.style.width = WHITE_W + 'px';
-    if (m % 12 === 0) el.innerHTML = '<small>C' + (Math.floor(m / 12) - 1) + '</small>';
+    el.innerHTML = '<small>' + PC_NAMES[m % 12] + (m % 12 === 0 ? (Math.floor(m / 12) - 1) : '') + '</small>';
     el.addEventListener('pointerdown', ev => { ev.preventDefault(); kbPress(m); });
     kb.appendChild(el);
     const nm = m + 1;
@@ -1161,6 +1221,7 @@ function buildKeyboard() {
       const b = document.createElement('button');
       b.className = 'bk'; b.dataset.midi = nm;
       b.style.left = ((i + 1) * WHITE_W - 11) + 'px'; b.style.width = '22px';
+      b.innerHTML = '<small>' + PC_NAMES[nm % 12] + '</small>';
       b.addEventListener('pointerdown', ev => { ev.preventDefault(); kbPress(nm); });
       kb.appendChild(b);
     }
@@ -1181,16 +1242,37 @@ function currentScalePcs() {
 }
 function refreshKeyboard() {
   const scaleSet = currentScalePcs();
-  const selPitch = (S.sel >= 0 && S.notes[S.sel]) ? S.notes[S.sel].p : null;
+  const tonicPc = scaleTonicPc();
+  let selPitch = (S.sel >= 0 && S.notes[S.sel]) ? S.notes[S.sel].p : null;
+  if (S.graceSel && S.notes[S.graceSel.flat] && S.notes[S.graceSel.flat].grace) selPitch = S.notes[S.graceSel.flat].grace[S.graceSel.gi];
   document.querySelectorAll('#kb .wk, #kb .bk').forEach(el => {
     const m = +el.dataset.midi;
+    const pc = ((m % 12) + 12) % 12;
     const playable = !!entryFor(m);
     el.classList.toggle('playable', playable);
-    const inScale = scaleSet.has(m % 12);
+    el.classList.toggle('out', !playable);
+    const inScale = scaleSet.has(pc);
+    el.classList.toggle('scale', playable && inScale);
+    el.classList.toggle('tonic', playable && pc === tonicPc);
     el.classList.toggle('scalehl', !!(S.scaleFilter && inScale));
     el.classList.toggle('dim', !!(S.scaleFilter && playable && !inScale));
     el.classList.toggle('cur', selPitch === m);
   });
+  updateScaleLockUI();
+}
+function setKbLock(on) {
+  const card = $('kbCard'), sp = $('kbSpacer');
+  if (!card || !sp) return;
+  if (on) {
+    sp.style.height = card.offsetHeight + 'px';
+    sp.style.display = 'block';
+    card.classList.add('kb-fixed');
+  } else {
+    card.classList.remove('kb-fixed');
+    sp.style.display = 'none';
+  }
+  $('kbLockBtn').classList.toggle('on', on);
+  try { localStorage.setItem('scoreapp.kbLock', on ? '1' : '0'); } catch (e) {}
 }
 function kbPress(m) {
   if (S.graceSel && graceRef()) { setGracePitch(m); return; }
@@ -1412,7 +1494,7 @@ function gracePointerDown(ev, flat, gi) {
   if (S.inputMode) return;
   if (ev.button !== undefined && ev.button > 0) return;
   ev.preventDefault(); ev.stopPropagation();
-  S.sel = flat; S.selTo = null;
+  S.sel = flat; S.selTo = null; S.tieSel = null; S.mSel = null;
   S.graceSel = { flat, gi };
   const n = S.notes[flat];
   const p = (n && n.grace) ? n.grace[gi] : null;
@@ -1425,7 +1507,8 @@ function onGraceDragMove(ev) {
   if (!graceDrag || graceDrag.startPitch === null) return;
   const n = S.notes[graceDrag.flat]; if (!n || !n.grace) return;
   const steps = Math.round(-(ev.clientY - graceDrag.startY) / (6 * (S.zoom || 1)));
-  const np = Math.max(24, Math.min(108, graceDrag.startPitch + steps));
+  let np = Math.max(24, Math.min(108, graceDrag.startPitch + steps));
+  if (scaleLock) np = snapToScale(np, graceDrag.startPitch);
   if (np !== graceDrag.curPitch) {
     if (!graceDrag.undoPushed) { pushUndo(); graceDrag.undoPushed = true; }
     graceDrag.moved = true; suppressClick = true;
@@ -1459,7 +1542,7 @@ function updateDetail() {
     let h = '';
     h += '<div style="font-size:21px;font-weight:700">' + nameOf(S.instrument === 'ocarina' ? gp + 12 : gp) + ' <span class="badge blue">装飾音</span></div>';
     h += '<div>' + solfegeOf(gp) + '　／　簡譜 ' + jianpuText(gp) + '</div>';
-    h += '<div class="small">主音 ' + nameOf(S.instrument === 'ocarina' ? n.p + 12 : n.p) + ' の前打音（時間は主音から取ります）</div>';
+    h += '<div class="small">主音 ' + nameOf(S.instrument === 'ocarina' ? n.p + 12 : n.p) + ' の前打音（再生時は主音の直前に差し込みます）</div>';
     h += graceChipsHTML(n, idx);
     info.innerHTML = h;
     fx.innerHTML = ge ? fxSVG(S.instrument, ge, false, true) :
@@ -1734,10 +1817,10 @@ function tapsToNotes(tapTimes, base, spb, snapTicks, stopT, provPitch, latency) 
   return notes;
 }
 function setRecUI(state) {
-  const label = state === 'count' ? 'カウントイン' : state === 'rec' ? '● 録音中' : '待機中';
+  const label = state === 'count'
+    ? (rec && rec.pickupActive ? 'アウフタクト取込中' : 'カウントイン')
+    : state === 'rec' ? '● 録音中' : '待機中';
   const cls = 'rec-badge' + (state === 'count' ? ' st-count' : state === 'rec' ? ' st-rec' : '');
-  const b = $('recBadge');
-  if (b) { b.className = cls; b.textContent = label; }
   const tb = $('tbBadge');
   if (tb) { tb.className = cls; tb.textContent = label; }
   const rb = $('tbRecBtn');
@@ -1746,8 +1829,7 @@ function setRecUI(state) {
     rb.classList.toggle('armed', state !== 'idle');
   }
   $('recGuide').style.display = state === 'idle' ? 'none' : '';
-  $('recStopBtn').classList.toggle('armed', state !== 'idle');
-  $('tapCard').classList.toggle('live', state !== 'idle');
+  $('tapBar').classList.toggle('live', state !== 'idle');
   updateBeatDots();
 }
 /* タップバーの拍ドット：録音中は現在の拍を光らせる。待機中は拍数だけ並べて暗くする */
@@ -1781,7 +1863,17 @@ function syncTapBar() {
 }
 function recBuildNotes(nowT) {
   const snapTicks = +$('snapSelect').value;
-  const base = rec.start; /* 起点は録音開始時刻。最初のタップまでの無音は先頭休符になる */
+  const snapBeats = snapTicks / TPB;
+  const measureBeats = rec.countBeats * rec.beatSec / rec.spb;
+  /* カウントイン小節の中で叩き始めた場合は、起点をカウントイン開始にずらして
+     弱起（アウフタクト）小節として取り込む。そうでなければ従来どおり録音開始が起点で、
+     最初のタップまでの無音は先頭休符になる */
+  let base = rec.start;
+  rec.pickupActive = false;
+  if (rec.taps.length) {
+    const firstOnset = Math.round(((rec.taps[0].t - (rec.latency || 0) - rec.countStart) / rec.spb) / snapBeats) * snapBeats;
+    if (firstOnset < measureBeats - snapBeats / 2) { base = rec.countStart; rec.pickupActive = true; }
+  }
   return tapsToNotes(rec.taps.map(x => x.t), base, rec.spb, snapTicks, nowT, provisionalPitch(), rec.latency);
 }
 /* 録音中のリアルタイム譜面化：タップ済み部分を S.notes の末尾にその都度反映する */
@@ -1812,10 +1904,11 @@ function startRecording() {
   const beatSec = beatSecFor(S.timeSig, spb);
   const countBeats = countBeatsFor(S.timeSig);
   const tStart = ctx.currentTime + 0.25 + countBeats * beatSec;
-  rec = { taps: [], spb, beatSec, countBeats, start: tStart, metro,
+  rec = { taps: [], spb, beatSec, countBeats, start: tStart, countStart: tStart - countBeats * beatSec, metro,
     latency: (ctx.outputLatency || ctx.baseLatency || 0),
     nextClick: tStart - countBeats * beatSec, clickIdx: 0, timer: null, growTimer: null,
-    notesStart: S.notes.length, undoSnapshot: JSON.stringify(S.notes), lastKey: null };
+    notesStart: S.notes.length, undoSnapshot: JSON.stringify(S.notes), lastKey: null,
+    pickupActive: false, pickupSnapshot: S.pickupTicks };
   $('tempoInput').disabled = true;
   $('timeSigSelect').disabled = true;
   rec.timer = setInterval(() => {
@@ -1829,7 +1922,9 @@ function startRecording() {
     const now = ctx.currentTime;
     const st = $('recStatus');
     if (now < rec.start) {
-      st.textContent = 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.beatSec)) + ' 拍';
+      st.textContent = rec.pickupActive
+        ? 'アウフタクトとして取り込み中… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.beatSec)) + ' 拍'
+        : 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.beatSec)) + ' 拍';
       st.classList.remove('recording');
       setRecUI('count');
     } else {
@@ -1841,8 +1936,6 @@ function startRecording() {
   }, 40);
   /* 最後の音の仮の長さを伸ばすための軽い再描画（録音中のみ・変化したときだけ描く） */
   rec.growTimer = setInterval(() => { if (rec) recRefresh(audio().currentTime); }, 110);
-  $('recBtn').disabled = true;
-  $('recStopBtn').disabled = false;
   $('recStatus').textContent = metro ? 'カウントイン中…' : '● 録音中（タップ 0 回）';
   $('recStatus').classList.toggle('recording', !metro);
   setRecUI(metro ? 'count' : 'rec');
@@ -1850,10 +1943,15 @@ function startRecording() {
 function doTap() {
   if (!rec) return;
   const t = audio().currentTime;
-  if (t < rec.start - 0.03) return;
+  if (t < rec.countStart - 0.03) return; /* カウントイン小節の中のタップも受け付ける（弱起） */
   rec.taps.push({ t });
-  $('recStatus').textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
-  $('recStatus').classList.add('recording');
+  const st = $('recStatus');
+  if (t < rec.start) {
+    st.textContent = 'アウフタクトとして取り込み中（タップ ' + rec.taps.length + ' 回）';
+  } else {
+    st.textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
+    st.classList.add('recording');
+  }
   recRefresh(t);
 }
 function stopRecording() {
@@ -1863,8 +1961,11 @@ function stopRecording() {
   const stopT = audio().currentTime;
   const had = rec.taps.length > 0;
   const notesStart = rec.notesStart;
+  const prevPickup = rec.pickupSnapshot;
   if (had) {
     recRefresh(stopT, true); /* 最終確定（換算式は従来と同じ tapsToNotes） */
+    /* 先頭への取り込みでカウントインタップがあったら弱起小節として記録する */
+    if (notesStart === 0) S.pickupTicks = rec.pickupActive ? measureTicks() : 0;
     undoStack.push(rec.undoSnapshot);
     if (undoStack.length > 60) undoStack.shift();
     redoStack = [];
@@ -1875,20 +1976,20 @@ function stopRecording() {
   rec = null;
   $('tempoInput').disabled = false;
   $('timeSigSelect').disabled = false;
-  $('recBtn').disabled = false;
-  $('recStopBtn').disabled = true;
   const st = $('recStatus');
   st.classList.remove('recording');
   setRecUI('idle');
   if (!had) {
     S.notes = S.notes.slice(0, notesStart); /* リアルタイム表示していた先頭休符を取り消す */
+    S.pickupTicks = prevPickup;
     S.sel = notesStart > 0 ? notesStart - 1 : -1;
     S.selTo = null;
     renderAll();
     st.textContent = 'タップがありませんでした';
     return;
   }
-  st.textContent = (S.notes.length - notesStart) + ' 音を入れました。鍵盤で音程を付け替えてください';
+  st.textContent = (notesStart === 0 && S.pickupTicks > 0 ? 'アウフタクト小節として ' : '')
+    + (S.notes.length - notesStart) + ' 音を入れました。鍵盤で音程を付け替えてください';
   renderAll();
 }
 
@@ -1910,43 +2011,56 @@ function setPlayingHighlight(ci) {
   }
   updateDetail();
 }
-function startPlayback() {
+/* 再生スケジュールの組み立て（純粋計算）：startIdx 以降の音だけを鳴らす。
+   装飾音は主音の開始時刻をずらさず、主音の直前（前の音の末尾側）に差し込む。
+   前の音と重なる場合は前の音を短くする。先頭の装飾音は負の時刻になり、minAt で返す。 */
+function buildPlayTones(startIdx) {
+  const spb = 60 / S.tempo;
+  const tones = [], sched = [];
+  let beat = 0, minAt = 0, lastTone = null;
+  S.notes.forEach((n, i) => {
+    const dur = (n.t / TPB) * spb;
+    if (i < startIdx) { beat += dur; return; }
+    if (n.p === null) { lastTone = null; sched.push({ i, start: beat, dur }); beat += dur; return; }
+    const tied = i > 0 && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && lastTone && lastTone.p === n.p;
+    if (tied) { lastTone.dur += dur; sched.push({ i, start: beat, dur }); beat += dur; return; }
+    const tone = { p: n.p, at: beat, dur };
+    if (n.grace && n.grace.length) {
+      const k = n.grace.length;
+      let gEach = 0.085;
+      if (lastTone) gEach = Math.min(0.085, Math.max(0.05, ((beat - lastTone.at) * 0.6) / k));
+      const gStart = beat - gEach * k;
+      if (lastTone && lastTone.at + lastTone.dur > gStart) lastTone.dur = Math.max(0.03, gStart - lastTone.at);
+      n.grace.forEach((gp, gi) => tones.push({ p: gp, at: gStart + gi * gEach, dur: gEach }));
+      if (gStart < minAt) minAt = gStart;
+    }
+    tones.push(tone); lastTone = tone;
+    sched.push({ i, start: beat, dur });
+    beat += dur;
+  });
+  return { tones, sched, totalBeat: beat, minAt };
+}
+function startPlayback(forceStart) {
   stopPlayback();
   if (!S.notes.length) return;
   const ctx = audio();
   try { const bus = buses().bus; busFadeId++; bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setValueAtTime(1, ctx.currentTime); } catch (e) {}
-  const spb = 60 / S.tempo;
+  const startIdx = (!forceStart && S.sel >= 0 && S.sel < S.notes.length) ? S.sel : 0;
+  const built = buildPlayTones(startIdx);
   const t0 = ctx.currentTime + 0.15;
-  const oscs = [], sched = [];
-  let beat = 0;
-  const tones = [];
-  S.notes.forEach((n, i) => {
-    const dur = (n.t / TPB) * spb;
-    const tied = i > 0 && n.p !== null && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && tones.length;
-    if (tied) tones[tones.length - 1].dur += dur;
-    else if (n.p !== null) {
-      let at = beat, d = dur;
-      if (n.grace && n.grace.length) {
-        /* 装飾音は主音の時間から取り、主音の直前（冒頭）に短く並べる */
-        const gEach = Math.min(0.08, (dur * 0.5) / n.grace.length);
-        n.grace.forEach((gp, gi) => tones.push({ p: gp, at: beat + gi * gEach, dur: gEach }));
-        at = beat + gEach * n.grace.length;
-        d = Math.max(0.05, dur - gEach * n.grace.length);
-      }
-      tones.push({ p: n.p, at, dur: d });
-    }
-    sched.push({ i, start: t0 + beat, end: t0 + beat + dur });
-    beat += dur;
-  });
-  tones.forEach(tn => playTone(tn.p, Math.max(0.1, tn.dur - 0.03), t0 + tn.at).forEach(o => oscs.push(o)));
-  play = { oscs, sched, totalEnd: t0 + beat, timer: null };
+  const tStart = t0 - built.minAt;
+  const oscs = [];
+  built.tones.forEach(tn => playTone(tn.p, Math.max(0.1, tn.dur - 0.03), tStart + tn.at).forEach(o => oscs.push(o)));
+  play = { oscs, sched: built.sched.map(s => ({ i: s.i, start: tStart + s.start, end: tStart + s.start + s.dur })), totalEnd: tStart + built.totalBeat, timer: null, startIdx };
   $('playBtn').disabled = true;
   $('stopBtn').disabled = false;
+  setPlayingHighlight(startIdx);
   play.timer = setInterval(() => {
     if (!play) return;
     const now = audio().currentTime;
     const cur = play.sched.find(s => now >= s.start && now < s.end);
-    const ci = cur ? cur.i : -1;
+    let ci = cur ? cur.i : -1;
+    if (ci < 0 && play.sched.length && now < play.sched[0].start) ci = play.startIdx;
     if (ci !== playingIdx) setPlayingHighlight(ci);
     if (now >= play.totalEnd) stopPlayback();
   }, 40);
@@ -2243,6 +2357,7 @@ function applyImportedNotes(res, nameForTitle) {
   if (res.tempo) { S.tempo = res.tempo; $('tempoInput').value = res.tempo; }
   if (nameForTitle) { S.title = nameForTitle; $('titleInput').value = nameForTitle; }
   S.sel = S.notes.length ? 0 : -1;
+  S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null;
   S.useAlt = {};
   renderAll();
 }
@@ -2257,7 +2372,7 @@ function closeHelp() { $('helpModal').style.display = 'none'; }
 function helpOpen() { return $('helpModal').style.display !== 'none'; }
 function moveSel(d, extend) {
   if (!S.notes.length) return;
-  S.graceSel = null;
+  S.graceSel = null; S.tieSel = null; S.mSel = null;
   if (extend) {
     if (S.sel < 0) S.sel = 0;
     if (S.selTo === null || S.selTo === undefined) S.selTo = S.sel;
@@ -2273,6 +2388,172 @@ function moveSel(d, extend) {
   }
   renderStaff(); updateDetail(); refreshKeyboard();
   scrollSelIntoView();
+}
+
+/* ===== 調性ロック（スケールの音だけをたどる音程変更） ===== */
+let scaleLock = false;
+try { scaleLock = localStorage.getItem('scoreapp.scaleLock') === '1'; } catch (e) {}
+function scaleTonicPc() {
+  let tonic = null;
+  if (S.scaleChoice) tonic = S.scaleChoice.tonic;
+  else if (lastAnalysis && lastAnalysis.length) tonic = lastAnalysis[0].tonic;
+  else tonic = activePreset().tonic;
+  return ((tonic % 12) + 12) % 12;
+}
+function scaleTypeName() {
+  let type = null;
+  if (S.scaleChoice) type = S.scaleChoice.type;
+  else if (lastAnalysis && lastAnalysis.length) type = lastAnalysis[0].type;
+  const sc = SCALES.find(s => s.type === type);
+  return sc ? sc.name : '長調';
+}
+function stepScalePitch(m, dir) {
+  const pcs = currentScalePcs();
+  let x = m;
+  for (let i = 0; i < 24; i++) {
+    x += dir;
+    if (x < 24 || x > 108) return m;
+    if (pcs.has(((x % 12) + 12) % 12)) return x;
+  }
+  return m;
+}
+function snapToScale(m, ref) {
+  const pcs = currentScalePcs();
+  const inS = x => x >= 24 && x <= 108 && pcs.has(((x % 12) + 12) % 12);
+  if (inS(m)) return m;
+  for (let d = 1; d <= 6; d++) {
+    const up = m + d, dn = m - d;
+    if (ref !== null && ref !== undefined && ref < m) { if (inS(up)) return up; if (inS(dn)) return dn; }
+    else { if (inS(dn)) return dn; if (inS(up)) return up; }
+  }
+  return m;
+}
+function stepSelectedPitch(dir) {
+  const g = graceRef();
+  if (g) { setGracePitch(stepScalePitch(g.p, dir)); return; }
+  const n = selNote();
+  if (!n || n.p === null) return;
+  pushUndo();
+  n.p = stepScalePitch(n.p, dir);
+  playTone(n.p, 0.25);
+  renderAll();
+}
+function stepRangePitch(dir) {
+  const idxs = selRangeIdx();
+  if (idxs.length < 2) { stepSelectedPitch(dir); return; }
+  pushUndo();
+  idxs.forEach(i => { const n = S.notes[i]; if (n.p !== null) n.p = stepScalePitch(n.p, dir); });
+  const f = S.notes[idxs[0]];
+  if (f && f.p !== null) playTone(f.p, 0.25);
+  renderAll();
+}
+function updateScaleLockUI() {
+  const btn = $('scaleLockBtn'); if (!btn) return;
+  btn.classList.toggle('on', scaleLock);
+  const info = $('scaleLockInfo');
+  if (info) info.textContent = scaleLock ? ('ON：' + spellPitch(60 + scaleTonicPc()).name + scaleTypeName() + ' の音だけ') : '';
+}
+
+/* ===== タイの選択 ===== */
+function selectTie(flat) {
+  S.tieSel = flat; S.graceSel = null;
+  renderStaff();
+  $('playInfo').textContent = 'タイを選択中：Delete キーでこのタイだけを外せます';
+}
+
+/* ===== 選択中の音から最後まで ===== */
+function selectToEnd() {
+  if (!S.notes.length) return;
+  const a = S.sel < 0 ? 0 : S.sel;
+  S.sel = a; S.selTo = S.notes.length - 1;
+  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  renderStaff(); updateDetail(); refreshKeyboard(); scrollSelIntoView();
+  setStatus('選択中の音から最後までを選択しました');
+}
+
+/* ===== 小節単位の操作 ===== */
+function dispMeasureNo(mi) { return S.pickupTicks > 0 ? String(mi) : String(mi + 1); }
+function measureRanges() {
+  return buildMeasures().map(segs => segs.length ? { start: segs[0].flat, end: segs[segs.length - 1].flat } : { start: -1, end: -1 });
+}
+function measureOfFlat(flat) {
+  const rs = measureRanges();
+  for (let i = 0; i < rs.length; i++) { if (rs[i].start >= 0 && flat >= rs[i].start && flat <= rs[i].end) return i; }
+  for (let i = rs.length - 1; i >= 0; i--) { if (rs[i].start >= 0 && flat > rs[i].end) return i; }
+  return Math.max(0, rs.length - 1);
+}
+function startFlatOf(mi) {
+  const segs = buildMeasures()[mi] || [];
+  const fs = segs.find(sg => sg.first) || segs[0];
+  return fs ? fs.flat : S.notes.length;
+}
+let mSelAnchor = 0;
+function selectMeasure(mi, extend) {
+  const rs = measureRanges();
+  if (mi < 0 || mi >= rs.length) return;
+  if (extend && S.mSel) S.mSel = [Math.min(mSelAnchor, mi), Math.max(mSelAnchor, mi)];
+  else { mSelAnchor = mi; S.mSel = [mi, mi]; }
+  const a = rs[S.mSel[0]], b = rs[S.mSel[1]];
+  S.graceSel = null; S.tieSel = null;
+  if (a && b && a.start >= 0 && b.end >= a.start) { S.sel = a.start; S.selTo = b.end; }
+  else { S.sel = -1; S.selTo = null; }
+  renderAll();
+  setStatus('小節 ' + dispMeasureNo(S.mSel[0]) + (S.mSel[1] > S.mSel[0] ? '〜' + dispMeasureNo(S.mSel[1]) : '') + ' を選択しました（中の音も範囲選択されています）');
+}
+function insertMeasure(after) {
+  const mt = measureTicks();
+  if (!S.notes.length) {
+    pushUndo();
+    S.notes.push({ p: null, t: mt });
+    S.sel = 0; S.selTo = null; S.mSel = [0, 0]; mSelAnchor = 0;
+    renderAll(); setStatus('小節を追加しました');
+    return;
+  }
+  let target, afterEff = after;
+  if (S.mSel) target = after ? S.mSel[1] : S.mSel[0];
+  else if (S.sel >= 0) target = measureOfFlat(S.sel);
+  else { target = measureRanges().length - 1; afterEff = true; }
+  pushUndo();
+  let insertPos, newIdx;
+  if (!afterEff && target === 0 && S.pickupTicks > 0) {
+    /* アウフタクトの前に入れる場合は、先にアウフタクトを通常小節化（頭に休符を補う）して整合を保つ */
+    S.notes.splice(0, 0, { p: null, t: mt - S.pickupTicks });
+    S.pickupTicks = 0;
+    S.notes.splice(0, 0, { p: null, t: mt });
+    insertPos = 0; newIdx = 0;
+  } else if (!afterEff) {
+    insertPos = startFlatOf(target);
+    S.notes.splice(insertPos, 0, { p: null, t: mt });
+    newIdx = target;
+  } else {
+    const rs = measureRanges();
+    insertPos = (target >= rs.length - 1) ? S.notes.length : startFlatOf(target + 1);
+    S.notes.splice(insertPos, 0, { p: null, t: mt });
+    newIdx = target + 1;
+  }
+  S.sel = insertPos; S.selTo = null; S.graceSel = null; S.tieSel = null;
+  S.mSel = [newIdx, newIdx]; mSelAnchor = newIdx;
+  renderAll();
+  setStatus('小節を挿入しました（' + dispMeasureNo(newIdx) + ' 小節目）');
+}
+function deleteSelectedMeasures() {
+  if (!S.notes.length) return;
+  let m0, m1;
+  if (S.mSel) { m0 = S.mSel[0]; m1 = S.mSel[1]; }
+  else if (S.sel >= 0) { m0 = m1 = measureOfFlat(S.sel); }
+  else return;
+  const rs = measureRanges();
+  const delStart = (rs[m0] && rs[m0].start >= 0) ? rs[m0].start : 0;
+  const delEnd = (m1 >= rs.length - 1) ? S.notes.length : ((rs[m1 + 1] && rs[m1 + 1].start >= 0) ? rs[m1 + 1].start : S.notes.length);
+  pushUndo();
+  const hadPickup = (m0 === 0 && S.pickupTicks > 0);
+  S.notes.splice(delStart, Math.max(0, delEnd - delStart));
+  if (hadPickup) S.pickupTicks = 0;
+  S.mSel = null; S.graceSel = null; S.tieSel = null;
+  S.sel = S.notes.length ? Math.min(delStart, S.notes.length - 1) : -1;
+  S.selTo = null;
+  renderAll();
+  setStatus('小節を削除しました（後ろの小節が繰り上がります）');
 }
 function setPitchByLetter(letter, sharp) {
   if (S.graceSel) { const r = graceRef(); if (r) { setGracePitch(pitchForLetter(letter, sharp, r.p)); return; } }
@@ -2302,6 +2583,7 @@ function onKeyDown(e) {
     else if (ck === 'v') { e.preventDefault(); pasteSelection(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); transposeSelection(12); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); transposeSelection(-12); }
+    else if (e.key === 'Delete') { e.preventDefault(); deleteSelectedMeasures(); }
     return;
   }
   if (e.altKey) return;
@@ -2315,8 +2597,9 @@ function onKeyDown(e) {
   if (e.code === 'Space') {
     e.preventDefault();
     if (rec) doTap();
+    else if (e.shiftKey) startPlayback(true);
     else if (play) stopPlayback();
-    else startPlayback();
+    else startPlayback(false);
     return;
   }
   if (e.key === 'Enter') {
@@ -2326,6 +2609,7 @@ function onKeyDown(e) {
     if (rec) stopRecording(); else startRecording();
     return;
   }
+  if (rec && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); undoLastTap(); return; }
   if (rec) return; /* 録音中は他の編集キーを無効化（テンポと譜面の一貫性のため） */
   const hasRange = S.selTo !== null && S.selTo !== undefined && S.selTo !== S.sel;
   switch (e.key) {
@@ -2335,6 +2619,7 @@ function onKeyDown(e) {
       e.preventDefault();
       if (S.inputMode) adjustLastInput(e.shiftKey ? 12 : 1);
       else if (e.shiftKey) { if (hasRange) transposeSelection(12); else changePitch(12); }
+      else if (scaleLock) { if (hasRange) stepRangePitch(1); else stepSelectedPitch(1); }
       else if (hasRange) transposeSelection(1);
       else changePitch(1);
       return;
@@ -2342,13 +2627,21 @@ function onKeyDown(e) {
       e.preventDefault();
       if (S.inputMode) adjustLastInput(e.shiftKey ? -12 : -1);
       else if (e.shiftKey) { if (hasRange) transposeSelection(-12); else changePitch(-12); }
+      else if (scaleLock) { if (hasRange) stepRangePitch(-1); else stepSelectedPitch(-1); }
       else if (hasRange) transposeSelection(-1);
       else changePitch(-1);
       return;
     case 'Delete': case 'Backspace':
       e.preventDefault();
+      if (S.tieSel !== null && S.tieSel !== undefined && S.notes[S.tieSel] && S.notes[S.tieSel].tie) { pushUndo(); delete S.notes[S.tieSel].tie; S.tieSel = null; renderAll(); setStatus('タイを外しました'); return; }
       if (S.graceSel && graceRef()) { deleteGrace(); return; }
       if (hasRange) restSelection(); else toRest();
+      return;
+    case 'End':
+      if (e.shiftKey) { e.preventDefault(); selectToEnd(); }
+      return;
+    case 'Insert':
+      e.preventDefault(); insertMeasure(e.shiftKey);
       return;
     case '.':
       if (S.inputMode) { S.inputDot = !S.inputDot; updateInputInfo(); }
@@ -2421,8 +2714,20 @@ function wireEvents() {
   $('trUp').addEventListener('click', () => transposeAll(1));
   $('trDown').addEventListener('click', () => transposeAll(-1));
   $('trApply').addEventListener('click', e => transposeAll(+e.target.dataset.shift || 0));
-  $('playBtn').addEventListener('click', startPlayback);
+  $('playBtn').addEventListener('click', () => startPlayback(false));
   $('stopBtn').addEventListener('click', stopPlayback);
+  $('playStartBtn').addEventListener('click', () => startPlayback(true));
+  $('selToEndBtn').addEventListener('click', selectToEnd);
+  $('insMeasureBtn').addEventListener('click', () => insertMeasure(false));
+  $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
+  $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
+  $('kbLockBtn').addEventListener('click', () => setKbLock(!$('kbCard').classList.contains('kb-fixed')));
+  $('scaleLockBtn').addEventListener('click', () => {
+    scaleLock = !scaleLock;
+    try { localStorage.setItem('scoreapp.scaleLock', scaleLock ? '1' : '0'); } catch (e) {}
+    updateScaleLockUI();
+    setStatus(scaleLock ? '調性ロック ON：↑↓キーとドラッグはスケールの音だけをたどります' : '調性ロック OFF');
+  });
   $('undoBtn').addEventListener('click', doUndo);
   $('redoBtn').addEventListener('click', doRedo);
   $('inputModeBtn').addEventListener('click', e => { toggleInputMode(); e.currentTarget.blur(); });
@@ -2433,7 +2738,7 @@ function wireEvents() {
   $('clearBtn').addEventListener('click', () => {
     if (!S.notes.length) return;
     pushUndo();
-    S.notes = []; S.sel = -1; S.useAlt = {};
+    S.notes = []; S.sel = -1; S.useAlt = {}; S.pickupTicks = 0;
     renderAll();
   });
   $('semiUp').addEventListener('click', () => changePitch(1));
@@ -2453,9 +2758,6 @@ function wireEvents() {
   $('addAfterBtn').addEventListener('click', addAfter);
   /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
   $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
-  $('recBtn').addEventListener('click', e => { startRecording(); e.currentTarget.blur(); });
-  $('recStopBtn').addEventListener('click', e => { stopRecording(); e.currentTarget.blur(); });
-  $('tapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(); e.currentTarget.blur(); });
   $('tbRecBtn').addEventListener('click', e => { if (rec) stopRecording(); else startRecording(); e.currentTarget.blur(); });
   $('tbTapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(); e.currentTarget.blur(); });
   document.addEventListener('keydown', onKeyDown);
@@ -2554,6 +2856,7 @@ function init() {
   syncControlsFromState();
   buildKeyboard();
   wireEvents();
+  try { if (localStorage.getItem('scoreapp.kbLock') === '1') setKbLock(true); } catch (e) {}
   renderAll();
   refreshUndoBtn();
 }
