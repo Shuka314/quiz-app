@@ -3986,6 +3986,48 @@ function keySigNotesText(fifths) {
   const names = order.slice(0, Math.abs(fifths)).map(l => LETTER_JP[l]);
   return (fifths > 0 ? '♯の音：' : '♭の音：') + names.join('・');
 }
+/* 候補スケールのミニ五線図：主音から1オクターブ上までを音符で並べる。
+   主音（両端）は青くし、グループの調号から外れる音には臨時記号を付ける */
+function scaleStaffSVG(tonic, type, keyAcc) {
+  const ref = spellRefFor(tonic, type);
+  const iv = (SCALE_BY_TYPE[type] || SCALE_BY_TYPE.major).iv;
+  let baseMidi = 60 + tonic;
+  if (4 * 7 + LETTER_IDX[spellPitch(baseMidi, ref).letter] > 33) baseMidi -= 12;
+  const notes = [];
+  for (let i = 0; i <= iv.length; i++) {
+    const midi = baseMidi + iv[i % iv.length] + 12 * Math.floor(i / iv.length);
+    notes.push(spellPitch(midi, ref));
+  }
+  const gap = 8, staffH = 4 * gap, base = 30;
+  const dias = notes.map(s => s.octave * 7 + LETTER_IDX[s.letter]);
+  const yOf = dia => staffH - (dia - base) * (gap / 2);
+  let minY = -10, maxY = staffH + 10;
+  dias.forEach(dia => { const y = yOf(dia); if (y - 10 < minY) minY = y - 10; if (y + 10 > maxY) maxY = y + 10; });
+  const x0 = 14, dx = 21;
+  const W = x0 + notes.length * dx + 6;
+  let out = '<svg width="' + W + '" height="' + (maxY - minY) + '" viewBox="0 ' + minY + ' ' + W + ' ' + (maxY - minY) + '" aria-hidden="true" style="display:block;margin:2px 0 4px">';
+  for (let i = 0; i < 5; i++) {
+    const y = i * gap;
+    out += '<line x1="2" y1="' + y + '" x2="' + (W - 2) + '" y2="' + y + '" stroke="#8a97a5" stroke-width="1"/>';
+  }
+  notes.forEach((s, i) => {
+    const dia = dias[i], d = dia - base, cx = x0 + i * dx + 6, y = yOf(dia);
+    for (let ld = 10; ld <= d; ld += 2) {
+      const ly = staffH - ld * (gap / 2);
+      out += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#8a97a5" stroke-width="1"/>';
+    }
+    for (let ld = -2; ld >= d; ld -= 2) {
+      const ly = staffH - ld * (gap / 2);
+      out += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#8a97a5" stroke-width="1"/>';
+    }
+    if (s.acc !== (keyAcc[s.letter] || 0)) {
+      out += '<text x="' + (cx - 11) + '" y="' + y + '" font-size="12" fill="#cfd8e3" text-anchor="middle" dominant-baseline="central">' + (s.acc > 0 ? '♯' : s.acc < 0 ? '♭' : '♮') + '</text>';
+    }
+    const isTonic = (i === 0 || i === notes.length - 1);
+    out += '<ellipse cx="' + cx + '" cy="' + y + '" rx="5.6" ry="4" transform="rotate(-18 ' + cx + ' ' + y + ')" fill="' + (isTonic ? '#4f9cf9' : '#dfe6ee') + '"/>';
+  });
+  return out + '</svg>';
+}
 /* 音集合のキーから「親の長調」の主音を探す。7音集合は長調そのもの、
    5音集合はメジャーペンタトニックの並びとして照合する。見つからなければ null */
 function parentMajorOf(setKey) {
@@ -4041,12 +4083,13 @@ function updateAnalysis() {
       const h = document.createElement('div');
       h.className = 'scale-group-head';
       const gf = fifthsForScale(g.members[0].tonic, g.members[0].type);
+      const gAcc = keySigFor(g.members[0].tonic, g.members[0].type).accMap;
       h.innerHTML = keySigSVG(gf) + '<span>' + g.title + '　一致 <b>' + g.maxConf + '%</b><br><span class="ks-notes">' + keySigNotesText(gf) + '</span></span>';
       wrap.appendChild(h);
       g.members.forEach(c => {
         const b = document.createElement('button');
         b.className = 'cand' + (S.scaleChoice && S.scaleChoice.tonic === c.tonic && S.scaleChoice.type === c.type ? ' sel' : '');
-        b.innerHTML = '<b>' + c.name + '</b>　中心：' + centerNameOf(c, g.parent) + '（' + (CENTER_FLAVOR[c.type] || '') + '）　<b>' + c.conf + '%</b>';
+        b.innerHTML = scaleStaffSVG(c.tonic, c.type, gAcc) + '<b>' + c.name + '</b>　中心：' + centerNameOf(c, g.parent) + '（' + (CENTER_FLAVOR[c.type] || '') + '）　<b>' + c.conf + '%</b>';
         b.addEventListener('click', () => { S.keyTonic = c.tonic; S.scaleChoice = { tonic: c.tonic, type: c.type }; renderAll(); });
         wrap.appendChild(b);
       });
