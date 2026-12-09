@@ -167,6 +167,11 @@
   #addNotePop .notebtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
   #addNotePop #addNoteDotBtn.on,#addNotePop #addNoteTupBtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
   #addNotePreview{color:var(--sub);white-space:nowrap}
+  /* 「ここから変更」（転調・拍子・テンポ）ポップオーバー：編集クラスタ基準で下へ出す */
+  #modPop{position:absolute;top:calc(100% + 6px);left:8px;z-index:90;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.55);
+    padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+  #modPop .anp-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
   .notebtn{width:29px;height:35px;padding:2px 0 0;display:inline-flex;align-items:flex-start;justify-content:center}
   .notebtn svg{width:16px;height:25px}
   .notebtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
@@ -398,6 +403,7 @@
         <button id="insMeasureBtn" title="選択中の小節の前に空の小節を挿入（Insert）">＋ 前に挿入</button>
         <button id="insMeasureAfterBtn" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
         <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
+        <button id="modChangeBtn" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
       </div>
       <span class="tb-sep pal-sep"></span>
       <div class="pal-group" id="noteOpsGroup">
@@ -431,7 +437,40 @@
       <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
       <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
+      <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
+    </div>
+    <div id="modPop" style="display:none" role="group" aria-label="ここから変更">
+      <div class="anp-row"><span id="modPopTitle" style="font-weight:700"></span><span class="small">から変更</span></div>
+      <div class="anp-row">
+        <label class="chk"><input type="checkbox" id="modKeyOn"> 転調</label>
+        <select id="modKeyTonic" title="主音"></select>
+        <select id="modKeyScale" title="スケールの種類"></select>
+        <span id="modKeyName" class="small"></span>
+      </div>
+      <div class="anp-row">
+        <label class="chk"><input type="checkbox" id="modTsOn"> 拍子</label>
+        <select id="modTsSel" title="拍子">
+          <option value="2/4">2/4</option>
+          <option value="3/4">3/4</option>
+          <option value="4/4">4/4</option>
+          <option value="6/8">6/8</option>
+          <option value="3/8">3/8</option>
+          <option value="9/8">9/8</option>
+          <option value="12/8">12/8</option>
+          <option value="2/2">2/2</option>
+        </select>
+      </div>
+      <div class="anp-row">
+        <label class="chk"><input type="checkbox" id="modBpmOn"> テンポ</label>
+        <input type="number" id="modBpmInput" min="30" max="300" step="1" style="width:76px" title="テンポ（BPM）">
+        <span class="small">BPM</span>
+      </div>
+      <div class="anp-row">
+        <button id="modApplyBtn" class="primary">適用</button>
+        <button id="modClearBtn" class="danger" style="display:none">この小節の変更を消す</button>
+        <button id="modCloseBtn">閉じる</button>
+      </div>
     </div>
     </div>
     <div id="tripSuggest" class="trip-suggest" style="display:none">
@@ -874,6 +913,7 @@ let S = {
   timeSig: '4/4',
   notes: [],            /* flat: {p: midi|null, t: ticks, tie?: true} */
   chords: {},           /* 小節番号（0始まり）→ コードシンボル文字列（例 'Dm'）。自動伴奏で生成 */
+  mods: {},             /* 小節番号（0始まり）→ 途中変更マーカー {keyTonic, keyScale, ts:[分子,分母], bpm}（ある項目だけ） */
   pickupTicks: 0,       /* 先頭が弱起（アウフタクト）小節のとき、その小節の長さ(ticks)。0=なし */
   sel: -1,
   selTo: null,          /* 範囲選択の終端（null=単一選択） */
@@ -922,13 +962,73 @@ function beatsPerMeasure() {
 }
 function measureTicks() { return beatsPerMeasure() * TPB; }
 
+/* ================= 途中の転調・拍子変更・テンポ変更（S.mods） =================
+   実効値（prevailing）は「曲頭の既定値＋その小節以前の最後のマーカー」で決まる。
+   ts は [分子, 分母] の配列で保持し、文字列形は tsStr で返す */
+function tsTicksOf(ts) {
+  const n = (ts && +ts[0]) || 4, d = (ts && +ts[1]) || 4;
+  return Math.round(n * TPB * 4 / d);
+}
+function tsArrayOf(str) {
+  const p = String(str || '4/4').split('/');
+  return [parseInt(p[0], 10) || 4, parseInt(p[1], 10) || 4];
+}
+function prevailingAt(mi) {
+  let keyTonic = S.scaleChoice ? S.scaleChoice.tonic : null;
+  let keyScale = S.scaleChoice ? S.scaleChoice.type : null;
+  let ts = tsArrayOf(S.timeSig);
+  let bpm = S.tempo;
+  const mods = S.mods || {};
+  for (let i = 0; i <= mi; i++) {
+    const m = mods[i];
+    if (!m) continue;
+    if (m.keyTonic !== undefined && m.keyTonic !== null) { keyTonic = m.keyTonic; keyScale = m.keyScale || 'major'; }
+    if (Array.isArray(m.ts)) ts = m.ts;
+    if (m.bpm) bpm = m.bpm;
+  }
+  return { keyTonic, keyScale, ts, tsStr: ts[0] + '/' + ts[1], bpm };
+}
+/* 小節 mi の容量（ticks）。弱起小節（mi=0）は従来どおり pickupTicks を優先する */
+function measureTicksAt(mi) {
+  const full = tsTicksOf(prevailingAt(mi).ts);
+  if (mi === 0 && S.pickupTicks > 0 && S.pickupTicks < full) return S.pickupTicks;
+  return full;
+}
+/* Voice 用の拍数（4分音符単位）：6/8→3、3/8→1.5 のように実効拍子から出す */
+function voiceBeatsAt(mi) {
+  const ts = prevailingAt(mi).ts;
+  return ts[0] * 4 / ts[1];
+}
+function modHasKey(mi) { const m = (S.mods || {})[mi]; return !!(m && m.keyTonic !== undefined && m.keyTonic !== null); }
+function modHasTs(mi) { const m = (S.mods || {})[mi]; return !!(m && Array.isArray(m.ts)); }
+function modHasBpm(mi) { const m = (S.mods || {})[mi]; return !!(m && m.bpm); }
+/* 小節の挿入・削除でマーカーの位置を追随させる */
+function shiftModsOnInsert(atIdx) {
+  if (!S.mods || !Object.keys(S.mods).length) return;
+  const out = {};
+  Object.keys(S.mods).forEach(k => { const i = +k; out[i >= atIdx ? i + 1 : i] = S.mods[k]; });
+  S.mods = out;
+}
+function shiftModsOnDelete(m0, m1) {
+  if (!S.mods || !Object.keys(S.mods).length) return;
+  const out = {};
+  const n = m1 - m0 + 1;
+  Object.keys(S.mods).forEach(k => {
+    const i = +k;
+    if (i < m0) out[i] = S.mods[k];
+    else if (i > m1) out[i - n] = S.mods[k];
+  });
+  S.mods = out;
+}
+
 /* flat notes → 小節ごとのセグメント [{p, t, flat, startTick(小節内), segFirst}]
-   先頭が弱起小節（S.pickupTicks > 0）のときは、1小節目だけその長さを容量にする */
+   小節の容量はその小節の実効拍子（measureTicksAt）で決まる。拍子変更マーカーが
+   ある小節から先は新しい拍子の長さになる。先頭が弱起小節（S.pickupTicks > 0）の
+   ときは、1小節目だけ弱起の長さを容量にする */
 function buildMeasures() {
-  const mt = measureTicks();
-  const cap0 = (S.pickupTicks > 0 && S.pickupTicks < mt) ? S.pickupTicks : mt;
   const measures = [];
-  let cur = [], pos = 0, cap = cap0;
+  let cur = [], pos = 0, mi = 0;
+  let cap = measureTicksAt(0);
   S.notes.forEach((n, fi) => {
     let rest = n.t, first = true;
     while (rest > 0) {
@@ -936,7 +1036,7 @@ function buildMeasures() {
       const take = Math.min(room, rest);
       cur.push({ p: n.p, t: take, flat: fi, first, last: rest - take === 0, start: pos });
       pos += take; rest -= take; first = false;
-      if (pos >= cap) { measures.push(cur); cur = []; pos = 0; cap = mt; }
+      if (pos >= cap) { measures.push(cur); cur = []; pos = 0; mi++; cap = measureTicksAt(mi); }
     }
   });
   if (cur.length || !measures.length) measures.push(cur);
@@ -944,7 +1044,8 @@ function buildMeasures() {
 }
 /* データモデル形式へ */
 function serialize() {
-  const measures = buildMeasures().map((segs, mi) => ({
+  const measures = buildMeasures().map((segs, mi) => {
+    const mo = {
     chord: (S.chords && S.chords[mi]) || '',
     notes: segs.map(sg => {
       const o = { pitch: sg.p, start: sg.start / TPB, duration: sg.t / TPB };
@@ -956,7 +1057,17 @@ function serialize() {
       }
       return o;
     }),
-  }));
+    };
+    /* 途中変更マーカー（転調・拍子・テンポ）は measures[].mod に持たせる（コードと同じ流儀） */
+    const md = (S.mods || {})[mi];
+    if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm)) {
+      mo.mod = {};
+      if (md.keyTonic !== undefined && md.keyTonic !== null) { mo.mod.keyTonic = md.keyTonic; mo.mod.keyScale = md.keyScale || 'major'; }
+      if (Array.isArray(md.ts)) mo.mod.ts = [md.ts[0], md.ts[1]];
+      if (md.bpm) mo.mod.bpm = md.bpm;
+    }
+    return mo;
+  });
   return {
     title: S.title, instrument: S.instrument, tempo: S.tempo,
     time_signature: S.timeSig, measures,
@@ -978,8 +1089,22 @@ function deserialize(obj) {
   if (obj.preset && PRESETS[S.instrument].some(p => p.id === obj.preset)) S.preset[S.instrument] = obj.preset;
   S.notes = [];
   S.chords = {};
+  S.mods = {};
   obj.measures.forEach((m, mi) => {
     if (m && typeof m.chord === 'string' && m.chord && parseChordSymbol(m.chord)) S.chords[mi] = m.chord;
+    if (m && m.mod && typeof m.mod === 'object') {
+      const md = {};
+      if (Number.isInteger(m.mod.keyTonic) && m.mod.keyTonic >= 0 && m.mod.keyTonic <= 11
+        && SCALES.some(sc => sc.type === (m.mod.keyScale || 'major'))) {
+        md.keyTonic = m.mod.keyTonic; md.keyScale = m.mod.keyScale || 'major';
+      }
+      if (Array.isArray(m.mod.ts) && m.mod.ts.length === 2) {
+        const n = parseInt(m.mod.ts[0], 10), d = parseInt(m.mod.ts[1], 10);
+        if (n >= 1 && n <= 16 && [2, 4, 8, 16].includes(d)) md.ts = [n, d];
+      }
+      if (typeof m.mod.bpm === 'number' && m.mod.bpm >= 20 && m.mod.bpm <= 400) md.bpm = Math.round(m.mod.bpm);
+      if (Object.keys(md).length) S.mods[mi] = md;
+    }
   });
   for (const m of obj.measures) {
     const ns = (m.notes || []).slice().sort((a, b) => (a.start || 0) - (b.start || 0));
@@ -1123,13 +1248,23 @@ function fifthsForScale(tonic, type) {
   if (rel === 'x') return FIFTHS_MAJOR[(tonic + 5) % 12];
   return FIFTHS_MAJOR[(tonic + 8) % 12];
 }
-function currentKeySig() {
-  const fifths = S.scaleChoice ? fifthsForScale(S.scaleChoice.tonic, S.scaleChoice.type) : FIFTHS_MAJOR[activePreset().tonic];
+/* 主音pc＋スケール種 → 調号情報 {spec, fifths, accMap}。tonic が null のときは
+   従来どおり筒音作プリセットの主音を長調として扱う（調未確定時の既定） */
+function keySigFor(tonic, type) {
+  const fifths = (tonic === null || tonic === undefined) ? FIFTHS_MAJOR[activePreset().tonic] : fifthsForScale(tonic, type || 'major');
   const accMap = {};
   const sharps = ['F', 'C', 'G', 'D', 'A', 'E', 'B'], flats = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
   if (fifths > 0) sharps.slice(0, fifths).forEach(l => accMap[l] = 1);
   if (fifths < 0) flats.slice(0, -fifths).forEach(l => accMap[l] = -1);
   return { spec: FIFTHS_SPEC[fifths], fifths, accMap };
+}
+function currentKeySig() {
+  return S.scaleChoice ? keySigFor(S.scaleChoice.tonic, S.scaleChoice.type) : keySigFor(null);
+}
+/* 小節 mi の実効調の調号（転調マーカーを反映） */
+function keySigAt(mi) {
+  const pv = prevailingAt(mi);
+  return (pv.keyTonic === null || pv.keyTonic === undefined) ? keySigFor(null) : keySigFor(pv.keyTonic, pv.keyScale);
 }
 function makeVoice(beats) {
   let v;
@@ -1169,7 +1304,11 @@ function renderStaff() {
      割って詰めるので、拡大しても1段が画面からはみ出さない */
   const availW = Math.max(300, (wrap.clientWidth || 900) - 30);
   const W = measuresPerLine > 0 ? availW : Math.max(300, availW / (S.zoom || 1));
-  const mws = measures.map(segs => Math.min(440, Math.max(170, 120 + segs.reduce((a, sg) => a + decompose(sg.t).length, 0) * 38)));
+  /* 段の途中で調号・拍子記号が入る小節は、その分だけ幅を広めに取る */
+  const mws = measures.map((segs, mi) => {
+    const base = Math.min(440, Math.max(170, 120 + segs.reduce((a, sg) => a + decompose(sg.t).length, 0) * 38));
+    return base + ((mi > 0 && (modHasKey(mi) || modHasTs(mi))) ? 48 : 0);
+  });
   let systems;
   if (measuresPerLine > 0) {
     /* 「1行に○小節」指定時：小節数で段を区切る（ズームはこのレイアウトのまま拡縮） */
@@ -1182,7 +1321,6 @@ function renderStaff() {
     });
     if (cur.length) systems.push(cur);
   }
-  const key = currentKeySig();
   const playbar = document.createElement('div'); playbar.id = 'playbar';
   const sizer = document.createElement('div'); sizer.id = 'zoomSizer';
   const zb = document.createElement('div'); zb.id = 'zoomBox';
@@ -1213,10 +1351,11 @@ function renderStaff() {
     under.className = 'underlay'; under.style.height = underHeight() + 'px';
     sysDiv.appendChild(staffDiv); sysDiv.appendChild(under);
     zb.appendChild(sysDiv);
-    /* この段にコードが付いた小節があれば、五線を少し下げて上にコード名の行を作る。
-       あわせて全段で五線を少し下げ、左上に小節番号を置く帯（〜y=11）を確保する。
-       コード名は staveY-8（=28）に描くので、番号（〜11）とは重ならない */
-    const sysChord = mis.some(mi => S.chords && S.chords[mi]);
+    /* この段にコードが付いた小節（またはテンポ変更のある小節）があれば、五線を少し下げて
+       上にコード名／テンポ表示の行を作る。あわせて全段で五線を少し下げ、左上に
+       小節番号を置く帯（〜y=11）を確保する。コード名・テンポは staveY-8（=28）に
+       描くので、番号（〜11）とは重ならない */
+    const sysChord = mis.some(mi => (S.chords && S.chords[mi]) || modHasBpm(mi));
     const staveY = sysChord ? 36 : 18;
     const sysH = sysChord ? 156 : 138;
     /* 再生位置ライン（初期は非表示）。五線の上下に少しはみ出す高さにする */
@@ -1246,26 +1385,59 @@ function renderStaff() {
     const sysStaves = [];
     mis.forEach((mi, k) => {
       const segs = measures[mi];
+      const pv = prevailingAt(mi);
+      const mkey = keySigAt(mi);
       const stave = new VF.Stave(x, staveY, mws[mi]);
       if (k === 0) {
         stave.addClef('treble');
-        if (key.spec) { try { stave.addKeySignature(key.spec); } catch (e) {} }
-        if (sysIdx === 0) { try { stave.addTimeSignature(S.timeSig); } catch (e) {} }
+        /* 段の先頭には、その小節の実効調の調号を出す（転調後なら転調先の調号） */
+        if (mkey.spec) { try { stave.addKeySignature(mkey.spec); } catch (e) {} }
+        /* 拍子記号は曲頭と、拍子が変わる小節の頭にだけ出す */
+        if (sysIdx === 0 || modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
+      } else {
+        /* 段の途中で転調する小節：頭に新しい調号を描く。前の調に臨時記号が
+           あった場合は、取消しのナチュラルも付ける（VexFlow の cancelKey） */
+        if (modHasKey(mi) && mkey.spec) {
+          const prevKey = keySigAt(mi - 1);
+          try {
+            const ks = new VF.KeySignature(mkey.spec);
+            if (prevKey.fifths !== 0 && prevKey.spec && prevKey.spec !== mkey.spec) ks.cancelKey(prevKey.spec);
+            stave.addModifier(ks, 0);
+          } catch (e) { try { stave.addKeySignature(mkey.spec); } catch (e2) {} }
+        }
+        if (modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
       }
       stave.setContext(ctx).draw();
-      /* コード名を小節の五線の上に描く（SVG内なのでズーム・段組みに追随する） */
-      if (S.chords && S.chords[mi]) {
-        try {
-          ctx.save();
-          ctx.setFont('Arial', 13, 'bold');
-          ctx.setFillStyle('#4f9cf9');
-          ctx.fillText(S.chords[mi], x + 5, staveY - 8);
-          ctx.restore();
-        } catch (e) {}
+      /* コード名とテンポ変更を小節の五線の上に描く（SVG内なのでズーム・段組みに追随する）。
+         同じ小節に両方ある場合は、テンポ表示の右にコード名を続ける */
+      {
+        let tx = x + 5;
+        if (modHasBpm(mi)) {
+          try {
+            ctx.save();
+            ctx.setFont('Arial', 11, 'normal');
+            ctx.setFillStyle('#90a4ae');
+            const tstr = '♩= ' + pv.bpm;
+            ctx.fillText(tstr, tx, staveY - 8);
+            let tw = 0;
+            try { tw = ctx.measureText(tstr).width || 0; } catch (e) {}
+            tx += (tw > 0 ? tw : 46) + 10;
+            ctx.restore();
+          } catch (e) {}
+        }
+        if (S.chords && S.chords[mi]) {
+          try {
+            ctx.save();
+            ctx.setFont('Arial', 13, 'bold');
+            ctx.setFillStyle('#4f9cf9');
+            ctx.fillText(S.chords[mi], tx, staveY - 8);
+            ctx.restore();
+          } catch (e) {}
+        }
       }
       sysStaves.push(stave);
-      const built = buildMeasureNotes(segs, key);
-      const voice = makeVoice(beatsPerMeasure());
+      const built = buildMeasureNotes(segs, mkey, pv.tsStr);
+      const voice = makeVoice(voiceBeatsAt(mi));
       voice.addTickables(built.vfNotes);
       new VF.Formatter().joinVoices([voice]).formatToStave([voice], stave);
       voice.draw(ctx, stave);
@@ -1425,14 +1597,16 @@ function annoHTML(sg) {
   else if (S.showFx) h += '<div class="fx">' + miniFxHTML(sg.p, sg.flat) + '</div>';
   return h;
 }
-function buildMeasureNotes(segs, key) {
+function buildMeasureNotes(segs, key, tsStr) {
   const vfNotes = [], pieces = [], tuplets = [], graceMap = [], beams = [];
   const accState = {};
   const pcList = []; /* vfNotes と並行：{t, tup}（三連符の組判定用） */
   const markTup = sn => { try { sn.addModifier(new VF.Annotation('3').setVerticalJustification(1), 0); } catch (e) {} };
   /* 連桁（ビーム）：連続する8分・16分・32分を拍のまとまりごとに繋ぐ。
-     休符・他の音価・三連符ピースで区切る。6/8 は付点4分、その他は4分が拍の単位 */
-  const beamGroupTicks = (S.timeSig === '6/8') ? TPB * 1.5 : TPB;
+     休符・他の音価・三連符ピースで区切る。複合拍子（6/8・9/8・12/8）は付点4分、
+     その他は4分が拍の単位。拍子はその小節の実効拍子（tsStr）で判定する */
+  const tsa = tsArrayOf(tsStr || S.timeSig);
+  const beamGroupTicks = (tsa[1] === 8 && tsa[0] >= 6 && tsa[0] % 3 === 0) ? TPB * 1.5 : TPB;
   let beamRun = [], beamRunSel = [], beamRunGroup = -1;
   const flushBeam = () => {
     /* sel = このビームに選択中の音が1つでも含まれるか（描画側で梁を選択色にする用）。
@@ -2885,6 +3059,84 @@ function closeAddPop() {
 }
 function toggleAddPop() { if (addPopOpen()) closeAddPop(); else openAddPop(); }
 
+/* ================= 「ここから変更」ポップオーバー（転調・拍子・テンポ） =================
+   対象小節は、小節選択があればその先頭小節、無ければ選択中の音の小節。
+   適用した内容は S.mods[対象小節] にマーカーとして保存される */
+let modPopTarget = -1;
+function modTargetMeasure() {
+  if (S.mSel) return S.mSel[0];
+  if (S.sel >= 0 && S.notes[S.sel]) return measureOfFlat(S.sel);
+  return -1;
+}
+function modPopOpen() { const p = $('modPop'); return !!p && p.style.display !== 'none'; }
+function updateModKeyName() {
+  const el = $('modKeyName'), ts = $('modKeyTonic'), ss = $('modKeyScale');
+  if (!el || !ts || !ss) return;
+  const sc = SCALE_BY_TYPE[ss.value];
+  el.textContent = sc ? '→ ' + keyNameDual(+ts.value, sc.name) : '';
+}
+function openModPop() {
+  const pop = $('modPop'); if (!pop) return;
+  const mi = modTargetMeasure();
+  if (mi < 0) { setStatus('まず小節か音を選んでください'); return; }
+  modPopTarget = mi;
+  /* 主音・スケール種の選択肢は分析パネルの手動指定と同じ部品（PC_JP × SCALES） */
+  const tk = $('modKeyTonic'), sk = $('modKeyScale');
+  if (tk && !tk.options.length) PC_JP.forEach((nm, pc) => {
+    const o = document.createElement('option'); o.value = String(pc); o.textContent = nm; tk.appendChild(o);
+  });
+  if (sk && !sk.options.length) SCALES.forEach(sc => {
+    const o = document.createElement('option'); o.value = sc.type; o.textContent = sc.name; sk.appendChild(o);
+  });
+  const pv = prevailingAt(mi);
+  const ex = (S.mods || {})[mi];
+  $('modPopTitle').textContent = dispMeasureNo(mi) + ' 小節目';
+  /* 既存マーカーがあればその値、無ければ実効値（＝いま効いている値）を初期表示にする */
+  $('modKeyOn').checked = !!(ex && ex.keyTonic !== undefined && ex.keyTonic !== null);
+  const kt = (ex && ex.keyTonic !== undefined && ex.keyTonic !== null) ? ex.keyTonic : (pv.keyTonic !== null && pv.keyTonic !== undefined ? pv.keyTonic : activePreset().tonic);
+  if (tk) tk.value = String(kt);
+  if (sk) sk.value = (ex && ex.keyScale) || pv.keyScale || 'major';
+  $('modTsOn').checked = !!(ex && Array.isArray(ex.ts));
+  $('modTsSel').value = (ex && Array.isArray(ex.ts)) ? (ex.ts[0] + '/' + ex.ts[1]) : pv.tsStr;
+  $('modBpmOn').checked = !!(ex && ex.bpm);
+  $('modBpmInput').value = (ex && ex.bpm) || pv.bpm;
+  $('modClearBtn').style.display = ex ? '' : 'none';
+  updateModKeyName();
+  pop.style.display = '';
+}
+function closeModPop() {
+  const pop = $('modPop'); if (!pop) return;
+  pop.style.display = 'none';
+  modPopTarget = -1;
+}
+function toggleModPop() { if (modPopOpen()) closeModPop(); else openModPop(); }
+function applyModPop() {
+  const mi = modPopTarget;
+  if (mi < 0) { closeModPop(); return; }
+  const md = {};
+  if ($('modKeyOn').checked) {
+    md.keyTonic = +$('modKeyTonic').value || 0;
+    md.keyScale = $('modKeyScale').value || 'major';
+  }
+  if ($('modTsOn').checked) md.ts = tsArrayOf($('modTsSel').value);
+  if ($('modBpmOn').checked) {
+    const b = Math.round(+$('modBpmInput').value || 0);
+    if (b >= 30 && b <= 300) md.bpm = b;
+  }
+  if (!S.mods) S.mods = {};
+  if (Object.keys(md).length) S.mods[mi] = md; else delete S.mods[mi];
+  closeModPop();
+  renderAll();
+  setStatus(dispMeasureNo(mi) + ' 小節目からの変更を' + (Object.keys(md).length ? '設定しました' : '消しました'));
+}
+function clearModPop() {
+  const mi = modPopTarget;
+  if (mi >= 0 && S.mods) delete S.mods[mi];
+  closeModPop();
+  renderAll();
+  if (mi >= 0) setStatus(dispMeasureNo(mi) + ' 小節目の変更を消しました');
+}
+
 /* 付点・三連符を使わない通常分解（全・2分・4分・8分・16分・32分のみ）。
    割り切れない長さは null を返す */
 function plainRestDecomp(t) {
@@ -2901,13 +3153,11 @@ function plainRestDecomp(t) {
 function barlineHere() {
   const idx = S.sel;
   if (idx < 0 || !S.notes[idx]) return;
-  const mt = measureTicks();
-  const cap0 = (S.pickupTicks > 0 && S.pickupTicks < mt) ? S.pickupTicks : mt;
   const measures = buildMeasures();
-  let start = -1, cap = mt;
+  let start = -1, cap = measureTicks();
   for (let mi = 0; mi < measures.length; mi++) {
     const seg = measures[mi].find(sg => sg.flat === idx && sg.first);
-    if (seg) { start = seg.start; cap = (mi === 0) ? cap0 : mt; break; }
+    if (seg) { start = seg.start; cap = measureTicksAt(mi); break; }
   }
   if (start < 0) return;
   if (start === 0) { setStatus('すでに小節の先頭です'); return; }
@@ -3774,18 +4024,21 @@ function updateAccUI() {
 }
 /* 伴奏の再生トーンを tones へ追加する（buildPlayTones から呼ぶ）。
    at/dur はメロディと同じ「秒」タイムライン。音量は控えめ（g: 0.35）。
-   伴奏は絶対音高（C3〜C4あたり）で鳴らすので、楽器の実音オクターブ分を打ち消す */
-function pushAccompanimentTones(tones, baseBeat, spb) {
+   伴奏は絶対音高（C3〜C4あたり）で鳴らすので、楽器の実音オクターブ分を打ち消す。
+   小節ごとの開始秒・拍の秒数は、その小節の実効テンポ（prevailingAt）で積み上げる。
+   1小節の拍数は contentTicks（＝実効拍子で組まれた小節の実長）から自然に決まる */
+function pushAccompanimentTones(tones, baseBeat) {
   if (!accOn || !S.chords || !Object.keys(S.chords).length) return;
   const shift = SOUND_OCTAVE[S.instrument] || 0;
   const measures = buildMeasures();
-  let mStartTicks = 0;
+  let mStartSec = 0;
   measures.forEach((segs, mi) => {
+    const spb = 60 / prevailingAt(mi).bpm;
     const contentTicks = segs.reduce((a, sg) => a + sg.t, 0);
     const sym = S.chords[mi];
     if (sym && contentTicks > 0) {
       const info = parseChordSymbol(sym);
-      const startBeat = (mStartTicks / TPB) * spb;
+      const startBeat = mStartSec;
       if (info && startBeat >= baseBeat - 1e-9) {
         const tInt = info.q === 'maj' ? 4 : 3;
         const fInt = info.q === 'dim' ? 6 : 7;
@@ -3813,7 +4066,7 @@ function pushAccompanimentTones(tones, baseBeat, spb) {
         }
       }
     }
-    mStartTicks += contentTicks;
+    mStartSec += (contentTicks / TPB) * spb;
   });
 }
 
@@ -3875,39 +4128,60 @@ function ornamentTones(n, at, dur, spb) {
   }
   return [{ p, at, dur }];
 }
+/* 音符ごとの再生タイムマップ（純粋計算）：小節ごとの実効テンポで秒を積み上げる。
+   startSec[flat]＝その音の開始秒、durSec[flat]＝その音の長さ（秒。小節をまたぐ音は
+   またぎ先の小節のテンポで残りを積む）、spbOf[flat]＝その音が始まる小節の
+   4分音符の秒数（装飾音・装飾記号の展開に使う） */
+function noteTimeMap() {
+  const measures = buildMeasures();
+  const startSec = new Array(S.notes.length).fill(0);
+  const durSec = new Array(S.notes.length).fill(0);
+  const spbOf = new Array(S.notes.length).fill(60 / S.tempo);
+  let sec = 0;
+  measures.forEach((segs, mi) => {
+    const spb = 60 / prevailingAt(mi).bpm;
+    const spt = spb / TPB;
+    segs.forEach(sg => {
+      if (sg.first) { startSec[sg.flat] = sec; spbOf[sg.flat] = spb; }
+      durSec[sg.flat] += sg.t * spt;
+      sec += sg.t * spt;
+    });
+  });
+  return { startSec, durSec, spbOf, totalSec: sec };
+}
 /* 再生スケジュールの組み立て（純粋計算）：startIdx 以降の音だけを鳴らす。
    装飾音は主音の開始時刻から逆算して直前に後ろ詰めで置く。前の音は本来の
    長さのまま一切短縮しない（前の音のリリースと重なってよい）。装飾音の
    音量は主音より少し小さく（g: 0.8）。装飾音の長さは各装飾音の音価（ticks）
    から計算する。先頭の装飾音は負の時刻になり、minAt で返す。
-   装飾記号つきの音は ornamentTones で枠内に展開する。 */
+   装飾記号つきの音は ornamentTones で枠内に展開する。
+   時刻は noteTimeMap（小節ごとの実効テンポ）で決める */
 function buildPlayTones(startIdx) {
-  const spb = 60 / S.tempo;
+  const tm = noteTimeMap();
   const tones = [], sched = [];
-  let beat = 0, minAt = 0, lastTone = null;
-  let baseBeat = 0;
-  for (let j = 0; j < startIdx && j < S.notes.length; j++) baseBeat += (S.notes[j].t / TPB) * spb;
+  let minAt = 0, lastTone = null;
+  const baseBeat = (startIdx > 0 && startIdx < S.notes.length) ? tm.startSec[startIdx] : 0;
+  let beat = tm.totalSec;
   S.notes.forEach((n, i) => {
-    const dur = (n.t / TPB) * spb;
-    if (i < startIdx) { beat += dur; return; }
-    if (n.p === null) { lastTone = null; sched.push({ i, start: beat, dur }); beat += dur; return; }
+    if (i < startIdx) return;
+    const at = tm.startSec[i], dur = tm.durSec[i], spb = tm.spbOf[i];
+    if (n.p === null) { lastTone = null; sched.push({ i, start: at, dur }); return; }
     const tied = i > 0 && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && lastTone && lastTone.p === n.p;
-    if (tied) { lastTone.dur += dur; sched.push({ i, start: beat, dur }); beat += dur; return; }
-    const tone = { p: n.p, at: beat, dur };
+    if (tied) { lastTone.dur += dur; sched.push({ i, start: at, dur }); return; }
+    const tone = { p: n.p, at, dur };
     if (n.grace && n.grace.length) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
       const total = durs.reduce((a, b) => a + b, 0);
-      let gt = beat - total; /* 主音の開始から逆算して直前に置く（前の音は短縮しない） */
+      let gt = at - total; /* 主音の開始から逆算して直前に置く（前の音は短縮しない） */
       n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 }); gt += durs[gi]; });
-      if (beat - total < minAt) minAt = beat - total;
+      if (at - total < minAt) minAt = at - total;
     }
-    ornamentTones(n, beat, dur, spb).forEach(t => tones.push(t));
+    ornamentTones(n, at, dur, spb).forEach(t => tones.push(t));
     lastTone = tone;
-    sched.push({ i, start: beat, dur });
-    beat += dur;
+    sched.push({ i, start: at, dur });
   });
   /* 伴奏トーンを追加（総時間 totalBeat は変えない）。開始位置より前の小節は入れない */
-  pushAccompanimentTones(tones, baseBeat, spb);
+  pushAccompanimentTones(tones, baseBeat);
   /* 途中から再生のときは、開始位置を 0 に詰める（詰めないと前半の長さだけ無音が入る） */
   if (baseBeat > 0) {
     tones.forEach(t => { t.at -= baseBeat; });
@@ -4510,10 +4784,9 @@ function selectMeasure(mi, extend) {
   setStatus('小節 ' + dispMeasureNo(S.mSel[0]) + (S.mSel[1] > S.mSel[0] ? '〜' + dispMeasureNo(S.mSel[1]) : '') + ' を選択しました（中の音も範囲選択されています）');
 }
 function insertMeasure(after) {
-  const mt = measureTicks();
   if (!S.notes.length) {
     pushUndo();
-    S.notes.push({ p: null, t: mt });
+    S.notes.push({ p: null, t: measureTicksAt(0) });
     S.sel = 0; S.selTo = null; S.mSel = [0, 0]; mSelAnchor = 0;
     renderAll(); setStatus('小節を追加しました');
     return;
@@ -4523,23 +4796,29 @@ function insertMeasure(after) {
   else if (S.sel >= 0) target = measureOfFlat(S.sel);
   else { target = measureRanges().length - 1; afterEff = true; }
   pushUndo();
+  /* 挿入する小節の長さは、その位置で効いている拍子（実効拍子）に合わせる。
+     位置 J の小節は「J より前のマーカーまで」で決まるので prevailingAt(J-1) を使う */
+  const insTicks = J => J === 0 ? tsTicksOf(tsArrayOf(S.timeSig)) : tsTicksOf(prevailingAt(J - 1).ts);
   let insertPos, newIdx;
   if (!afterEff && target === 0 && S.pickupTicks > 0) {
-    /* アウフタクトの前に入れる場合は、先にアウフタクトを通常小節化（頭に休符を補う）して整合を保つ */
-    S.notes.splice(0, 0, { p: null, t: mt - S.pickupTicks });
+    /* アウフタクトの前に入れる場合は、先にアウフタクトを通常小節化（頭に休符を補う）して整合を保つ。
+       補う先（旧アウフタクト小節）の全長は、その小節の実効拍子で決める */
+    const mtFull = tsTicksOf(prevailingAt(0).ts);
+    S.notes.splice(0, 0, { p: null, t: mtFull - S.pickupTicks });
     S.pickupTicks = 0;
-    S.notes.splice(0, 0, { p: null, t: mt });
+    S.notes.splice(0, 0, { p: null, t: insTicks(0) });
     insertPos = 0; newIdx = 0;
   } else if (!afterEff) {
     insertPos = startFlatOf(target);
-    S.notes.splice(insertPos, 0, { p: null, t: mt });
+    S.notes.splice(insertPos, 0, { p: null, t: insTicks(target) });
     newIdx = target;
   } else {
     const rs = measureRanges();
     insertPos = (target >= rs.length - 1) ? S.notes.length : startFlatOf(target + 1);
-    S.notes.splice(insertPos, 0, { p: null, t: mt });
+    S.notes.splice(insertPos, 0, { p: null, t: insTicks(target + 1) });
     newIdx = target + 1;
   }
+  shiftModsOnInsert(newIdx); /* 変更マーカーは元の小節に付いたまま後ろへずらす */
   S.sel = insertPos; S.selTo = null; S.graceSel = null; S.tieSel = null;
   S.mSel = [newIdx, newIdx]; mSelAnchor = newIdx;
   renderAll();
@@ -4557,6 +4836,7 @@ function deleteSelectedMeasures() {
   pushUndo();
   const hadPickup = (m0 === 0 && S.pickupTicks > 0);
   S.notes.splice(delStart, Math.max(0, delEnd - delStart));
+  shiftModsOnDelete(m0, m1); /* 変更マーカーも小節の繰り上がりに追随させる */
   if (hadPickup) S.pickupTicks = 0;
   S.mSel = null; S.graceSel = null; S.tieSel = null;
   S.sel = S.notes.length ? Math.min(delStart, S.notes.length - 1) : -1;
@@ -4882,7 +5162,7 @@ function wireEvents() {
   $('clearBtn').addEventListener('click', () => {
     if (!S.notes.length) return;
     pushUndo();
-    S.notes = []; S.sel = -1; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null; S.useAlt = {}; S.pickupTicks = 0; S.chords = {};
+    S.notes = []; S.sel = -1; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null; S.useAlt = {}; S.pickupTicks = 0; S.chords = {}; S.mods = {};
     renderAll();
   });
   document.querySelectorAll('#durRow [data-dur]').forEach(b =>
@@ -4926,6 +5206,33 @@ function wireEvents() {
     /* Esc で閉じる（本体のキー処理より先に拾う） */
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && addPopOpen()) { e.preventDefault(); e.stopPropagation(); closeAddPop(); }
+    }, true);
+  }
+  /* 「ここから変更」ポップオーバーの配線（小節グループ側と範囲バー側の2つのボタンから開く） */
+  {
+    const b1 = $('modChangeBtn'), b2 = $('modChangeBtn2');
+    if (b1) b1.addEventListener('click', e => { toggleModPop(); e.currentTarget.blur(); });
+    if (b2) b2.addEventListener('click', e => { toggleModPop(); e.currentTarget.blur(); });
+    const tk = $('modKeyTonic'), sk = $('modKeyScale');
+    if (tk) tk.addEventListener('change', () => { $('modKeyOn').checked = true; updateModKeyName(); });
+    if (sk) sk.addEventListener('change', () => { $('modKeyOn').checked = true; updateModKeyName(); });
+    const ts = $('modTsSel');
+    if (ts) ts.addEventListener('change', () => { $('modTsOn').checked = true; });
+    const bi = $('modBpmInput');
+    if (bi) bi.addEventListener('input', () => { $('modBpmOn').checked = true; });
+    const ap = $('modApplyBtn'); if (ap) ap.addEventListener('click', applyModPop);
+    const cl = $('modClearBtn'); if (cl) cl.addEventListener('click', clearModPop);
+    const cs = $('modCloseBtn'); if (cs) cs.addEventListener('click', closeModPop);
+    document.addEventListener('pointerdown', e => {
+      if (!modPopOpen()) return;
+      const pop = $('modPop');
+      if (pop && pop.contains(e.target)) return;
+      if (b1 && b1.contains(e.target)) return;
+      if (b2 && b2.contains(e.target)) return;
+      closeModPop();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && modPopOpen()) { e.preventDefault(); e.stopPropagation(); closeModPop(); }
     }, true);
   }
   $('barlineBtn').addEventListener('click', barlineHere);
