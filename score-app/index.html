@@ -97,6 +97,8 @@
   #staffWrap{overflow-x:auto;background:var(--paper);color:#263238;border-radius:6px;
     box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 0 0 1px #d7dde2;padding:16px 14px 10px;margin-top:10px}
   .system{position:relative;margin-bottom:6px}
+  /* 再生位置ライン（プレイヘッド）：段の div 内に置くのでズーム（transform）の内側で追随する */
+  .playhead{position:absolute;width:2px;margin-left:-1px;background:rgba(230,81,0,.45);border-radius:1px;pointer-events:none;z-index:3}
   .underlay{position:relative;border-top:1px dashed #dfe5e9}
   .anno{position:absolute;top:2px;transform:translateX(-50%);text-align:center;width:64px}
   .anno .nm{font-size:11px;font-weight:600;color:#455a64;height:15px;line-height:15px;white-space:nowrap}
@@ -1140,10 +1142,14 @@ function underHeight() {
   return 8 + (S.showName ? 16 : 0) + ((S.showSol || S.showJp) ? 17 : 0) + (S.showFx ? 80 : 6);
 }
 let pieceElsByFlat = {};
+/* プレイヘッド用：音符（flat）→開始位置 {sys, x}、段ごとのライン要素と終端X。
+   renderStaff のたびに作り直す。x は段の SVG 座標系（＝段 div の座標系） */
+let noteHeads = {}, sysHeadEls = [], sysHeadEnds = [];
 function renderStaff() {
   const wrap = $('staffWrap');
   wrap.innerHTML = '';
   pieceElsByFlat = {};
+  noteHeads = {}; sysHeadEls = []; sysHeadEnds = [];
   if (!VF) {
     wrap.innerHTML = '<div class="warn">五線譜ライブラリ（VexFlow）を読み込めませんでした。ネット接続を確認して、ページを再読み込みしてください。</div>';
     return;
@@ -1213,6 +1219,15 @@ function renderStaff() {
     const sysChord = mis.some(mi => S.chords && S.chords[mi]);
     const staveY = sysChord ? 36 : 18;
     const sysH = sysChord ? 156 : 138;
+    /* 再生位置ライン（初期は非表示）。五線の上下に少しはみ出す高さにする */
+    const headEl = document.createElement('div');
+    headEl.className = 'playhead';
+    headEl.style.display = 'none';
+    headEl.style.top = (staveY - 8) + 'px';
+    headEl.style.height = '116px';
+    sysDiv.appendChild(headEl);
+    sysHeadEls[sysIdx] = headEl;
+    sysHeadEnds[sysIdx] = totalW - 4;
     const renderer = new VF.Renderer(staffDiv, VF.Renderer.Backends.SVG);
     renderer.resize(totalW, sysH);
     const ctx = renderer.getContext();
@@ -1258,6 +1273,10 @@ function renderStaff() {
       built.pieces.forEach((pr, i) => {
         const el = els[elOffset + i];
         pr.el = el || null;
+        /* プレイヘッド用に「音の開始位置」を記録する（その音の最初のピースだけ） */
+        if (pr.isFirst && pr.seg.first && noteHeads[pr.seg.flat] === undefined) {
+          try { noteHeads[pr.seg.flat] = { sys: sysIdx, x: pr.note.getAbsoluteX() + 5 }; } catch (e) {}
+        }
         if (el) {
           el.style.cursor = 'pointer';
           el.addEventListener('pointerdown', ev => notePointerDown(ev, pr));
@@ -1282,7 +1301,23 @@ function renderStaff() {
         } catch (e) {}
       });
       built.tuplets.forEach(tp => { try { tp.setContext(ctx).draw(); } catch (e) {} });
-      (built.beams || []).forEach(bm => { try { bm.setContext(ctx).draw(); } catch (e) {} });
+      (built.beams || []).forEach(bw => {
+        const bm = bw.beam || bw;
+        /* 選択中の音を含むビームは、梁も音符と同じ選択色にする。VexFlow の Beam は
+           音符の setStyle と連動しないので、描画で増えた SVG パスへ直接色を付ける
+           （タグ付けと同じ差分方式）。選択色は音符の setStyle と同じ #1565c0 */
+        let beforePaths = null, svgNow = null;
+        if (bw.sel) {
+          svgNow = staffDiv.querySelector('svg');
+          if (svgNow) beforePaths = new Set(svgNow.querySelectorAll('path'));
+        }
+        try { bm.setContext(ctx).draw(); } catch (e) {}
+        if (beforePaths && svgNow) {
+          svgNow.querySelectorAll('path').forEach(p => {
+            if (!beforePaths.has(p)) { p.style.fill = '#1565c0'; p.style.stroke = '#1565c0'; }
+          });
+        }
+      });
       x += mws[mi];
     });
     /* タイ（同じ段の中だけ）。ユーザータイと、長い音符の自動分割による分解タイの
@@ -1398,10 +1433,12 @@ function buildMeasureNotes(segs, key) {
   /* 連桁（ビーム）：連続する8分・16分・32分を拍のまとまりごとに繋ぐ。
      休符・他の音価・三連符ピースで区切る。6/8 は付点4分、その他は4分が拍の単位 */
   const beamGroupTicks = (S.timeSig === '6/8') ? TPB * 1.5 : TPB;
-  let beamRun = [], beamRunGroup = -1;
+  let beamRun = [], beamRunSel = [], beamRunGroup = -1;
   const flushBeam = () => {
-    if (beamRun.length >= 2) { try { beams.push(new VF.Beam(beamRun, true)); } catch (e) {} }
-    beamRun = []; beamRunGroup = -1;
+    /* sel = このビームに選択中の音が1つでも含まれるか（描画側で梁を選択色にする用）。
+       装飾音選択中の主音は、音符自体の選択色付けと同じ条件で「選択中」に数えない */
+    if (beamRun.length >= 2) { try { beams.push({ beam: new VF.Beam(beamRun, true), sel: beamRunSel.some(Boolean) }); } catch (e) {} }
+    beamRun = []; beamRunSel = []; beamRunGroup = -1;
   };
   segs.forEach(sg => {
     let pos = sg.start;
@@ -1462,6 +1499,7 @@ function buildMeasureNotes(segs, key) {
       if (beamable && inGrp) {
         if (beamRun.length && grp !== beamRunGroup) flushBeam();
         beamRun.push(sn); beamRunGroup = grp;
+        beamRunSel.push(inSel(sg.flat) && !(S.graceSel && S.graceSel.flat === sg.flat));
       } else flushBeam();
       pos += pc.t;
     });
@@ -3881,6 +3919,31 @@ function buildPlayTones(startIdx) {
   tones.sort((a, b) => a.at - b.at);
   return { tones, sched, totalBeat: beat, minAt };
 }
+/* 再生時刻（秒）→プレイヘッド位置 {sys, x} の計算（純粋関数）。
+   sched: buildPlayTones の [{i, start, dur}]、heads: flat → {sys, x}（音の開始位置）、
+   sysEnds: 段ごとの終端X。いま鳴っている音の開始位置から「次の音の開始位置」へ
+   時間で線形補間する。次の音が別の段なら、その段の終端へ向けて進み、
+   次の音の開始時刻に次の段へ移る。先頭より前（装飾音の先行分）は最初の音の位置 */
+function playheadPosAt(sched, heads, sysEnds, t) {
+  if (!sched || !sched.length) return null;
+  let k = -1;
+  for (let j = 0; j < sched.length; j++) { if (t >= sched[j].start) k = j; else break; }
+  if (k < 0) { const h0 = heads[sched[0].i]; return h0 ? { sys: h0.sys, x: h0.x } : null; }
+  const s = sched[k], h = heads[s.i];
+  if (!h) return null;
+  const frac = s.dur > 0 ? Math.min(1, Math.max(0, (t - s.start) / s.dur)) : 0;
+  const nx = sched[k + 1] ? heads[sched[k + 1].i] : null;
+  const toX = (nx && nx.sys === h.sys) ? nx.x : ((sysEnds[h.sys] != null) ? sysEnds[h.sys] : h.x);
+  return { sys: h.sys, x: h.x + (toX - h.x) * frac };
+}
+function showPlayhead(pos) {
+  sysHeadEls.forEach((el, i) => {
+    if (!el) return;
+    if (pos && pos.sys === i) { el.style.display = 'block'; el.style.left = pos.x + 'px'; }
+    else el.style.display = 'none';
+  });
+}
+function hidePlayheads() { sysHeadEls.forEach(el => { if (el) el.style.display = 'none'; }); }
 /* ルックアヘッド方式の再生：25ms間隔のタイマーで、現在時刻から0.15秒先までの
    音（装飾音を含む）を順次 AudioContext 時刻で予約する。全曲一括予約はしないので、
    長い曲でもスケジューリングが詰まらず、ぷつぷつ（クリック/途切れ）が出にくい。 */
@@ -3896,7 +3959,7 @@ function startPlayback(forceStart) {
   play = {
     tones: built.tones, totalBeat: built.totalBeat, tStart, nextTone: 0, oscs: [],
     sched: built.sched.map(s => ({ i: s.i, start: s.start, dur: s.dur })),
-    timer: null, startIdx,
+    timer: null, raf: null, startIdx,
   };
   $('playBtn').disabled = true;
   $('stopBtn').disabled = false;
@@ -3934,14 +3997,24 @@ function startPlayback(forceStart) {
   };
   tick();
   play.timer = setInterval(tick, SCHED_TICK);
+  /* プレイヘッド：rAF で再生時刻から位置を計算し、ラインを滑らかに追随させる。
+     スクロールは既存のハイライト側に任せ、ここでは一切触らない */
+  const drawHead = () => {
+    if (!play) return;
+    showPlayhead(playheadPosAt(play.sched, noteHeads, sysHeadEnds, ctx.currentTime - play.tStart));
+    play.raf = requestAnimationFrame(drawHead);
+  };
+  drawHead();
 }
 function stopPlayback() {
   if (play) {
     clearInterval(play.timer);
+    if (play.raf) cancelAnimationFrame(play.raf);
     const oscs = play.oscs;
     play = null;
     fadePlayBus(oscs); /* 即 o.stop() するとクリックノイズになるため、短くフェードしてから止める */
   }
+  hidePlayheads();
   if (playingIdx >= 0 && pieceElsByFlat[playingIdx]) pieceElsByFlat[playingIdx].forEach(el => setElFill(el, ''));
   playingIdx = -1;
   const pb = $('playBtn'), sb = $('stopBtn');
