@@ -1159,6 +1159,19 @@ function renderStaff() {
   const sizer = document.createElement('div'); sizer.id = 'zoomSizer';
   const zb = document.createElement('div'); zb.id = 'zoomBox';
   sizer.appendChild(zb); wrap.appendChild(sizer);
+  /* 段ごとの描画情報（ctx・svg・ピース列）を保持し、全段の描画後に
+     段をまたぐタイを別パスで描くために使う */
+  const sysDraw = [];
+  const tagTiePaths = (svgEl, beforePaths, tieFlat) => {
+    if (!svgEl || !beforePaths) return;
+    svgEl.querySelectorAll('path').forEach(pth => {
+      if (beforePaths.has(pth)) return;
+      pth.style.cursor = 'pointer';
+      pth.setAttribute('data-tie', String(tieFlat));
+      pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie(tieFlat); });
+      if (S.tieSel === tieFlat) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+    });
+  };
   systems.forEach((mis, sysIdx) => {
     const totalW = mis.reduce((a, mi) => a + mws[mi], 0);
     const sysDiv = document.createElement('div');
@@ -1256,6 +1269,7 @@ function renderStaff() {
         }
       }
     }
+    sysDraw.push({ ctx, svgEl, pieces: sysPieces });
     /* 選択小節の背景ハイライト */
     if (S.mSel) {
       staffDiv.style.position = 'relative'; staffDiv.style.zIndex = '1';
@@ -1306,6 +1320,30 @@ function renderStaff() {
     });
     if (sysIdx === 0) sysDiv.appendChild(playbar);
   });
+  /* 段をまたぐタイ：前の段の終わりに「出ていく弧」、次の段の頭に「入ってくる弧」を描く。
+     VexFlow の StaveTie は first_note / last_note の片方を null にすると部分タイを描ける
+     （null 側は五線の端まで弧が伸びる） */
+  for (let s = 0; s + 1 < sysDraw.length; s++) {
+    const cur = sysDraw[s], nxt = sysDraw[s + 1];
+    if (!cur.pieces.length || !nxt.pieces.length) continue;
+    const a = cur.pieces[cur.pieces.length - 1];
+    const b = nxt.pieces[0];
+    if (!(a.seg.p !== null && b.isFirst && b.seg.flat === a.seg.flat + 1 && a.seg.p === b.seg.p
+      && S.notes[a.seg.flat] && S.notes[a.seg.flat].tie)) continue;
+    const tieFlat = a.seg.flat;
+    const beforePaths = cur.svgEl ? new Set(cur.svgEl.querySelectorAll('path')) : null;
+    try { new VF.StaveTie({ first_note: a.note, last_note: null, first_indexes: [0], last_indexes: [0] }).setContext(cur.ctx).draw(); } catch (e) {}
+    try { new VF.StaveTie({ first_note: null, last_note: b.note, first_indexes: [0], last_indexes: [0] }).setContext(nxt.ctx).draw(); } catch (e) {}
+    if (beforePaths && cur.svgEl) {
+      cur.svgEl.querySelectorAll('path').forEach(pth => {
+        if (beforePaths.has(pth)) return;
+        pth.style.cursor = 'pointer';
+        pth.setAttribute('data-tie', String(tieFlat));
+        pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie(tieFlat); });
+        if (S.tieSel === tieFlat) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+      });
+    }
+  }
   lastZoomBox = zb; lastZoomSizer = sizer; zb.style.width = 'max-content'; applyZoom();
   if (S.inputMode) drawInputCursor();
 }
