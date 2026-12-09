@@ -1696,10 +1696,13 @@ function renderStaff() {
         }
         if (el) {
           el.style.cursor = 'pointer';
-          el.addEventListener('pointerdown', ev => notePointerDown(ev, pr));
-          el.addEventListener('click', () => {
+          el.addEventListener('pointerdown', ev => notePointerDown(ev, pr, staffDiv, sysGraceHits));
+          el.addEventListener('click', ev => {
             if (suppressClick) { suppressClick = false; return; }
             if (S.inputMode) return;
+            /* 装飾音の上のクリックは pointerdown 側で装飾音の選択が済んでいるので、
+               ここで本体の選択に切り替えて装飾音の選択を消さない */
+            if (graceHitAt(staffDiv, sysGraceHits, ev.clientX, ev.clientY)) return;
             S.sel = pr.seg.flat; S.selTo = null; S.graceSel = null; S.slurSel = null; updateDetail(); refreshKeyboard(); renderStaff();
           });
           if (!pieceElsByFlat[pr.seg.flat]) pieceElsByFlat[pr.seg.flat] = [];
@@ -1781,16 +1784,11 @@ function renderStaff() {
     });
     staffDiv.addEventListener('pointerdown', ev => {
       if (S.inputMode) { staffClickInput(ev, staffDiv, sysStaves, sysPieces); return; }
-      /* 装飾音の当たり判定（座標ベース）：近ければ装飾音の選択・ドラッグを優先する */
+      /* 装飾音の当たり判定（座標ベース）：近ければ装飾音の選択・ドラッグを優先する。
+         本体音符の要素内にある装飾音は notePointerDown 側で先に処理されるので、
+         ここに届くのは要素外（SVGの余白側）から押した場合 */
       {
-        const r0 = staffDiv.getBoundingClientRect();
-        const px = (ev.clientX - r0.left) / (S.zoom || 1);
-        const py = (ev.clientY - r0.top) / (S.zoom || 1);
-        let best = null, bestD = 1e9;
-        sysGraceHits.forEach(h => {
-          const dx = Math.abs(px - h.x), dy = Math.abs(py - h.y);
-          if (dx <= 17 && dy <= 19) { const d = dx + dy; if (d < bestD) { bestD = d; best = h; } }
-        });
+        const best = graceHitAt(staffDiv, sysGraceHits, ev.clientX, ev.clientY);
         if (best) { ev.stopPropagation(); gracePointerDown(ev, best.flat, best.gi); return; }
       }
       if (ev.target.closest && ev.target.closest('.vf-stavenote, .vf-gracenote')) return;
@@ -2119,9 +2117,29 @@ function toggleTie() {
 
 /* ---- 音符ドラッグで音程変更 ---- */
 let dragNote = null, suppressClick = false;
-function notePointerDown(ev, pr) {
+/* 画面座標が装飾音のヒット範囲内かを、描画時に登録した座標ベースのヒット表で判定する。
+   staffDiv 側の判定と本体音符側の判定で同じ基準を使うための共通ヘルパ */
+function graceHitAt(staffDiv, hits, clientX, clientY) {
+  if (!staffDiv || !hits || !hits.length) return null;
+  const r0 = staffDiv.getBoundingClientRect();
+  const px = (clientX - r0.left) / (S.zoom || 1);
+  const py = (clientY - r0.top) / (S.zoom || 1);
+  let best = null, bestD = 1e9;
+  hits.forEach(h => {
+    const dx = Math.abs(px - h.x), dy = Math.abs(py - h.y);
+    if (dx <= 17 && dy <= 19) { const d = dx + dy; if (d < bestD) { bestD = d; best = h; } }
+  });
+  return best;
+}
+function notePointerDown(ev, pr, staffDiv, graceHits) {
   if (S.inputMode) return;
   if (ev.button !== undefined && ev.button > 0) return;
+  /* 装飾音は本体の音符のSVGグループ内に描かれるため、装飾音上の pointerdown は
+     本体側のこのハンドラに先に届く。ここで装飾音のヒット判定を先に行い、
+     装飾音の上なら装飾音のドラッグだけを開始して本体ドラッグは開始しない
+     （両方のドラッグ状態が立つと pointermove で本体まで一緒に動いてしまう） */
+  const gh = graceHitAt(staffDiv, graceHits, ev.clientX, ev.clientY);
+  if (gh) { gracePointerDown(ev, gh.flat, gh.gi); return; }
   const flat = pr.seg.flat;
   if (ev.shiftKey) {
     if (S.sel < 0) S.sel = flat;
