@@ -379,6 +379,7 @@
       <button id="playBtn" class="primary">▶ 再生</button>
       <button id="stopBtn" disabled>■ 停止</button>
       <button id="playStartBtn" title="曲の最初から再生します（Shift+Space）">⏮ 最初から</button>
+      <button id="rhythmBtn" title="音程なしで、リズムだけを打撃音で再生します（拍の頭は強く、途中は弱く）">リズム再生</button>
       <span class="tb-sep"></span>
       <label class="lab" for="timbreSelect">音色</label>
       <select id="timbreSelect" title="再生・試聴の音色">
@@ -2626,6 +2627,33 @@ function clickSound(accent, when) {
   o.connect(g); g.connect(buses().master);
   o.start(when); o.stop(when + 0.07);
 }
+/* リズム再生用の打撃音（ウッドブロック風）：短いノイズバースト＋バンドパスに、
+   低めのサインの減衰を重ねる。再生バス経由なので停止時のフェードで一緒に止まる。
+   vol は 0..1（拍頭 1.0／途中 0.7／装飾音 0.45）。戻り値は stop 対象ノード */
+let clickNoiseBuf = null;
+function playClick(when, vol) {
+  const ctx = audio();
+  const bus = buses().bus;
+  const v = Math.max(0.05, Math.min(1, vol == null ? 0.7 : vol));
+  if (!clickNoiseBuf) {
+    const len = Math.max(1, Math.floor(ctx.sampleRate * 0.07));
+    clickNoiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = clickNoiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+  }
+  const src = ctx.createBufferSource(); src.buffer = clickNoiseBuf;
+  const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 1.1;
+  const g = ctx.createGain(); g.gain.value = 0.55 * v;
+  src.connect(f); f.connect(g); g.connect(bus);
+  src.start(when); src.stop(when + 0.08);
+  const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 840;
+  const og = ctx.createGain();
+  og.gain.setValueAtTime(0.22 * v, when);
+  og.gain.exponentialRampToValueAtTime(0.0001, when + 0.06);
+  o.connect(og); og.connect(bus);
+  o.start(when); o.stop(when + 0.07);
+  return [src, o];
+}
 
 /* ================= 永続化 ================= */
 let saveTimer = null;
@@ -4542,7 +4570,7 @@ function buildPlayTones(startIdx) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
       const total = durs.reduce((a, b) => a + b, 0);
       let gt = at - total; /* 主音の開始から逆算して直前に置く（前の音は短縮しない） */
-      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 * curDyn }); gt += durs[gi]; });
+      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 * curDyn, grace: true }); gt += durs[gi]; });
       if (at - total < minAt) minAt = at - total;
     }
     ornamentTones(n, at, dur, spb).forEach(t => { t.g = curDyn; tones.push(t); });
@@ -4596,6 +4624,44 @@ function buildPlayTones(startIdx) {
   tones.sort((a, b) => a.at - b.at);
   return { tones, sched, totalBeat: beat, minAt };
 }
+/* 音符ごとの「拍の頭か」のマップ（純粋計算）：flat → bool。
+   小節内での開始tick（buildMeasures の seg.start）が、その小節の実効拍子の
+   1拍（tick）で割り切れる位置なら拍頭。1拍の長さはメトロノームと同じ規則
+   （6/8 は付点4分＝TPB×1.5、それ以外は4分＝TPB） */
+function beatHeadMap() {
+  const out = new Array(S.notes.length).fill(false);
+  buildMeasures().forEach((segs, mi) => {
+    const beatTicks = prevailingAt(mi).tsStr === '6/8' ? TPB * 1.5 : TPB;
+    segs.forEach(sg => {
+      if (sg.first) out[sg.flat] = (sg.start % beatTicks) === 0;
+    });
+  });
+  return out;
+}
+/* リズム再生用の打撃スケジュール（純粋計算）：通常再生の sched（noteTimeMap 由来で
+   テンポ変更・フェルマータ・反復・途中開始の詰めまで済んだもの）から、音の開始時刻を
+   そのまま打撃音に差し替える。休符は無音、タイでつながった音は1打だけ（通常再生で
+   1トーンになる箇所と一致させる）、装飾音は主音の直前に小さく置く。
+   拍頭の音は vol 1.0、拍の途中の音は 0.7、装飾音は 0.45 */
+function buildRhythmClicks(startIdx) {
+  const built = buildPlayTones(startIdx);
+  const heads = beatHeadMap();
+  const clicks = [];
+  /* 装飾音は tones 側の grace フラグから拾う（反復の複製・シフトも通常再生と一致する） */
+  built.tones.forEach(t => { if (t.grace) clicks.push({ at: t.at, vol: 0.45 }); });
+  let prevSounding = false; /* 直前の sched が発音した音か（タイ継続の判定を通常再生に合わせる） */
+  built.sched.forEach(s => {
+    const n = S.notes[s.i];
+    if (!n || n.p === null) { prevSounding = false; return; }
+    const tied = prevSounding && s.i > 0 && S.notes[s.i - 1].tie && S.notes[s.i - 1].p === n.p;
+    if (tied) return; /* タイの続きは打たない（1打にまとめる） */
+    clicks.push({ at: s.start, vol: heads[s.i] ? 1.0 : 0.7 });
+    prevSounding = true;
+  });
+  clicks.sort((a, b) => a.at - b.at);
+  const minAt = clicks.reduce((m, c) => Math.min(m, c.at), 0);
+  return { clicks, sched: built.sched, totalBeat: built.totalBeat, minAt };
+}
 /* 再生時刻（秒）→プレイヘッド位置 {sys, x} の計算（純粋関数）。
    sched: buildPlayTones の [{i, start, dur}]、heads: flat → {sys, x}（音の開始位置）、
    sysEnds: 段ごとの終端X。いま鳴っている音の開始位置から「次の音の開始位置」へ
@@ -4625,20 +4691,28 @@ function hidePlayheads() { sysHeadEls.forEach(el => { if (el) el.style.display =
    音（装飾音を含む）を順次 AudioContext 時刻で予約する。全曲一括予約はしないので、
    長い曲でもスケジューリングが詰まらず、ぷつぷつ（クリック/途切れ）が出にくい。 */
 const SCHED_AHEAD = 0.15, SCHED_TICK = 25;
-function startPlayback(forceStart) {
+function startPlayback(forceStart) { startPlaybackMode(forceStart, false); }
+function startRhythmPlayback(forceStart) { startPlaybackMode(forceStart, true); }
+/* 再生の開始（通常／リズム共通）。リズム再生はトーン列の代わりに打撃列を使い、
+   ハイライトとプレイヘッドは通常再生と同じ sched で動かす。同時には鳴らさない
+   （どちらも先に stopPlayback で前の再生を止めてから始める） */
+function startPlaybackMode(forceStart, rhythm) {
   stopPlayback();
   if (!S.notes.length) return;
   const ctx = audio();
   try { const bus = buses().bus; busFadeId++; bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setValueAtTime(1, ctx.currentTime); } catch (e) {}
   const startIdx = (!forceStart && S.sel >= 0 && S.sel < S.notes.length) ? S.sel : 0;
-  const built = buildPlayTones(startIdx);
+  const built = rhythm ? buildRhythmClicks(startIdx) : buildPlayTones(startIdx);
   const tStart = ctx.currentTime + 0.18 - built.minAt;
   play = {
-    tones: built.tones, totalBeat: built.totalBeat, tStart, nextTone: 0, oscs: [],
+    tones: rhythm ? [] : built.tones,
+    clicks: rhythm ? built.clicks : null,
+    totalBeat: built.totalBeat, tStart, nextTone: 0, nextClick: 0, oscs: [],
     sched: built.sched.map(s => ({ i: s.i, start: s.start, dur: s.dur })),
-    timer: null, raf: null, startIdx,
+    timer: null, raf: null, startIdx, rhythm: !!rhythm,
   };
   $('playBtn').disabled = true;
+  if ($('rhythmBtn')) $('rhythmBtn').disabled = true;
   $('stopBtn').disabled = false;
   setPlayingHighlight(startIdx);
   const tick = () => {
@@ -4665,12 +4739,22 @@ function startPlayback(forceStart) {
       playTone(tn.p, pd, tt, tn.g).forEach(o => play.oscs.push(o));
       play.nextTone++;
     }
+    if (play.clicks) {
+      while (play.nextClick < play.clicks.length) {
+        const ck = play.clicks[play.nextClick];
+        const tt = play.tStart + ck.at;
+        if (tt > horizon) break;
+        playClick(tt, ck.vol).forEach(o => play.oscs.push(o));
+        play.nextClick++;
+      }
+    }
     const songNow = now - play.tStart;
     let ci = -1;
     for (const s of play.sched) { if (songNow >= s.start && songNow < s.start + s.dur) { ci = s.i; break; } }
     if (ci < 0 && play.sched.length && songNow < play.sched[0].start) ci = play.startIdx;
     if (ci !== playingIdx) setPlayingHighlight(ci);
-    if (songNow >= play.totalBeat + 0.05 && play.nextTone >= play.tones.length) stopPlayback();
+    if (songNow >= play.totalBeat + 0.05 && play.nextTone >= play.tones.length
+      && (!play.clicks || play.nextClick >= play.clicks.length)) stopPlayback();
   };
   tick();
   play.timer = setInterval(tick, SCHED_TICK);
@@ -4697,6 +4781,8 @@ function stopPlayback() {
   const pb = $('playBtn'), sb = $('stopBtn');
   if (pb) pb.disabled = false;
   if (sb) sb.disabled = true;
+  const rb = $('rhythmBtn');
+  if (rb) rb.disabled = false;
   if ($('playInfo')) $('playInfo').textContent = '';
   if (S.notes.length) updateDetail();
 }
@@ -5493,6 +5579,7 @@ function wireEvents() {
   $('trDown').addEventListener('click', () => transposeAll(-1));
   $('trApply').addEventListener('click', e => transposeAll(+e.target.dataset.shift || 0));
   $('playBtn').addEventListener('click', () => startPlayback(false));
+  $('rhythmBtn').addEventListener('click', () => startRhythmPlayback(false));
   $('stopBtn').addEventListener('click', stopPlayback);
   $('playStartBtn').addEventListener('click', () => startPlayback(true));
   $('selToEndBtn').addEventListener('click', selectToEnd);
