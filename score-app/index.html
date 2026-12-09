@@ -402,6 +402,7 @@
         <button id="tieBtn" title="タイ：次の同じ高さの音と結ぶ／解除（T）">タイ</button>
         <button id="toRestBtn">休符にする</button>
         <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
+        <button id="selectAllBtn" title="全ての音を選択（Ctrl+A）。範囲選択の操作（コピー／休符化／削除など）がそのまま使えます">全選択</button>
         <div id="addNotePop" style="display:none" role="group" aria-label="追加する音の音価">
           <div class="anp-row" id="addNoteDurRow"></div>
           <div class="anp-row">
@@ -477,6 +478,7 @@
   <details class="card">
     <summary>分析</summary>
     <div class="row"><span class="small">同じ音の並びはグループにまとめています。中心の音の取り方で響きが変わります。</span></div>
+    <div class="row"><span id="analysisScope" class="small" style="font-weight:600"></span></div>
     <div class="row" id="scaleCands"></div>
     <div class="row"><span id="keyInfo" class="small"></span></div>
     <div class="row" id="instChips"></div>
@@ -580,6 +582,7 @@
         <tr><td>範囲選択中 <kbd>↑</kbd><kbd>↓</kbd></td><td>選択範囲を半音 移調</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>選択範囲をオクターブ移調</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>選択した音をコピー／貼り付け（ドラッグで選んだ範囲にも使えます。範囲選択中は編集バーのボタンでも操作できます）</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>全ての音を選択（未選択のときは編集バーの「全選択」ボタンでも選べます）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>・<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>進む（リドゥ）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+ホイール</td><td>五線譜のズーム（ツールバーのスライダーでも変更可）</td></tr>
         <tr><td><kbd>?</kbd></td><td>この一覧を開く／閉じる</td></tr>
@@ -1181,13 +1184,24 @@ function renderStaff() {
     under.className = 'underlay'; under.style.height = underHeight() + 'px';
     sysDiv.appendChild(staffDiv); sysDiv.appendChild(under);
     zb.appendChild(sysDiv);
-    /* この段にコードが付いた小節があれば、五線を少し下げて上にコード名の行を作る */
+    /* この段にコードが付いた小節があれば、五線を少し下げて上にコード名の行を作る。
+       あわせて全段で五線を少し下げ、左上に小節番号を置く帯（〜y=11）を確保する。
+       コード名は staveY-8（=28）に描くので、番号（〜11）とは重ならない */
     const sysChord = mis.some(mi => S.chords && S.chords[mi]);
-    const staveY = sysChord ? 24 : 6;
-    const sysH = sysChord ? 144 : 126;
+    const staveY = sysChord ? 36 : 18;
+    const sysH = sysChord ? 156 : 138;
     const renderer = new VF.Renderer(staffDiv, VF.Renderer.Backends.SVG);
     renderer.resize(totalW, sysH);
     const ctx = renderer.getContext();
+    /* 段の先頭小節の番号（小さなグレー、常時表示）。弱起小節がある曲は 0 から数える
+       （dispMeasureNo がその規則を持つ）。SVG内なのでズーム・段組みに追随する */
+    try {
+      ctx.save();
+      ctx.setFont('Arial', 10, 'normal');
+      ctx.setFillStyle('#90a4ae');
+      ctx.fillText(dispMeasureNo(mis[0]), 2, 11);
+      ctx.restore();
+    } catch (e) {}
     let x = 0, elOffset = 0;
     const sysPieces = [];
     const sysGraceHits = [];
@@ -2887,10 +2901,29 @@ const SCALES = [
   { type: 'mixo', name: 'ミクソリディアン', iv: [0, 2, 4, 5, 7, 9, 10] },
 ];
 let lastAnalysis = [];
-function analyzeScale() {
+/* スケール分析の対象範囲：小節選択（S.mSel）があればその小節範囲の音だけ、
+   音符の範囲選択（S.sel〜S.selTo）があればその範囲の音だけ、無ければ曲全体。
+   戻り値 {notes, label}（label は分析パネルに出す対象表示） */
+function analysisScope() {
+  if (S.mSel) {
+    const rs = measureRanges();
+    const a = rs[S.mSel[0]], b = rs[S.mSel[1]];
+    if (a && b && a.start >= 0 && b.end >= a.start) {
+      return {
+        notes: S.notes.slice(a.start, b.end + 1),
+        label: '分析：' + dispMeasureNo(S.mSel[0]) + (S.mSel[1] > S.mSel[0] ? '〜' + dispMeasureNo(S.mSel[1]) : '') + '小節目',
+      };
+    }
+  }
+  const r = selRangeIdx();
+  if (r && r[1] > r[0]) return { notes: S.notes.slice(r[0], r[1] + 1), label: '分析：選択中の音' };
+  return { notes: S.notes, label: '分析：曲全体' };
+}
+function analyzeScale(notesOpt) {
+  const target = notesOpt || analysisScope().notes;
   const hist = new Array(12).fill(0);
   let totalW = 0, pitched = 0, lastPc = null;
-  S.notes.forEach(n => {
+  target.forEach(n => {
     if (n.p !== null) { hist[n.p % 12] += n.t; totalW += n.t; pitched++; lastPc = n.p % 12; }
   });
   lastAnalysis = [];
@@ -2978,12 +3011,15 @@ function centerNameOf(c, parent) {
 }
 function updateAnalysis() {
   const box = $('scaleCands');
-  const hasPitch = S.notes.some(n => n.p !== null);
+  const scope = analysisScope();
+  const scopeEl = $('analysisScope');
+  if (scopeEl) scopeEl.textContent = scope.label;
+  const hasPitch = scope.notes.some(n => n.p !== null);
   box.innerHTML = '';
   if (!hasPitch) {
     box.innerHTML = '<span class="small">音を入れるとスケール候補が出ます</span>';
   } else {
-    const cands = analyzeScale();
+    const cands = analyzeScale(scope.notes);
     groupCandidates(cands).forEach(g => {
       const wrap = document.createElement('div');
       wrap.className = 'scale-group';
@@ -3551,7 +3587,9 @@ function generateChords() {
   let src = null;
   if (S.scaleChoice) src = { tonic: S.scaleChoice.tonic, type: S.scaleChoice.type };
   else {
-    const cands = analyzeScale();
+    /* 伴奏生成のフォールバックは従来どおり曲全体の分析トップ候補を使う
+       （分析パネルの表示が選択範囲に絞られていても、伴奏は曲全体で作る） */
+    const cands = analyzeScale(S.notes);
     if (cands.length) src = { tonic: cands[0].tonic, type: cands[0].type };
   }
   if (!src) { setStatus('調が決められないので伴奏を作れません'); return; }
@@ -4239,6 +4277,16 @@ function selectTie(flat) {
   $('playInfo').textContent = 'タイを選択中：Delete キーでこのタイだけを外せます';
 }
 
+/* ===== 全選択（Ctrl+A／「全選択」ボタン） ===== */
+function selectAllNotes() {
+  if (rec) return; /* 録音中は編集系を無効化（他のキー操作と同じ） */
+  if (!S.notes.length) return;
+  S.sel = 0; S.selTo = S.notes.length - 1;
+  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  renderAll();
+  setStatus('全ての音を選択しました（' + S.notes.length + '音）');
+}
+
 /* ===== 選択中の音から最後まで ===== */
 function selectToEnd() {
   if (!S.notes.length) return;
@@ -4364,6 +4412,7 @@ function onKeyDown(e) {
     if (ck === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
     else if ((ck === 'z' && e.shiftKey) || ck === 'y') { e.preventDefault(); doRedo(); }
     else if (ck === 's') { e.preventDefault(); $('jsonSaveBtn').click(); }
+    else if (ck === 'a') { e.preventDefault(); selectAllNotes(); }
     else if (ck === 'c') { e.preventDefault(); copySelection(); }
     else if (ck === 'v') { e.preventDefault(); pasteSelection(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); transposeSelection(12); }
@@ -4633,6 +4682,7 @@ function wireEvents() {
   $('toRestBtn').addEventListener('click', toRest);
   $('delBtn').addEventListener('click', delNote);
   $('addAfterBtn').addEventListener('click', e => { toggleAddPop(); e.currentTarget.blur(); });
+  $('selectAllBtn').addEventListener('click', e => { selectAllNotes(); e.currentTarget.blur(); });
   /* 「＋ 音を追加」ポップアップの配線：音価アイコンはパレットの durRow から複製して流用する */
   {
     const row = $('addNoteDurRow');
