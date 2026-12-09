@@ -129,6 +129,24 @@
         「音声を取り込む」から音声ファイルを選んでください。Track_001.mp3 〜 Track_057.mp3 は新HSKのトラックとして並び、それ以外の音声ファイルも「追加した音源」として取り込めます（iPhoneなら「ファイル」アプリ経由でGoogle Driveからも選べます）。取り込んだ音声はこの端末の中に保存されるので、次からは選ばなくて大丈夫です。散歩中は画面を消しても再生が続き、ロック画面やイヤホンからも操作できます。
       </div>
       <div class="small" id="storageInfo" style="margin-top:6px"></div>
+      <div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px">
+        <div class="rowflex">
+          <button class="primary" id="ghAutoBtn" style="flex:1">GitHubから自動で取り込む</button>
+        </div>
+        <div class="small" style="margin-top:6px;line-height:1.7">
+          新HSKの57トラックは、非公開のGitHub置き場（app-data）から自動で取り込めます。最初に1回だけ、クイズアプリ・単語帳と同じGitHubトークンの設定が必要です。
+        </div>
+        <div class="small" id="ghProg" style="margin-top:4px"></div>
+        <details style="margin-top:6px">
+          <summary class="small">GitHubトークンの設定</summary>
+          <div class="rowflex" style="margin-top:8px">
+            <input type="password" id="ghTokenIn" placeholder="ghp_… または github_pat_…" autocomplete="off"
+              style="flex:1;min-width:180px;font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px">
+            <button id="ghTokenSave">保存</button>
+          </div>
+          <div class="small" style="margin-top:4px">トークンはこの端末の中にだけ保存されます。</div>
+        </details>
+      </div>
     </div>
     <div id="trackList"></div>
     <h3 class="sec" id="userSec" style="display:none">追加した音源</h3>
@@ -689,6 +707,58 @@ $('filePick').addEventListener('change', async ev => {
   renderLibrary();
   let msg = '取り込みました：新HSK ' + hskOk + ' 件、追加音源 ' + userOk + ' 件。';
   if (failed.length) msg += '\n音声ではないため取り込めなかったファイル：' + failed.slice(0, 5).join('、');
+  alert(msg);
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
+});
+
+/* ================= GitHubから自動取り込み ================= */
+const LS_GH = 'hsklisten.ghToken';
+function ghToken() { try { return localStorage.getItem(LS_GH) || ''; } catch (e) { return ''; } }
+$('ghTokenSave').addEventListener('click', () => {
+  const v = $('ghTokenIn').value.trim();
+  if (!v) { alert('トークンを入力してください。'); return; }
+  try { localStorage.setItem(LS_GH, v); } catch (e) {}
+  $('ghTokenIn').value = '';
+  alert('トークンを保存しました。「GitHubから自動で取り込む」を押してください。');
+});
+let ghRunning = false;
+$('ghAutoBtn').addEventListener('click', async () => {
+  if (ghRunning) return;
+  const token = ghToken();
+  if (!token) {
+    alert('最初にGitHubトークンの設定が必要です。下の「GitHubトークンの設定」から、クイズアプリ・単語帳と同じトークンを貼って保存してください。');
+    const det = document.querySelector('#howtoCard details');
+    if (det) det.open = true;
+    return;
+  }
+  const missing = DATA.tracks.filter(t => !imported.has(t.n));
+  if (!missing.length) { alert('57トラック全部、取り込み済みです。'); return; }
+  ghRunning = true;
+  $('ghAutoBtn').disabled = true;
+  let ok = 0, failed = [];
+  for (const t of missing) {
+    const name = 'Track_' + String(t.n).padStart(3, '0') + '.mp3';
+    $('ghProg').textContent = '取り込み中：' + name + '（' + (ok + failed.length + 1) + ' / ' + missing.length + '）';
+    try {
+      const r = await fetch('https://api.github.com/repos/Shuka314/app-data/contents/hsk_audio/' + name, {
+        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' },
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const blob = await r.blob();
+      await idbPut(t.n, blob);
+      imported.add(t.n);
+      ok++;
+      renderLibrary();
+    } catch (e) {
+      failed.push(name);
+    }
+  }
+  ghRunning = false;
+  $('ghAutoBtn').disabled = false;
+  $('ghProg').textContent = '';
+  renderLibrary();
+  let msg = ok + ' 件を取り込みました（合計 ' + imported.size + ' / ' + DATA.tracks.length + '）。';
+  if (failed.length) msg += '\n失敗したファイル：' + failed.slice(0, 5).join('、') + (failed.length > 5 ? ' ほか' : '') + '\nもう一度押すと、残りだけ再挑戦します。';
   alert(msg);
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
 });
