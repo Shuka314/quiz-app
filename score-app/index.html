@@ -481,6 +481,13 @@
     <div class="row"><span id="analysisScope" class="small" style="font-weight:600"></span></div>
     <div class="row" id="scaleCands"></div>
     <div class="row"><span id="keyInfo" class="small"></span></div>
+    <div class="row">
+      <span class="small" style="font-weight:600">自分で指定：</span>
+      <select id="keyTonicSelect" title="主音"></select>
+      <select id="keyScaleSelect" title="スケールの種類"></select>
+      <button id="applyKeyBtn" title="選んだ主音とスケールで調を確定します（候補を押すのと同じ扱い）">この調にする</button>
+      <span id="manualKeyName" class="small"></span>
+    </div>
     <div class="row" id="instChips"></div>
     <div id="rangeInfo"></div>
     <div class="row" style="margin-top:8px">
@@ -3045,6 +3052,7 @@ function updateAnalysis() {
   $('keyInfo').textContent = S.scaleChoice
     ? 'キー確定中： ' + keyNameDual(S.scaleChoice.tonic, (SCALES.find(s => s.type === S.scaleChoice.type) || {}).name || '') + '（調号と鍵盤フィルタに反映中）'
     : 'キーは未確定です。候補を押すとキーを確定します。';
+  syncManualKeySelects();
   const chips = $('instChips');
   chips.innerHTML = '';
   Object.keys(INST_META).forEach(id => {
@@ -3064,6 +3072,32 @@ function updateAnalysis() {
     : '<div class="warn" style="margin-top:6px">この楽器で出ない音：</div><ul class="tight">' +
       bads.map(p => '<li>' + nameOf(soundingMidi(p)) + '（' + badMap[p] + '個）</li>').join('') + '</ul>';
   updateTransposeSuggest();
+}
+
+/* ---- 調の手動指定セレクタ ----
+   候補クリックと同じ確定処理（S.keyTonic / S.scaleChoice をセットして renderAll）
+   を、主音×スケール種のセレクタからも行えるようにする。
+   manualKeyDirty: ユーザーがセレクタを操作中は、再描画で選択を上書きしない */
+let manualKeyDirty = false;
+function updateManualKeyName() {
+  const el = $('manualKeyName'), ts = $('keyTonicSelect'), ss = $('keyScaleSelect');
+  if (!el || !ts || !ss) return;
+  const sc = SCALE_BY_TYPE[ss.value];
+  el.textContent = sc ? '→ ' + keyNameDual(+ts.value, sc.name) : '';
+}
+/* セレクタの表示を現在の状態に合わせる：確定済みの調があればそれ、
+   無ければ分析のトップ候補、それも無ければ C長調 */
+function syncManualKeySelects() {
+  const ts = $('keyTonicSelect'), ss = $('keyScaleSelect');
+  if (!ts || !ss || !ts.options.length || !ss.options.length) return;
+  if (!manualKeyDirty) {
+    let tonic = 0, type = 'major';
+    if (S.scaleChoice) { tonic = S.scaleChoice.tonic; type = S.scaleChoice.type; }
+    else if (lastAnalysis && lastAnalysis.length) { tonic = lastAnalysis[0].tonic; type = lastAnalysis[0].type; }
+    ts.value = String(tonic);
+    ss.value = type;
+  }
+  updateManualKeyName();
 }
 
 /* ================= タップ入力 ================= */
@@ -4649,6 +4683,26 @@ function wireEvents() {
   $('scaleLockBtn').addEventListener('click', toggleScaleLock);
   { const b2 = $('scaleLockBtn2'); if (b2) b2.addEventListener('click', toggleScaleLock); }
   { const gb = $('genChordsBtn'); if (gb) gb.addEventListener('click', generateChords); }
+  /* 調の手動指定：主音（PC_JP表記）×スケール種（SCALES全部）のセレクタ＋確定ボタン */
+  { const tk = $('keyTonicSelect'), sk = $('keyScaleSelect'), ak = $('applyKeyBtn');
+    if (tk && !tk.options.length) PC_JP.forEach((nm, pc) => {
+      const o = document.createElement('option'); o.value = String(pc); o.textContent = nm; tk.appendChild(o);
+    });
+    if (sk && !sk.options.length) SCALES.forEach(sc => {
+      const o = document.createElement('option'); o.value = sc.type; o.textContent = sc.name; sk.appendChild(o);
+    });
+    if (tk) tk.addEventListener('change', () => { manualKeyDirty = true; updateManualKeyName(); tk.blur(); });
+    if (sk) sk.addEventListener('change', () => { manualKeyDirty = true; updateManualKeyName(); sk.blur(); });
+    if (ak) ak.addEventListener('click', () => {
+      const tonic = tk ? (+tk.value || 0) : 0;
+      const type = sk ? (sk.value || 'major') : 'major';
+      manualKeyDirty = false;
+      /* 候補クリックとまったく同じ確定処理 */
+      S.keyTonic = tonic; S.scaleChoice = { tonic, type }; renderAll();
+      ak.blur();
+    });
+    syncManualKeySelects();
+  }
   { const cb = $('clearChordsBtn'); if (cb) cb.addEventListener('click', clearChords); }
   { const at = $('accToggleBtn'); if (at) at.addEventListener('click', () => {
       if (!S.chords || !Object.keys(S.chords).length) return;
