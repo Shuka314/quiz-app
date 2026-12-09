@@ -426,6 +426,7 @@
       <span id="rangeInfoText"></span>
       <button id="rangeCopyBtn" title="選択範囲をコピー（Ctrl+C）">コピー</button>
       <button id="rangePasteBtn" title="コピーした音を選択位置に貼り付け（Ctrl+V）">ペースト</button>
+      <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
       <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
@@ -571,7 +572,7 @@
         <tr><td>音価変更（分割／吸収）</td><td>音価パレットで音を短くすると、元の長さを新しい音価の同音程の音で分割して埋めるので、後ろの音はズレません（例：16分→32分で32分が2つできます）。長くすると、同じ小節内の後ろの休符・同音程の音を吸収して伸びます（異音程の音の手前で止まります。その場合は理由がパレット下の行に表示されます）</td></tr>
         <tr><td>連桁（ビーム）</td><td>連続する8分・16分・32分音符は、拍のまとまりごとに連桁でつないで表示します（6/8では付点4分ごと）。休符や三連符で区切られます</td></tr>
         <tr><td>1行の小節数</td><td>五線譜の上の「表示」グループの「1行」で、1段に入れる小節数を選べます（自動＝幅に合わせて詰める／2〜8小節＝固定。弱起小節も1小節として数えます）。ズームしてもその行割りは変わりません</td></tr>
-        <tr><td>編集バー</td><td>五線譜の上の編集バーは、選択状態に合わせて表示が切り替わります。音符を選択中はその音への操作、範囲を選択中は範囲用の操作（コピー／ペースト／休符化／削除）、装飾音を選択中は装飾音用の表示になります。音価パレットはどの状態でも使えます</td></tr>
+        <tr><td>編集バー</td><td>五線譜の上の編集バーは、選択状態に合わせて表示が切り替わります。音符を選択中はその音への操作、範囲を選択中は範囲用の操作（コピー／ペースト／音程だけ貼る／休符化／削除）、装飾音を選択中は装飾音用の表示になります。音価パレットはどの状態でも使えます</td></tr>
         <tr><td>範囲選択中の移調</td><td>範囲の音程移動はキー操作です：<kbd>↑</kbd><kbd>↓</kbd>で半音、<kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>でオクターブ（装飾音も主音に付いて動きます）</td></tr>
         <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
@@ -589,6 +590,7 @@
         <tr><td>範囲選択中 <kbd>↑</kbd><kbd>↓</kbd></td><td>選択範囲を半音 移調</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>選択範囲をオクターブ移調</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>選択した音をコピー／貼り付け（ドラッグで選んだ範囲にも使えます。範囲選択中は編集バーのボタンでも操作できます）</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>音程だけ貼り付け（コピーした音の高さだけを、選択位置から既にある音に移します。音の長さ・数は変わらず、リズムはそのまま。コピー側が休符の場所は休符になります。範囲選択中は編集バーの「音程だけ貼る」ボタンでも操作できます）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>全ての音を選択（未選択のときは編集バーの「全選択」ボタンでも選べます）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>・<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>進む（リドゥ）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+ホイール</td><td>五線譜のズーム（ツールバーのスライダーでも変更可）</td></tr>
@@ -1562,6 +1564,33 @@ function pasteSelection() {
   S.sel = at; S.selTo = at + ins.length - 1;
   S.graceSel = null; S.tieSel = null; S.mSel = null;
   renderAll();
+}
+/* 音程だけペースト：コピー列の音高だけを、選択位置から既存の音に上書きする。
+   貼り付け先の長さ（リズム）・総数は変えない。コピー側が休符なら先も休符にし、
+   その場合はタイだけ外す（装飾音・装飾記号・タイは原則として先のものを残す）。
+   コピー列が曲の終わりをはみ出す分は切り捨てる */
+function pastePitchesOnly() {
+  if (!clipNotes || !clipNotes.length) { setStatus('先に範囲を選んでコピーしてください'); return; }
+  const r = selRangeIdx();
+  const start = r ? r[0] : S.sel;
+  if (start < 0 || !S.notes[start]) { setStatus('音程を貼る先の音を選んでください'); return; }
+  const count = Math.min(clipNotes.length, S.notes.length - start);
+  if (count <= 0) { setStatus('貼れる音がありません'); return; }
+  let changed = false;
+  for (let i = 0; i < count; i++) {
+    if (S.notes[start + i].p !== clipNotes[i].p) { changed = true; break; }
+  }
+  if (!changed) { setStatus('音程は変わりませんでした'); return; }
+  pushUndo();
+  for (let i = 0; i < count; i++) {
+    const dst = S.notes[start + i];
+    dst.p = clipNotes[i].p;
+    if (dst.p === null && dst.tie) delete dst.tie; /* 休符化したらタイは外す */
+  }
+  S.sel = start; S.selTo = start + count - 1;
+  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  renderAll();
+  setStatus(count + '音の音程を貼りました（リズムはそのまま）');
 }
 function toggleTie() {
   const n = selNote(); if (!n || n.p === null) return;
@@ -4495,6 +4524,7 @@ function onKeyDown(e) {
     else if (ck === 's') { e.preventDefault(); $('jsonSaveBtn').click(); }
     else if (ck === 'a') { e.preventDefault(); selectAllNotes(); }
     else if (ck === 'c') { e.preventDefault(); copySelection(); }
+    else if (ck === 'v' && e.shiftKey) { e.preventDefault(); pastePitchesOnly(); }
     else if (ck === 'v') { e.preventDefault(); pasteSelection(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); transposeSelection(12); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); transposeSelection(-12); }
@@ -4695,6 +4725,7 @@ function wireEvents() {
     e.currentTarget.blur();
   });
   $('rangePasteBtn').addEventListener('click', e => { pasteSelection(); e.currentTarget.blur(); });
+  $('rangePastePitchBtn').addEventListener('click', e => { pastePitchesOnly(); e.currentTarget.blur(); });
   $('rangeRestBtn').addEventListener('click', e => { restSelection(); e.currentTarget.blur(); });
   $('rangeDelBtn').addEventListener('click', e => { deleteSelection(); e.currentTarget.blur(); });
   if ($('graceDelBtn')) $('graceDelBtn').addEventListener('click', e => { deleteGrace(); e.currentTarget.blur(); });
