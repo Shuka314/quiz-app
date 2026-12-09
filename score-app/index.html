@@ -565,6 +565,31 @@
 
   </div>
   <aside class="col-side">
+  <!-- チューナー -->
+  <details class="card" id="tunerCard">
+    <summary>チューナー（口笛）</summary>
+    <div class="row">
+      <button id="tunerBtn" title="マイクで単音を聞き取り、音の高さを推定します">聞き取り開始</button>
+      <span id="tunerMsg" class="small">口笛や楽器の単音を鳴らすと、音名と五線の位置を表示します</span>
+    </div>
+    <div id="tunerBody" style="display:none">
+      <div class="row" style="align-items:flex-end;gap:14px;margin-top:6px">
+        <span id="tunerNote" style="font-size:34px;font-weight:800;line-height:1">—</span>
+        <span id="tunerSub" class="small"></span>
+      </div>
+      <div style="position:relative;height:14px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;margin:10px 0 2px">
+        <div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:#69d58a"></div>
+        <div id="tunerNeedle" style="position:absolute;top:1px;bottom:1px;width:4px;border-radius:2px;background:#f0b429;left:50%;transform:translateX(-50%)"></div>
+      </div>
+      <div class="row" style="justify-content:space-between"><span class="small">−50¢</span><span class="small">セント（音程のずれ）</span><span class="small">+50¢</span></div>
+      <div id="tunerStaff" style="margin-top:4px"></div>
+      <div class="row">
+        <button id="tunerInsertBtn" title="聞き取った音を、曲の末尾に音符として追加します（長さはパレットで選んでいる音価）" disabled>この音を楽譜に入れる</button>
+        <span id="tunerInst" class="small"></span>
+      </div>
+    </div>
+  </details>
+
   <!-- 分析 -->
   <details class="card">
     <summary>分析</summary>
@@ -651,6 +676,7 @@
         <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
         <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです</td></tr>
         <tr><td>小節の区切り</td><td>音を選んで「ここで区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切りを消す」を押します</td></tr>
+        <tr><td>チューナー</td><td>サイドの「チューナー（口笛）」で「聞き取り開始」を押すと、マイクで単音を聞き取り、音名・周波数・セントのずれと、五線上の位置を表示します。口笛や楽器の単音向けです（和音や歌声の混ざった音では推定がぶれることがあります）。「この音を楽譜に入れる」で、その音を曲の末尾に追加できます</td></tr>
         <tr><td>ページ分け</td><td>五線譜の上の「表示」グループの「1ページ」で、シート1枚に入れる段数を選べます（自動＝全部を1枚／2〜10段＝段数ごとに次のシートへ）。印刷するとシートがそのままページになります</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
@@ -3638,6 +3664,151 @@ function unsplitMeasure() {
   setStatus('この位置に区切りはありません');
 }
 
+/* ================= チューナー（口笛・単音の推定） =================
+   マイク入力を自己相関で解析し、単音の基本周波数を推定する。
+   直近数フレームの中央値で平滑化し、音名・セントのずれ・五線の位置を表示する */
+let tuner = null;        /* {ctx, stream, an, buf, raf, hist, lastAt} */
+let tunerMidi = null;    /* 直近に推定した MIDI 番号（「楽譜に入れる」用） */
+let tunerShownMidi = null;
+function autoCorrelate(buf, sampleRate) {
+  const SIZE = buf.length;
+  let rms = 0;
+  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / SIZE);
+  if (rms < 0.012) return -1;
+  let r1 = 0, r2 = SIZE - 1;
+  const thres = 0.2;
+  for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+  for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+  const b = buf.slice(r1, r2);
+  const N = b.length;
+  if (N < 16) return -1;
+  const c = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let s = 0; for (let j = 0; j < N - i; j++) s += b[j] * b[j + i]; c[i] = s; }
+  let d = 0;
+  while (d < N - 1 && c[d] > c[d + 1]) d++;
+  let maxval = -1, maxpos = -1;
+  for (let i = d; i < N; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+  if (maxpos <= 0) return -1;
+  let T0 = maxpos;
+  if (T0 > 0 && T0 < N - 1) {
+    const x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
+    const a = (x1 + x3 - 2 * x2) / 2, bb = (x3 - x1) / 2;
+    if (a) T0 = T0 - bb / (2 * a);
+  }
+  return sampleRate / T0;
+}
+async function toggleTuner() {
+  if (tuner) { stopTuner(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('tunerMsg').textContent = 'このブラウザではマイクが使えません（HTTPSのページで開いてください）';
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    src.connect(an);
+    tuner = { ctx, stream, an, buf: new Float32Array(an.fftSize), hist: [], lastAt: 0 };
+    $('tunerBtn').textContent = '停止';
+    $('tunerBody').style.display = '';
+    $('tunerMsg').textContent = '聞き取り中…口笛を鳴らしてください';
+    tunerLoop();
+  } catch (e) {
+    $('tunerMsg').textContent = 'マイクを使えませんでした（ブラウザの許可が必要です）';
+  }
+}
+function stopTuner() {
+  if (!tuner) return;
+  cancelAnimationFrame(tuner.raf);
+  tuner.stream.getTracks().forEach(t => t.stop());
+  if (tuner.ctx.close) tuner.ctx.close();
+  tuner = null;
+  $('tunerBtn').textContent = '聞き取り開始';
+  $('tunerMsg').textContent = '口笛や楽器の単音を鳴らすと、音名と五線の位置を表示します';
+}
+function tunerLoop() {
+  if (!tuner) return;
+  const now = performance.now();
+  if (now - tuner.lastAt >= 70) {   /* 解析は約14回/秒に絞る（自己相関は重い） */
+    tuner.lastAt = now;
+    tuner.an.getFloatTimeDomainData(tuner.buf);
+    const f = autoCorrelate(tuner.buf, tuner.ctx.sampleRate);
+    if (f > 50 && f < 6000) {
+      tuner.hist.push(f);
+      if (tuner.hist.length > 7) tuner.hist.shift();
+      const sorted = tuner.hist.slice().sort((a, b) => a - b);
+      updateTunerDisplay(sorted[Math.floor(sorted.length / 2)]);
+    }
+  }
+  tuner.raf = requestAnimationFrame(tunerLoop);
+}
+function updateTunerDisplay(freq) {
+  const midiF = 69 + 12 * Math.log2(freq / 440);
+  const midi = Math.round(midiF);
+  const cents = Math.round((midiF - midi) * 100);
+  tunerMidi = midi;
+  const s = spellPitch(midi);
+  $('tunerNote').textContent = s.name.replace('#', '♯').replace('b', '♭') + s.octave;
+  $('tunerSub').textContent = solfegeOf(midi) + '　' + freq.toFixed(1) + ' Hz　' + (cents >= 0 ? '+' : '') + cents + '¢';
+  const nd = $('tunerNeedle');
+  const cl = Math.max(-50, Math.min(50, cents));
+  nd.style.left = (50 + cl) + '%';
+  nd.style.background = Math.abs(cents) <= 8 ? '#69d58a' : Math.abs(cents) <= 25 ? '#f0b429' : '#e5534b';
+  if (tunerShownMidi !== midi) {
+    tunerShownMidi = midi;
+    $('tunerStaff').innerHTML = tunerStaffSVG(midi);
+    $('tunerInst').textContent = entryFor(midi)
+      ? 'いまの楽器（' + INST_META[S.instrument].name + '）で出せる音です'
+      : 'いまの楽器（' + INST_META[S.instrument].name + '）では出ない音です';
+  }
+  $('tunerInsertBtn').disabled = false;
+}
+/* 推定した音の五線上の位置（ト音記号、臨時記号と加線つき） */
+function tunerStaffSVG(midi) {
+  const s = spellPitch(midi);
+  const dia = s.octave * 7 + LETTER_IDX[s.letter];
+  const base = 30;                 /* E4（ト音記号の一番下の線）の全音階位置 */
+  const gap = 11, staffH = 4 * gap;
+  const d = dia - base;
+  const yNote = staffH - d * (gap / 2);   /* 五線の一番上の線を y=0 とした音符の位置 */
+  const minY = Math.min(-16, yNote - 16);
+  const maxY = Math.max(staffH + 16, yNote + 16);
+  const W = 130, cx = 68;
+  let out = '<svg width="' + W + '" height="' + (maxY - minY) + '" viewBox="0 ' + minY + ' ' + W + ' ' + (maxY - minY) + '" aria-hidden="true">';
+  for (let i = 0; i < 5; i++) {
+    const y = i * gap;
+    out += '<line x1="6" y1="' + y + '" x2="' + (W - 6) + '" y2="' + y + '" stroke="#aeb9c6" stroke-width="1"/>';
+  }
+  for (let ld = 10; ld <= d; ld += 2) {
+    const ly = staffH - ld * (gap / 2);
+    out += '<line x1="' + (cx - 15) + '" y1="' + ly + '" x2="' + (cx + 15) + '" y2="' + ly + '" stroke="#aeb9c6" stroke-width="1"/>';
+  }
+  for (let ld = -2; ld >= d; ld -= 2) {
+    const ly = staffH - ld * (gap / 2);
+    out += '<line x1="' + (cx - 15) + '" y1="' + ly + '" x2="' + (cx + 15) + '" y2="' + ly + '" stroke="#aeb9c6" stroke-width="1"/>';
+  }
+  if (s.acc !== 0) {
+    out += '<text x="' + (cx - 25) + '" y="' + yNote + '" font-size="19" fill="#f2f5f9" text-anchor="middle" dominant-baseline="central">' + (s.acc > 0 ? '♯' : '♭') + '</text>';
+  }
+  out += '<ellipse cx="' + cx + '" cy="' + yNote + '" rx="7.6" ry="5.3" transform="rotate(-18 ' + cx + ' ' + yNote + ')" fill="#f2f5f9"/>';
+  if (dia <= base + 4) out += '<line x1="' + (cx + 7) + '" y1="' + yNote + '" x2="' + (cx + 7) + '" y2="' + (yNote - 38) + '" stroke="#f2f5f9" stroke-width="1.6"/>';
+  else out += '<line x1="' + (cx - 7) + '" y1="' + yNote + '" x2="' + (cx - 7) + '" y2="' + (yNote + 38) + '" stroke="#f2f5f9" stroke-width="1.6"/>';
+  return out + '</svg>';
+}
+function tunerInsert() {
+  if (tunerMidi === null || tunerMidi === undefined) return;
+  pushUndo();
+  S.notes.push({ p: tunerMidi, t: inputTicks() });
+  S.sel = S.notes.length - 1;
+  S.selTo = null; S.graceSel = null; S.tieSel = null;
+  renderAll();
+  setStatus('チューナーの音 ' + nameOf(tunerMidi).replace('#', '♯').replace('b', '♭') + ' を末尾に追加しました');
+}
+
 /* ================= 移調・音域 ================= */
 function suggestShift() {
   const ps = S.notes.filter(n => n.p !== null).map(n => n.p);
@@ -5926,6 +6097,8 @@ function wireEvents() {
   $('splitBtn').addEventListener('click', splitMeasureHere);
   $('unsplitBtn').addEventListener('click', unsplitMeasure);
   const sb2 = $('splitBtn2'); if (sb2) sb2.addEventListener('click', splitMeasureHere);
+  $('tunerBtn').addEventListener('click', toggleTuner);
+  $('tunerInsertBtn').addEventListener('click', tunerInsert);
   /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
   $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
   $('tbRecBtn').addEventListener('click', e => { if (rec) stopRecording(); else startRecording(); e.currentTarget.blur(); });
