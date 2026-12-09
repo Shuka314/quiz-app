@@ -573,6 +573,13 @@
       <span id="tunerMsg" class="small">口笛や楽器の単音を鳴らすと、音名と五線の位置を表示します</span>
     </div>
     <div id="tunerBody" style="display:none">
+      <div class="row" style="align-items:center;gap:8px;margin-top:6px">
+        <span class="small">入力レベル</span>
+        <div style="flex:1;height:8px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;position:relative;overflow:hidden">
+          <div id="tunerLevel" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:#69d58a"></div>
+        </div>
+        <span id="tunerState" class="small"></span>
+      </div>
       <div class="row" style="align-items:flex-end;gap:14px;margin-top:6px">
         <span id="tunerNote" style="font-size:34px;font-weight:800;line-height:1">—</span>
         <span id="tunerSub" class="small"></span>
@@ -3708,6 +3715,7 @@ async function toggleTuner() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const AC = window.AudioContext || window.webkitAudioContext;
     const ctx = new AC();
+    if (ctx.resume) { try { await ctx.resume(); } catch (e) {} }
     const src = ctx.createMediaStreamSource(stream);
     const an = ctx.createAnalyser();
     an.fftSize = 2048;
@@ -3718,7 +3726,11 @@ async function toggleTuner() {
     $('tunerMsg').textContent = '聞き取り中…口笛を鳴らしてください';
     tunerLoop();
   } catch (e) {
-    $('tunerMsg').textContent = 'マイクを使えませんでした（ブラウザの許可が必要です）';
+    const msg = (e && e.name === 'NotAllowedError')
+      ? 'マイクが許可されませんでした。ブラウザのアドレスバーのマイク設定で許可するか、ページをブラウザで直接開いてください（アプリ内ブラウザではマイクが使えないことがあります）'
+      : 'マイクを使えませんでした（ブラウザの許可が必要です）';
+    $('tunerMsg').textContent = msg;
+    setStatus(msg);
   }
 }
 function stopTuner() {
@@ -3732,19 +3744,30 @@ function stopTuner() {
 }
 function tunerLoop() {
   if (!tuner) return;
+  tuner.raf = requestAnimationFrame(tunerLoop);   /* 先に次フレームを予約し、解析エラーでも止まらないようにする */
   const now = performance.now();
-  if (now - tuner.lastAt >= 70) {   /* 解析は約14回/秒に絞る（自己相関は重い） */
-    tuner.lastAt = now;
+  if (now - tuner.lastAt < 70) return;   /* 解析は約14回/秒に絞る（自己相関は重い） */
+  tuner.lastAt = now;
+  try {
     tuner.an.getFloatTimeDomainData(tuner.buf);
+    let rms = 0;
+    for (let i = 0; i < tuner.buf.length; i++) rms += tuner.buf[i] * tuner.buf[i];
+    rms = Math.sqrt(rms / tuner.buf.length);
+    const lv = $('tunerLevel');
+    if (lv) lv.style.width = Math.min(100, Math.round(rms * 300)) + '%';
+    const st = $('tunerState');
+    if (rms < 0.008) { if (st) st.textContent = '音が届いていません'; return; }
+    if (st) st.textContent = '音は届いています';
     const f = autoCorrelate(tuner.buf, tuner.ctx.sampleRate);
     if (f > 50 && f < 6000) {
       tuner.hist.push(f);
       if (tuner.hist.length > 7) tuner.hist.shift();
       const sorted = tuner.hist.slice().sort((a, b) => a - b);
-      updateTunerDisplay(sorted[Math.floor(sorted.length / 2)]);
+      try { updateTunerDisplay(sorted[Math.floor(sorted.length / 2)]); } catch (e) {}
+    } else if (st) {
+      st.textContent = '音は届いています（単音として判定中…）';
     }
-  }
-  tuner.raf = requestAnimationFrame(tunerLoop);
+  } catch (e) { /* 解析中のエラーでは聞き取りを止めない */ }
 }
 function updateTunerDisplay(freq) {
   const midiF = 69 + 12 * Math.log2(freq / 440);
