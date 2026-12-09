@@ -564,7 +564,7 @@
         <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする（入力モード中は休符を入力／録音中は無効）</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>録音中は最後のタップを取り消し／通常時は選択中の音を休符にする</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>選択中の音を休符にする（録音中は最後のタップを取り消し）</td></tr>
-        <tr><td><kbd>T</kbd></td><td>タイ（次の同じ高さの音と結ぶ／もう一度押すと解除）。テンポ取りは「テンポ取り」ボタンから</td></tr>
+        <tr><td><kbd>T</kbd></td><td>タイ（次の同じ高さの音と結ぶ／もう一度押すと解除）。長い音符が小節をまたいで自動でタイ分割されている場合は、その分かれ目で2つの音に分けます（譜面上のタイは分解タイも含めてクリックで選べて、<kbd>Delete</kbd> で外せます）。テンポ取りは「テンポ取り」ボタンから</td></tr>
         <tr><td>タイをクリック</td><td>譜面上のタイ自体を選択（オレンジ色）。<kbd>Delete</kbd> でタイだけを外せます（音符は消えません）</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>End</kbd></td><td>選択中の音から最後までを選択</td></tr>
         <tr><td>小節選択モード</td><td>パレットの「小節選択」ボタンをONにすると、五線譜の余白クリックでその小節全体を選択できます（背景色が付きます）。<kbd>Shift</kbd>+クリックで複数小節の範囲選択。中音も範囲選択され、移調などが効きます。OFFのときは余白をクリックしても何も起きません</td></tr>
@@ -1147,6 +1147,16 @@ function renderStaff() {
     return;
   }
   const measures = buildMeasures();
+  /* 各 seg が元の音符（S.notes[flat]）の中で何 tick 目から始まるかを seg に持たせる。
+     分解タイの境界位置（音符先頭からの累計 tick）の同定に使う */
+  {
+    const acc = {};
+    measures.forEach(segs => segs.forEach(sg => {
+      if (sg.first) acc[sg.flat] = 0;
+      sg._off = acc[sg.flat] || 0;
+      acc[sg.flat] = (acc[sg.flat] || 0) + sg.t;
+    }));
+  }
   /* 自動段組みの幅は「いま見えている幅」に合わせる。ズーム中は拡大後の見かけ幅で
      割って詰めるので、拡大しても1段が画面からはみ出さない */
   const availW = Math.max(300, (wrap.clientWidth || 900) - 30);
@@ -1172,14 +1182,18 @@ function renderStaff() {
   /* 段ごとの描画情報（ctx・svg・ピース列）を保持し、全段の描画後に
      段をまたぐタイを別パスで描くために使う */
   const sysDraw = [];
-  const tagTiePaths = (svgEl, beforePaths, tieFlat) => {
-    if (!svgEl || !beforePaths) return;
+  /* タイの選択は {flat, cum} で表す。cum === null はユーザータイ（S.notes[flat].tie）、
+     cum が数値なら「音符先頭から cum tick の位置にある分解タイ」を指す */
+  const tieMatches = sel => !!(sel && S.tieSel && S.tieSel.flat === sel.flat
+    && (S.tieSel.cum == null ? null : S.tieSel.cum) === (sel.cum == null ? null : sel.cum));
+  const tagTiePaths = (svgEl, beforePaths, sel) => {
+    if (!svgEl || !beforePaths || !sel) return;
     svgEl.querySelectorAll('path').forEach(pth => {
       if (beforePaths.has(pth)) return;
       pth.style.cursor = 'pointer';
-      pth.setAttribute('data-tie', String(tieFlat));
-      pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie(tieFlat); });
-      if (S.tieSel === tieFlat) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+      pth.setAttribute('data-tie', sel.cum == null ? String(sel.flat) : sel.flat + ':' + sel.cum);
+      pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie({ flat: sel.flat, cum: sel.cum == null ? null : sel.cum }); });
+      if (tieMatches(sel)) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
     });
   };
   systems.forEach((mis, sysIdx) => {
@@ -1269,26 +1283,20 @@ function renderStaff() {
       (built.beams || []).forEach(bm => { try { bm.setContext(ctx).draw(); } catch (e) {} });
       x += mws[mi];
     });
-    /* 小節をまたぐタイ（同じ段の中だけ） */
+    /* タイ（同じ段の中だけ）。ユーザータイと、長い音符の自動分割による分解タイの
+       どちらもクリックで選択できる（分解タイは境界位置 cum で同定する） */
     const svgEl = staffDiv.querySelector('svg');
     for (let i = 0; i + 1 < sysPieces.length; i++) {
       const a = sysPieces[i], b = sysPieces[i + 1];
+      if (a.seg.p === null) continue;
       const aLast = !sysPieces.some((q, qi) => qi > i && q.seg === a.seg);
       const userTie = aLast && b.isFirst && b.seg.flat === a.seg.flat + 1 && a.seg.p === b.seg.p && S.notes[a.seg.flat] && S.notes[a.seg.flat].tie;
-      if (a.seg.p !== null && (a.seg.flat === b.seg.flat || userTie)) {
-        const beforePaths = (userTie && svgEl) ? new Set(svgEl.querySelectorAll('path')) : null;
-        try { new VF.StaveTie({ first_note: a.note, last_note: b.note, first_indexes: [0], last_indexes: [0] }).setContext(ctx).draw(); } catch (e) {}
-        if (beforePaths) {
-          const tieFlat = a.seg.flat;
-          svgEl.querySelectorAll('path').forEach(pth => {
-            if (beforePaths.has(pth)) return;
-            pth.style.cursor = 'pointer';
-            pth.setAttribute('data-tie', String(tieFlat));
-            pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie(tieFlat); });
-            if (S.tieSel === tieFlat) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
-          });
-        }
-      }
+      const splitTie = a.seg.flat === b.seg.flat;
+      if (!userTie && !splitTie) continue;
+      const sel = userTie ? { flat: a.seg.flat, cum: null } : { flat: a.seg.flat, cum: a.end };
+      const beforePaths = svgEl ? new Set(svgEl.querySelectorAll('path')) : null;
+      try { new VF.StaveTie({ first_note: a.note, last_note: b.note, first_indexes: [0], last_indexes: [0] }).setContext(ctx).draw(); } catch (e) {}
+      tagTiePaths(svgEl, beforePaths, sel);
     }
     sysDraw.push({ ctx, svgEl, pieces: sysPieces });
     /* 選択小節の背景ハイライト */
@@ -1349,21 +1357,17 @@ function renderStaff() {
     if (!cur.pieces.length || !nxt.pieces.length) continue;
     const a = cur.pieces[cur.pieces.length - 1];
     const b = nxt.pieces[0];
-    if (!(a.seg.p !== null && b.isFirst && b.seg.flat === a.seg.flat + 1 && a.seg.p === b.seg.p
-      && S.notes[a.seg.flat] && S.notes[a.seg.flat].tie)) continue;
-    const tieFlat = a.seg.flat;
+    if (a.seg.p === null) continue;
+    const userTie = b.isFirst && b.seg.flat === a.seg.flat + 1 && a.seg.p === b.seg.p
+      && S.notes[a.seg.flat] && S.notes[a.seg.flat].tie;
+    const splitTie = a.seg.flat === b.seg.flat;
+    if (!userTie && !splitTie) continue;
+    const sel = userTie ? { flat: a.seg.flat, cum: null } : { flat: a.seg.flat, cum: a.end };
     const beforePaths = cur.svgEl ? new Set(cur.svgEl.querySelectorAll('path')) : null;
     try { new VF.StaveTie({ first_note: a.note, last_note: null, first_indexes: [0], last_indexes: [0] }).setContext(cur.ctx).draw(); } catch (e) {}
     try { new VF.StaveTie({ first_note: null, last_note: b.note, first_indexes: [0], last_indexes: [0] }).setContext(nxt.ctx).draw(); } catch (e) {}
-    if (beforePaths && cur.svgEl) {
-      cur.svgEl.querySelectorAll('path').forEach(pth => {
-        if (beforePaths.has(pth)) return;
-        pth.style.cursor = 'pointer';
-        pth.setAttribute('data-tie', String(tieFlat));
-        pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie(tieFlat); });
-        if (S.tieSel === tieFlat) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
-      });
-    }
+    /* 選択できるのは前の段側の「出ていく弧」だけ（入ってくる弧は次の段の svg 側） */
+    tagTiePaths(cur.svgEl, beforePaths, sel);
   }
   lastZoomBox = zb; lastZoomSizer = sizer; zb.style.width = 'max-content'; applyZoom();
   if (S.inputMode) drawInputCursor();
@@ -1399,7 +1403,9 @@ function buildMeasureNotes(segs, key) {
   };
   segs.forEach(sg => {
     let pos = sg.start;
+    let cumSeg = 0; /* seg 内の累計 tick（分解タイ境界の同定用） */
     decompose(sg.t).forEach((pc, pi) => {
+      cumSeg += pc.t;
       let sn;
       if (sg.p === null) {
         sn = new VF.StaveNote({ keys: [pc.dur === 'w' ? 'd/5' : 'b/4'], duration: pc.dur + 'r', clef: 'treble' });
@@ -1444,7 +1450,8 @@ function buildMeasureNotes(segs, key) {
       }
       if (pc.dots) { try { VF.Dot.buildAndAttach([sn], { all: true }); } catch (e) {} }
       vfNotes.push(sn);
-      pieces.push({ note: sn, seg: sg, isFirst: pi === 0 });
+      /* end = このピースの終わり位置（元の音符先頭からの累計 tick） */
+      pieces.push({ note: sn, seg: sg, isFirst: pi === 0, end: (sg._off || 0) + cumSeg });
       pcList.push({ t: pc.t, tup: pc.tup });
       /* 連桁の組判定：拍グループ内に収まる8/16/32分（付点含む）の連続だけを繋ぐ */
       const grp = Math.floor(pos / beamGroupTicks);
@@ -1558,6 +1565,10 @@ function pasteSelection() {
 }
 function toggleTie() {
   const n = selNote(); if (!n || n.p === null) return;
+  /* 長い音符が自動分割されて内部に分解タイを持つ場合は、最初の境界で2つの音に分ける
+     （MuseScore 等と同じく、付いたタイは消すと別々の音符になる） */
+  const bounds = splitBoundaries(S.sel);
+  if (bounds.length) { splitNoteAt(S.sel, bounds[0]); return; }
   const nx = S.notes[S.sel + 1];
   if (!nx || nx.p !== n.p) return;
   pushUndo();
@@ -4304,11 +4315,47 @@ function toggleScaleLock() {
   setStatus(scaleLock ? '調性ロック ON：↑↓キーとドラッグはスケールの音だけをたどります' : '調性ロック OFF');
 }
 
-/* ===== タイの選択 ===== */
-function selectTie(flat) {
-  S.tieSel = flat; S.graceSel = null;
+/* ===== タイの選択 =====
+   S.tieSel は {flat, cum}。cum === null はユーザータイ、数値は分解タイの境界位置
+   （音符先頭からの累計 tick） */
+function selectTie(sel) {
+  S.tieSel = sel; S.graceSel = null;
   renderStaff();
   $('playInfo').textContent = 'タイを選択中：Delete キーでこのタイだけを外せます';
+}
+/* 音符 flat の内部にある分解タイの境界位置（先頭からの累計 tick）の一覧。
+   描画側（buildMeasures + decompose のピース列）と必ず一致するよう同じ規則で数える */
+function splitBoundaries(flat) {
+  const n = S.notes[flat];
+  if (!n || n.p === null) return [];
+  const ends = [];
+  let off = 0;
+  for (const segs of buildMeasures()) {
+    for (const sg of segs) {
+      if (sg.flat !== flat) continue;
+      let cum = 0;
+      decompose(sg.t).forEach(pc => { cum += pc.t; ends.push(off + cum); });
+      off += sg.t;
+    }
+  }
+  ends.pop(); /* 最後のピースの終わり＝音符の終わりは境界ではない */
+  return ends.filter(c => c > 0 && c < n.t);
+}
+/* 分解タイの解除：境界 cum で音符を2つに分ける。合計 tick は不変。
+   元の音符に付いていたユーザータイ（次の音への結び）は後ろの音に引き継ぐ */
+function splitNoteAt(flat, cum) {
+  const n = S.notes[flat];
+  if (!n || n.p === null || !(cum > 0 && cum < n.t)) return false;
+  pushUndo();
+  const nn = { p: n.p, t: n.t - cum };
+  if (n.tie) { nn.tie = true; delete n.tie; }
+  n.t = cum;
+  S.notes.splice(flat + 1, 0, nn);
+  S.tieSel = null;
+  S.sel = flat; S.selTo = null; S.graceSel = null; S.mSel = null;
+  renderAll();
+  setStatus('タイを外して2つの音に分けました');
+  return true;
 }
 
 /* ===== 全選択（Ctrl+A／「全選択」ボタン） ===== */
@@ -4506,7 +4553,15 @@ function onKeyDown(e) {
       return;
     case 'Delete': case 'Backspace':
       e.preventDefault();
-      if (S.tieSel !== null && S.tieSel !== undefined && S.notes[S.tieSel] && S.notes[S.tieSel].tie) { pushUndo(); delete S.notes[S.tieSel].tie; S.tieSel = null; renderAll(); setStatus('タイを外しました'); return; }
+      if (S.tieSel) {
+        const ts = S.tieSel;
+        if (ts.cum === null || ts.cum === undefined) {
+          /* ユーザータイの解除 */
+          if (S.notes[ts.flat] && S.notes[ts.flat].tie) { pushUndo(); delete S.notes[ts.flat].tie; S.tieSel = null; renderAll(); setStatus('タイを外しました'); return; }
+          S.tieSel = null; /* 既に無いタイの選択は破棄して通常の Delete に落とす */
+        } else if (splitNoteAt(ts.flat, ts.cum)) return; /* 分解タイの解除＝音符を2つに分ける */
+        else S.tieSel = null;
+      }
       if (S.graceSel && graceRef()) { deleteGrace(); return; }
       if (hasRange) restSelection(); else toRest();
       return;
