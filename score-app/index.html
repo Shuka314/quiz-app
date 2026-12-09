@@ -1137,7 +1137,10 @@ function renderStaff() {
     return;
   }
   const measures = buildMeasures();
-  const W = Math.max(760, (wrap.clientWidth || 900) - 6);
+  /* 自動段組みの幅は「いま見えている幅」に合わせる。ズーム中は拡大後の見かけ幅で
+     割って詰めるので、拡大しても1段が画面からはみ出さない */
+  const availW = Math.max(300, (wrap.clientWidth || 900) - 30);
+  const W = measuresPerLine > 0 ? availW : Math.max(300, availW / (S.zoom || 1));
   const mws = measures.map(segs => Math.min(440, Math.max(170, 120 + segs.reduce((a, sg) => a + decompose(sg.t).length, 0) * 38)));
   let systems;
   if (measuresPerLine > 0) {
@@ -1696,11 +1699,17 @@ function applyZoom() {
   lastZoomSizer.style.width = (lastZoomBox.offsetWidth * z) + 'px';
   lastZoomSizer.style.height = (lastZoomBox.offsetHeight * z) + 'px';
 }
+let zoomRepackT = null;
 function setZoom(z) {
   S.zoom = Math.max(0.5, Math.min(2, Math.round(z * 20) / 20));
   const r = $('zoomRange'); if (r) r.value = Math.round(S.zoom * 100);
   const v = $('zoomVal'); if (v) v.textContent = Math.round(S.zoom * 100) + '%';
   applyZoom();
+  /* 自動段組みのときは、ズームに合わせて段の詰め方も組み直す */
+  if (measuresPerLine === 0 && VF) {
+    clearTimeout(zoomRepackT);
+    zoomRepackT = setTimeout(() => { try { renderStaff(); } catch (e) {} }, 160);
+  }
 }
 
 /* ================= 鍵盤 ================= */
