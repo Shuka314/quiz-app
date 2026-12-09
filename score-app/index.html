@@ -228,7 +228,8 @@
   .cand.sel{border-color:var(--accent);background:rgba(79,156,249,.18)}
   .scale-group{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
   .scale-group + .scale-group{margin-top:4px}
-  .scale-group-head{font-size:13.5px;font-weight:700;color:var(--ink)}
+  .scale-group-head{font-size:13.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:9px}
+  .scale-group-head .ks-notes{font-size:11.5px;font-weight:400;color:var(--sub)}
   .cand .prof{font-size:11px;color:var(--sub)}
   .chip{display:inline-block;padding:3px 10px;border-radius:11px;font-size:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
   .chip.ok{background:rgba(46,125,50,.25);border-color:#4c9950;color:#a5d6a7}
@@ -462,6 +463,8 @@
           </div>
         </div>
         <button id="barlineBtn" title="選択中の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
+        <button id="splitBtn" title="選択中の音の位置で小節を区切り、その小節を短くする（休符で埋めない）。先頭の小節では弱起小節になる">ここで区切る</button>
+        <button id="unsplitBtn" title="小節の先頭の音を選んで押すと、その手前の区切り（短い小節／弱起）を消す">区切りを消す</button>
         <button id="delBtn" class="danger">削除</button>
       </div>
     </div>
@@ -483,6 +486,7 @@
       <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
       <button id="repStartBtn2" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
       <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
+      <button id="splitBtn2" title="範囲の先頭の音の位置で小節を区切り、その小節を短くする（休符で埋めない）">ここで区切る</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
     </div>
     <div id="modPop" style="display:none" role="group" aria-label="ここから変更">
@@ -646,6 +650,7 @@
         <tr><td>強弱記号</td><td>音を選んで編集バーの p／mp／mf／f を押すと、その音に強弱記号が付き、五線の下に表示されます。再生の音量はその音から次の強弱記号まで変わります。もう一度押すと外れます</td></tr>
         <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
         <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです</td></tr>
+        <tr><td>小節の区切り</td><td>音を選んで「ここで区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切りを消す」を押します</td></tr>
         <tr><td>ページ分け</td><td>五線譜の上の「表示」グループの「1ページ」で、シート1枚に入れる段数を選べます（自動＝全部を1枚／2〜10段＝段数ごとに次のシートへ）。印刷するとシートがそのままページになります</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
@@ -1080,6 +1085,9 @@ function prevailingAt(mi) {
 function measureTicksAt(mi) {
   const full = tsTicksOf(prevailingAt(mi).ts);
   if (mi === 0 && S.pickupTicks > 0 && S.pickupTicks < full) return S.pickupTicks;
+  /* 手動の小節区切り（「ここで区切る」）で短くした小節は、その長さが容量になる */
+  const cap = S.mods && S.mods[mi] ? S.mods[mi].cap : 0;
+  if (cap > 0 && cap < full) return cap;
   return full;
 }
 /* Voice 用の拍数（4分音符単位）：6/8→3、3/8→1.5 のように実効拍子から出す */
@@ -1277,11 +1285,12 @@ function serialize() {
     if (rp === 'start' || rp === 'end' || rp === 'both') mo.repeat = rp;
     /* 途中変更マーカー（転調・拍子・テンポ）は measures[].mod に持たせる（コードと同じ流儀） */
     const md = (S.mods || {})[mi];
-    if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm)) {
+    if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm || md.cap)) {
       mo.mod = {};
       if (md.keyTonic !== undefined && md.keyTonic !== null) { mo.mod.keyTonic = md.keyTonic; mo.mod.keyScale = md.keyScale || 'major'; }
       if (Array.isArray(md.ts)) mo.mod.ts = [md.ts[0], md.ts[1]];
       if (md.bpm) mo.mod.bpm = md.bpm;
+      if (md.cap) mo.mod.cap = md.cap;
     }
     return mo;
   });
@@ -1333,6 +1342,7 @@ function deserialize(obj) {
         if (n >= 1 && n <= 16 && [2, 4, 8, 16].includes(d)) md.ts = [n, d];
       }
       if (typeof m.mod.bpm === 'number' && m.mod.bpm >= 20 && m.mod.bpm <= 400) md.bpm = Math.round(m.mod.bpm);
+      if (typeof m.mod.cap === 'number' && m.mod.cap > 0) md.cap = Math.round(m.mod.cap);
       if (Object.keys(md).length) S.mods[mi] = md;
     }
   });
@@ -3255,7 +3265,7 @@ function updateContextBar() {
     if (mg) mg.style.display = 'none';
     if (sep) sep.style.display = 'none';
     if (ng) ng.style.display = '';
-    ['tieBtn', 'toRestBtn', 'delBtn', 'barlineBtn'].forEach(id => { const b = $(id); if (b) b.style.display = 'none'; });
+    ['tieBtn', 'toRestBtn', 'delBtn', 'barlineBtn', 'splitBtn', 'unsplitBtn'].forEach(id => { const b = $(id); if (b) b.style.display = 'none'; });
     const dg0 = $('dynGroup'); if (dg0) dg0.style.display = 'none';
     const ab = $('addAfterBtn'); if (ab) ab.style.display = '';
   } else { /* single */
@@ -3263,7 +3273,7 @@ function updateContextBar() {
     if (mg) mg.style.display = '';
     if (sep) sep.style.display = '';
     if (ng) ng.style.display = '';
-    ['tieBtn', 'toRestBtn', 'delBtn', 'addAfterBtn', 'barlineBtn'].forEach(id => { const b = $(id); if (b) b.style.display = ''; });
+    ['tieBtn', 'toRestBtn', 'delBtn', 'addAfterBtn', 'barlineBtn', 'splitBtn', 'unsplitBtn'].forEach(id => { const b = $(id); if (b) b.style.display = ''; });
     const dg1 = $('dynGroup'); if (dg1) dg1.style.display = '';
   }
   if (st === 'range') {
@@ -3522,7 +3532,12 @@ function applyModPop() {
 }
 function clearModPop() {
   const mi = modPopTarget;
-  if (mi >= 0 && S.mods) delete S.mods[mi];
+  if (mi >= 0 && S.mods) {
+    /* 小節区切り（cap）は変更マーカーとは別物なので消さずに残す */
+    const cap = S.mods[mi] && S.mods[mi].cap;
+    delete S.mods[mi];
+    if (cap) S.mods[mi] = { cap };
+  }
   closeModPop();
   renderAll();
   if (mi >= 0) setStatus(dispMeasureNo(mi) + ' 小節目の変更を消しました');
@@ -3566,6 +3581,61 @@ function barlineHere() {
   const beats = fill / TPB;
   const bt = Number.isInteger(beats) ? String(beats) : String(Math.round(beats * 100) / 100);
   setStatus('小節の頭をずらしました（直前に休符 ' + bt + ' 拍分）');
+}
+
+/* 「ここで区切る」：選択中の音の位置で小節を区切り、その小節を短い小節にする
+   （休符で埋めず、後ろの音は次の小節に流れる）。先頭小節なら弱起小節にする。
+   区切り情報は mods[mi].cap（先頭は pickupTicks）に持たせ、保存・同期にも載る */
+function splitMeasureHere() {
+  const idx = S.sel;
+  if (idx < 0 || !S.notes[idx]) return;
+  const measures = buildMeasures();
+  let start = -1, miFound = -1;
+  for (let mi = 0; mi < measures.length; mi++) {
+    const seg = measures[mi].find(sg => sg.flat === idx && sg.first);
+    if (seg) { start = seg.start; miFound = mi; break; }
+  }
+  if (start < 0) return;
+  if (start === 0) { setStatus('すでに小節の先頭です'); return; }
+  if (miFound === 0) {
+    S.pickupTicks = start;
+    renderAll();
+    setStatus('先頭を弱起小節にしました（' + dispMeasureNo(0) + ' 小節目）');
+    return;
+  }
+  S.mods = S.mods || {};
+  S.mods[miFound] = S.mods[miFound] || {};
+  S.mods[miFound].cap = start;
+  renderAll();
+  setStatus(dispMeasureNo(miFound) + ' 小節目をここで区切りました（短い小節）');
+}
+/* 「区切りを消す」：小節の先頭の音を選んで押すと、その手前の区切りを消す */
+function unsplitMeasure() {
+  const idx = S.sel;
+  if (idx < 0 || !S.notes[idx]) return;
+  const measures = buildMeasures();
+  let start = -1, miFound = -1;
+  for (let mi = 0; mi < measures.length; mi++) {
+    const seg = measures[mi].find(sg => sg.flat === idx && sg.first);
+    if (seg) { start = seg.start; miFound = mi; break; }
+  }
+  if (miFound < 0) return;
+  if (start !== 0) { setStatus('小節の先頭の音を選ぶと、その手前の区切りを消せます'); return; }
+  if (miFound === 1 && S.pickupTicks > 0) {
+    S.pickupTicks = 0;
+    renderAll();
+    setStatus('弱起小節をやめました');
+    return;
+  }
+  const prev = miFound - 1;
+  if (prev >= 0 && S.mods && S.mods[prev] && S.mods[prev].cap) {
+    delete S.mods[prev].cap;
+    if (!Object.keys(S.mods[prev]).length) delete S.mods[prev];
+    renderAll();
+    setStatus('小節の区切りを消しました');
+    return;
+  }
+  setStatus('この位置に区切りはありません');
 }
 
 /* ================= 移調・音域 ================= */
@@ -3711,6 +3781,40 @@ const CENTER_FLAVOR = {
 function pcSetKeyOf(tonic, sc) {
   return sc.iv.map(v => (v + tonic) % 12).sort((a, b) => a - b).join(',');
 }
+/* 調号のミニ五線図（SVG文字列）。♯・♭を実際の五線の位置に置く */
+const KEYSIG_POS = {
+  sharp: { F: 8, C: 5, G: 2, D: 6, A: 3, E: 7, B: 4 },
+  flat: { B: 4, E: 7, A: 3, D: 6, G: 2, C: 5, F: 1 },
+};
+const SHARP_ORDER = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+const FLAT_ORDER = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
+const LETTER_JP = { C: 'ド', D: 'レ', E: 'ミ', F: 'ファ', G: 'ソ', A: 'ラ', B: 'シ' };
+function keySigSVG(fifths) {
+  const n = Math.abs(fifths);
+  const W = 16 + Math.max(1, n) * 13, H = 46, top = 8, gap = 6;
+  let s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" style="flex:none">';
+  for (let i = 0; i < 5; i++) {
+    const y = top + i * gap;
+    s += '<line x1="2" y1="' + y + '" x2="' + (W - 2) + '" y2="' + y + '" stroke="#8a97a5" stroke-width="1"/>';
+  }
+  if (n) {
+    const order = fifths > 0 ? SHARP_ORDER : FLAT_ORDER;
+    const pos = fifths > 0 ? KEYSIG_POS.sharp : KEYSIG_POS.flat;
+    const glyph = fifths > 0 ? '♯' : '♭';
+    for (let i = 0; i < n; i++) {
+      const y = (top + 4 * gap) - pos[order[i]] * (gap / 2);
+      s += '<text x="' + (9 + i * 13) + '" y="' + y + '" font-size="16" fill="#cfd8e3" text-anchor="middle" dominant-baseline="central">' + glyph + '</text>';
+    }
+  }
+  return s + '</svg>';
+}
+/* 調号で変化する音の一覧（例：♭の音：シ・ミ・ラ・レ） */
+function keySigNotesText(fifths) {
+  if (!fifths) return '調号なし（♯も♭もつかない）';
+  const order = fifths > 0 ? SHARP_ORDER : FLAT_ORDER;
+  const names = order.slice(0, Math.abs(fifths)).map(l => LETTER_JP[l]);
+  return (fifths > 0 ? '♯の音：' : '♭の音：') + names.join('・');
+}
 /* 音集合のキーから「親の長調」の主音を探す。7音集合は長調そのもの、
    5音集合はメジャーペンタトニックの並びとして照合する。見つからなければ null */
 function parentMajorOf(setKey) {
@@ -3765,12 +3869,13 @@ function updateAnalysis() {
       wrap.className = 'scale-group';
       const h = document.createElement('div');
       h.className = 'scale-group-head';
-      h.innerHTML = g.title + '　一致 <b>' + g.maxConf + '%</b>';
+      const gf = fifthsForScale(g.members[0].tonic, g.members[0].type);
+      h.innerHTML = keySigSVG(gf) + '<span>' + g.title + '　一致 <b>' + g.maxConf + '%</b><br><span class="ks-notes">' + keySigNotesText(gf) + '</span></span>';
       wrap.appendChild(h);
       g.members.forEach(c => {
         const b = document.createElement('button');
         b.className = 'cand' + (S.scaleChoice && S.scaleChoice.tonic === c.tonic && S.scaleChoice.type === c.type ? ' sel' : '');
-        b.innerHTML = '中心：' + centerNameOf(c, g.parent) + '（' + (CENTER_FLAVOR[c.type] || '') + '）　<span class="prof">' + c.name + '</span>　<b>' + c.conf + '%</b>';
+        b.innerHTML = '<b>' + c.name + '</b>　中心：' + centerNameOf(c, g.parent) + '（' + (CENTER_FLAVOR[c.type] || '') + '）　<b>' + c.conf + '%</b>';
         b.addEventListener('click', () => { S.keyTonic = c.tonic; S.scaleChoice = { tonic: c.tonic, type: c.type }; renderAll(); });
         wrap.appendChild(b);
       });
@@ -5818,6 +5923,9 @@ function wireEvents() {
     }, true);
   }
   $('barlineBtn').addEventListener('click', barlineHere);
+  $('splitBtn').addEventListener('click', splitMeasureHere);
+  $('unsplitBtn').addEventListener('click', unsplitMeasure);
+  const sb2 = $('splitBtn2'); if (sb2) sb2.addEventListener('click', splitMeasureHere);
   /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
   $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
   $('tbRecBtn').addEventListener('click', e => { if (rec) stopRecording(); else startRecording(); e.currentTarget.blur(); });
