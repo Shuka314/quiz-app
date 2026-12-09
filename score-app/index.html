@@ -1269,7 +1269,14 @@ function deserialize(obj) {
   S.pickupTicks = (typeof obj.pickup === 'number' && obj.pickup > 0) ? Math.round(obj.pickup * TPB)
     : (obj.pickup === true ? measureTicks() : 0);
   S.keyTonic = (obj.keyTonic === undefined) ? null : obj.keyTonic;
-  S.scaleChoice = obj.scaleChoice || null;
+  S.scaleChoice = null;
+  if (obj.scaleChoice) {
+    /* 旧スケール種で確定した調は、ピッチ集合が同一の一般名へ寄せて読み込む。
+       寄せられないものは未確定として落とす（壊れた種名を残さない） */
+    const mig = migrateScaleKey(obj.scaleChoice.tonic, obj.scaleChoice.type);
+    if (mig) { S.scaleChoice = mig; S.keyTonic = mig.tonic; }
+    else S.keyTonic = null;
+  }
   if (obj.preset && PRESETS[S.instrument].some(p => p.id === obj.preset)) S.preset[S.instrument] = obj.preset;
   S.notes = [];
   S.chords = {};
@@ -1281,9 +1288,10 @@ function deserialize(obj) {
     if (m && (m.repeat === 'start' || m.repeat === 'end' || m.repeat === 'both')) S.repeats[mi] = m.repeat;
     if (m && m.mod && typeof m.mod === 'object') {
       const md = {};
-      if (Number.isInteger(m.mod.keyTonic) && m.mod.keyTonic >= 0 && m.mod.keyTonic <= 11
-        && SCALES.some(sc => sc.type === (m.mod.keyScale || 'major'))) {
-        md.keyTonic = m.mod.keyTonic; md.keyScale = m.mod.keyScale || 'major';
+      if (Number.isInteger(m.mod.keyTonic) && m.mod.keyTonic >= 0 && m.mod.keyTonic <= 11) {
+        /* 転調マーカーのスケール種も、旧種なら一般名へ寄せて読み込む */
+        const mig = migrateScaleKey(m.mod.keyTonic, m.mod.keyScale || 'major');
+        if (mig) { md.keyTonic = mig.tonic; md.keyScale = mig.type; }
       }
       if (Array.isArray(m.mod.ts) && m.mod.ts.length === 2) {
         const n = parseInt(m.mod.ts[0], 10), d = parseInt(m.mod.ts[1], 10);
@@ -1439,12 +1447,11 @@ function decompose(t) {
 const FIFTHS_MAJOR = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 6: 6, 5: -1, 10: -2, 3: -3, 8: -4, 1: -5 };
 const FIFTHS_SPEC = { 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F#', 7: 'C#', '-1': 'F', '-2': 'Bb', '-3': 'Eb', '-4': 'Ab', '-5': 'Db', '-6': 'Gb', '-7': 'Cb' };
 function fifthsForScale(tonic, type) {
-  const rel = { major: 'M', majpenta: 'M', gong: 'M', natminor: 'm', harminor: 'm', melminor: 'm', minpenta: 'm', yu: 'm', dorian: 'd', shang: 'd', mixo: 'x', zhi: 'x', jue: 'j' }[type] || 'M';
+  const rel = { major: 'M', majpenta: 'M', natminor: 'm', harminor: 'm', melminor: 'm', minpenta: 'm', dorian: 'd', mixo: 'x' }[type] || 'M';
   if (rel === 'M') return FIFTHS_MAJOR[tonic];
   if (rel === 'm') return FIFTHS_MAJOR[(tonic + 3) % 12];
   if (rel === 'd') return FIFTHS_MAJOR[(tonic + 10) % 12];
-  if (rel === 'x') return FIFTHS_MAJOR[(tonic + 5) % 12];
-  return FIFTHS_MAJOR[(tonic + 8) % 12];
+  return FIFTHS_MAJOR[(tonic + 5) % 12];
 }
 /* 主音pc＋スケール種 → 調号情報 {spec, fifths, accMap}。tonic が null のときは
    従来どおり筒音作プリセットの主音を長調として扱う（調未確定時の既定） */
@@ -3520,21 +3527,39 @@ function transposeAll(d) {
 }
 
 /* ================= スケール分析 ================= */
+/* スケール種は一般的な名称の8種だけ。中国の五音階の調式名は使わない
+   （五音階はメジャー／マイナーペンタトニックに統合。中心違いは候補表示で
+   ドレミ表記にする）。旧IDからの移行は migrateScaleKey を参照 */
 const SCALES = [
   { type: 'major', name: '長調', iv: [0, 2, 4, 5, 7, 9, 11] },
   { type: 'natminor', name: '自然短調', iv: [0, 2, 3, 5, 7, 8, 10] },
   { type: 'harminor', name: '和声短調', iv: [0, 2, 3, 5, 7, 8, 11] },
   { type: 'melminor', name: '旋律短調', iv: [0, 2, 3, 5, 7, 9, 11] },
-  { type: 'majpenta', name: 'メジャーペンタトニック', iv: [0, 2, 4, 7, 9] },
-  { type: 'minpenta', name: 'マイナーペンタトニック', iv: [0, 3, 5, 7, 10] },
-  { type: 'gong', name: '宮調式', iv: [0, 2, 4, 7, 9] },
-  { type: 'shang', name: '商調式', iv: [0, 2, 5, 7, 10] },
-  { type: 'jue', name: '角調式', iv: [0, 3, 5, 8, 10] },
-  { type: 'zhi', name: '徵調式', iv: [0, 2, 5, 7, 9] },
-  { type: 'yu', name: '羽調式', iv: [0, 3, 5, 7, 10] },
   { type: 'dorian', name: 'ドリアン', iv: [0, 2, 3, 5, 7, 9, 10] },
   { type: 'mixo', name: 'ミクソリディアン', iv: [0, 2, 4, 5, 7, 9, 10] },
+  { type: 'majpenta', name: 'メジャーペンタトニック', iv: [0, 2, 4, 7, 9] },
+  { type: 'minpenta', name: 'マイナーペンタトニック', iv: [0, 3, 5, 7, 10] },
 ];
+/* 旧スケール種ID（五音階の調式名）→ 一般名への移行表。
+   どれも「ピッチクラス集合が同一」になる寄せ方で、主音の付け替えを伴うものは
+   親のペンタトニックの主音に付け替える。{tonic} を受けて {tonic, type} を返す */
+const LEGACY_SCALE_MAP = {
+  gong: t => ({ tonic: t, type: 'majpenta' }),
+  yu: t => ({ tonic: t, type: 'minpenta' }),
+  shang: t => ({ tonic: (t + 10) % 12, type: 'majpenta' }),
+  jue: t => ({ tonic: (t + 8) % 12, type: 'majpenta' }),
+  zhi: t => ({ tonic: (t + 5) % 12, type: 'majpenta' }),
+};
+/* 保存データの (tonic, type) を現行のスケール種へ寄せる。
+   現行種ならそのまま、旧種なら LEGACY_SCALE_MAP で変換、どちらでもなければ null */
+function migrateScaleKey(tonic, type) {
+  if (!Number.isInteger(tonic)) return null;
+  const t = ((tonic % 12) + 12) % 12;
+  const ty = type || 'major';
+  if (SCALES.some(s => s.type === ty)) return { tonic: t, type: ty };
+  const f = LEGACY_SCALE_MAP[ty];
+  return f ? f(t) : null;
+}
 let lastAnalysis = [];
 /* スケール分析の対象範囲：小節選択（S.mSel）があればその小節範囲の音だけ、
    音符の範囲選択（S.sel〜S.selTo）があればその範囲の音だけ、無ければ曲全体。
@@ -3596,12 +3621,7 @@ const CENTER_FLAVOR = {
   dorian: '短調系で少し明るい響き',
   mixo: '明るい長調系',
   majpenta: '長調の五音階',
-  gong: '長調の五音階',
-  shang: '長調系の五音階',
-  jue: '短調系の五音階',
-  zhi: '明るい長調系の五音階',
   minpenta: '短調の五音階',
-  yu: '短調の五音階',
 };
 function pcSetKeyOf(tonic, sc) {
   return sc.iv.map(v => (v + tonic) % 12).sort((a, b) => a - b).join(',');
@@ -4212,15 +4232,13 @@ function parseChordSymbol(sym) {
 function chordParentOf(tonic, type) {
   const t = ((tonic % 12) + 12) % 12;
   switch (type) {
-    case 'natminor': case 'harminor': case 'melminor': case 'minpenta': case 'yu':
+    case 'natminor': case 'harminor': case 'melminor': case 'minpenta':
       return { tonic: t, minor: true };
-    case 'dorian': case 'shang':
+    case 'dorian':
       return { tonic: (t + 10) % 12, minor: false };  /* 親長調は全音下 */
-    case 'mixo': case 'zhi':
+    case 'mixo':
       return { tonic: (t + 5) % 12, minor: false };   /* 親長調は4度下 */
-    case 'jue':
-      return { tonic: (t + 8) % 12, minor: false };   /* 親長調は長3度下 */
-    default: /* major, majpenta, gong など */
+    default: /* major, majpenta など */
       return { tonic: t, minor: false };
   }
 }
