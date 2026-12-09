@@ -3081,7 +3081,15 @@ function detectTriplets(tapTimes, opts) {
     .sort((a, b) => a - b);
   const os = [];
   raw.forEach(o => { if (!os.length || o - os[os.length - 1] > 0.02) os.push(o); });
-  const POS_TOL = 0.05; /* 位置の許容誤差（拍の±5%） */
+  /* 入力経路の遅延などで全タップが一定量ずれていても検出できるよう、
+     スナップ格子に対する誤差の中央値を「一定のずれ」として差し引く */
+  if (os.length >= 3) {
+    const errs = os.map(o => o - Math.round(o / snapBeats) * snapBeats).sort((a, b) => a - b);
+    const med = errs[Math.floor(errs.length / 2)];
+    const bias = Math.max(-0.06, Math.min(0.06, med));
+    if (bias !== 0) for (let i = 0; i < os.length; i++) os[i] -= bias;
+  }
+  const POS_TOL = 0.075; /* 位置の許容誤差（拍の±7.5%） */
   const used = new Array(os.length).fill(false);
   const groups = [];
   const errNorm = o => Math.abs(o - Math.round(o / snapBeats) * snapBeats);
@@ -3089,9 +3097,9 @@ function detectTriplets(tapTimes, opts) {
     const targets = [startBeat, startBeat + unit, startBeat + 2 * unit];
     for (let k = 0; k < 3; k++) if (Math.abs(os[idxs[k]] - targets[k]) > POS_TOL) return false;
     const g1 = os[idxs[1]] - os[idxs[0]], g2 = os[idxs[2]] - os[idxs[1]];
-    const gapTol = unit * 0.14;
+    const gapTol = unit * 0.22;
     if (Math.abs(g1 - unit) > gapTol || Math.abs(g2 - unit) > gapTol) return false;
-    if (Math.abs(g1 - g2) > unit * 0.15) return false;
+    if (Math.abs(g1 - g2) > unit * 0.25) return false;
     const nextIdx = idxs[2] + 1;
     if (nextIdx < os.length && Math.abs(os[nextIdx] - (startBeat + 3 * unit)) > POS_TOL) return false;
     let eT = 0, eN = 0;
@@ -3142,22 +3150,20 @@ function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
   const starts = [];
   let acc = 0;
   for (let i = fromIdx; i < notes.length; i++) { starts.push(acc); acc += notes[i].t; }
-  const totalTicks = acc;
   const qTick = o => Math.round(o * T / snapTicks) * snapTicks;
-  const idxs = [];
-  for (const o of group.onsets) {
-    const qt = qTick(o);
-    let found = -1;
-    for (let k = 0; k < starts.length; k++) if (starts[k] === qt) { found = fromIdx + k; break; }
-    if (found < 0) return null;
-    idxs.push(found);
-  }
-  if (!(idxs[1] === idxs[0] + 1 && idxs[2] === idxs[1] + 1)) return null;
+  /* 最初の音の開始位置だけを厳密に合わせ、続く2音は「連続した3音」で判定する
+     （途中の音の量子化位置まで一致を求めると、実タップではほぼ通らないため） */
+  const startQt = qTick(group.onsets[0]);
+  let i0 = -1;
+  for (let k = 0; k < starts.length; k++) if (starts[k] === startQt) { i0 = fromIdx + k; break; }
+  if (i0 < 0) return null;
+  const idxs = [i0, i0 + 1, i0 + 2];
   for (const ix of idxs) if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) return null;
-  const startTick = starts[idxs[0] - fromIdx];
-  const endTick = (idxs[2] + 1 < notes.length) ? starts[idxs[2] + 1 - fromIdx] : totalTicks;
-  if (endTick - startTick !== spanTicks) return null;
-  return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks] };
+  const combined = notes[idxs[0]].t + notes[idxs[1]].t + notes[idxs[2]].t;
+  if (combined === spanTicks) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks] };
+  /* 3音目が曲の最後の音で長く伸びている場合は「止めるまで伸びただけ」とみなして切り詰める */
+  if (combined > spanTicks && idxs[2] === notes.length - 1) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks] };
+  return null;
 }
 /* タップ時刻列→音符列への純粋な換算。
    tapTimes/base/stopT は AudioContext 時刻（秒）、spb は4分音符の秒数、
