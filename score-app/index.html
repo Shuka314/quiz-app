@@ -93,9 +93,12 @@
   .small{font-size:12px;color:var(--sub)}
   .warn{color:var(--warn)}
   .ok{color:var(--ok)}
-  /* 五線譜＝白い紙 */
-  #staffWrap{overflow-x:auto;background:var(--paper);color:#263238;border-radius:6px;
-    box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 0 0 1px #d7dde2;padding:16px 14px 10px;margin-top:10px}
+  /* 五線譜＝白い紙。紙の見た目はページ（シート）側が持ち、#staffWrap は
+     横スクロール用の入れ物にする。シートは段のまとまりごとに分かれる */
+  #staffWrap{overflow-x:auto;margin-top:10px;padding:2px}
+  .sheet{background:var(--paper);color:#263238;border-radius:6px;
+    box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 0 0 1px #d7dde2;padding:16px 14px 10px;margin-bottom:18px}
+  .sheet:last-child{margin-bottom:0}
   .system{position:relative;margin-bottom:6px}
   /* 再生位置ライン（プレイヘッド）：段の div 内に置くのでズーム（transform）の内側で追随する */
   .playhead{position:absolute;width:2px;margin-left:-1px;background:rgba(230,81,0,.45);border-radius:1px;pointer-events:none;z-index:3}
@@ -103,6 +106,7 @@
   .anno{position:absolute;top:2px;transform:translateX(-50%);text-align:center;width:64px}
   .anno .nm{font-size:11px;font-weight:600;color:#455a64;height:15px;line-height:15px;white-space:nowrap}
   .anno .sl{font-size:11px;color:#6a1b9a;height:16px;line-height:16px;white-space:nowrap}
+  .anno .dyn{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:13px;color:#37474f;height:15px;line-height:15px;white-space:nowrap}
   .anno .fx{margin-top:1px}
   .anno .notenai{color:#c62828;font-size:11px;font-weight:700;border:1px solid #e0a3a3;border-radius:5px;padding:2px 0;background:#fdecea}
   .anno .restmark{color:#90a4ae;font-size:11px}
@@ -251,6 +255,20 @@
     .anno{width:52px}
     header.appbar input[type=text]{min-width:140px}
   }
+  /* 印刷：UIを隠し、シートがそのまま印刷ページになる */
+  @media print{
+    header.appbar,#tapBar,#recGuide,#recChip,#tabBar,.card-head,.sticky-edit,
+    #tripSuggest,#kbCard,#kbSpacer,.layout,#jianpuCard,#dragTip,#helpModal{display:none!important}
+    body{background:#fff}
+    main{max-width:none;padding:0}
+    .card{border:none;box-shadow:none;padding:0;margin:0;background:#fff}
+    #staffWrap{overflow:visible;margin:0;padding:0}
+    #zoomSizer{width:auto!important;height:auto!important}
+    #zoomBox{transform:none!important}
+    .sheet{box-shadow:none;margin:0;padding:0;page-break-after:always;break-inside:avoid}
+    .sheet:last-child{page-break-after:auto}
+    .playhead{display:none!important}
+  }
 </style>
 </head>
 <body>
@@ -341,6 +359,18 @@
           <option value="6">6小節</option>
           <option value="8">8小節</option>
         </select>
+        <span class="tb-sep"></span>
+        <label class="lab" for="sppSelect">1ページ</label>
+        <select id="sppSelect" title="1ページ（シート1枚）に入れる段数。自動は全部を1枚にまとめます">
+          <option value="0">自動</option>
+          <option value="2">2段</option>
+          <option value="3">3段</option>
+          <option value="4">4段</option>
+          <option value="5">5段</option>
+          <option value="6">6段</option>
+          <option value="8">8段</option>
+          <option value="10">10段</option>
+        </select>
       </span>
     </div>
     <div class="row">
@@ -393,6 +423,7 @@
         <button class="ornbtn" data-orn="trill" title="トリル">tr</button>
         <button class="ornbtn" data-orn="mordent" title="モルデント"><svg viewBox="0 0 26 20" aria-hidden="true"><polyline points="2,13 7,5 12,13 17,5 22,13" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="2" x2="12" y2="17" stroke="currentColor" stroke-width="2"/></svg></button>
         <button class="ornbtn" data-orn="turn" title="ターン"><svg viewBox="0 0 26 20" aria-hidden="true"><path d="M3 13 C6 5 10 5 12.5 10 C15 15 19 15 22 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="ornbtn" id="fermataBtn" title="フェルマータ（その音を約1.7倍に延ばす）。もう一度押すと外す"><svg viewBox="0 0 26 20" aria-hidden="true"><path d="M3 14 A 10 8 0 0 1 23 14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="13" cy="11.5" r="2.2" fill="currentColor"/></svg></button>
       </div>
       <span style="flex:1"></span>
       <button id="scaleLockBtn2" title="ONにすると ↑↓キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります">🔒 調性ロック</button>
@@ -404,10 +435,18 @@
         <button id="insMeasureAfterBtn" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
         <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
         <button id="modChangeBtn" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
+        <button id="repStartBtn" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
+        <button id="repEndBtn" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       </div>
       <span class="tb-sep pal-sep"></span>
       <div class="pal-group" id="noteOpsGroup">
         <button id="tieBtn" title="タイ：次の同じ高さの音と結ぶ／解除（T）">タイ</button>
+        <span class="pal-group" id="dynGroup">
+          <button class="ornbtn dynbtn" data-dyn="p" title="強弱：ピアノ（弱く）。もう一度押すと外す">p</button>
+          <button class="ornbtn dynbtn" data-dyn="mp" title="強弱：メゾピアノ。もう一度押すと外す">mp</button>
+          <button class="ornbtn dynbtn" data-dyn="mf" title="強弱：メゾフォルテ。もう一度押すと外す">mf</button>
+          <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。もう一度押すと外す">f</button>
+        </span>
         <button id="toRestBtn">休符にする</button>
         <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
         <button id="selectAllBtn" title="全ての音を選択（Ctrl+A）。範囲選択の操作（コピー／休符化／削除など）がそのまま使えます">全選択</button>
@@ -436,8 +475,11 @@
       <button id="rangePasteBtn" title="コピーした音を選択位置に貼り付け（Ctrl+V）">ペースト</button>
       <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
       <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
+      <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
       <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
+      <button id="repStartBtn2" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
+      <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
     </div>
     <div id="modPop" style="display:none" role="group" aria-label="ここから変更">
@@ -597,6 +639,11 @@
         <tr><td>運指の表示</td><td>鍵盤の「運指」ボタンで、キー上に選択中の楽器の運指（●○◐）を表示／非表示できます（出ない音には出ません）。五線譜側の運指図は、五線譜の上の「表示」グループの「譜面の運指」チェックで切り替えます</td></tr>
         <tr><td>三連符の表示</td><td>同じ長さの三連符が3つそろうとブラケット（数字3つき）で表示され、そろわない三連符の音には1つずつ「3」の注記が付きます</td></tr>
         <tr><td>装飾記号</td><td>パレットの tr／モルデント／ターンで切り替え。再生でも実際に鳴ります（トリルは調の音階で上の音と交互、モルデントは主→上→主、ターンは上→主→下→主）</td></tr>
+        <tr><td>フェルマータ</td><td>パレットのフェルマータボタンで音に付け外し。五線の上に記号が出て、再生ではその音が約1.7倍に延び、後ろの音もその分ずれます</td></tr>
+        <tr><td>強弱記号</td><td>音を選んで編集バーの p／mp／mf／f を押すと、その音に強弱記号が付き、五線の下に表示されます。再生の音量はその音から次の強弱記号まで変わります。もう一度押すと外れます</td></tr>
+        <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
+        <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです</td></tr>
+        <tr><td>ページ分け</td><td>五線譜の上の「表示」グループの「1ページ」で、シート1枚に入れる段数を選べます（自動＝全部を1枚／2〜10段＝段数ごとに次のシートへ）。印刷するとシートがそのままページになります</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
         <tr><td><kbd>A</kbd>〜<kbd>Z</kbd>・<kbd>0</kbd>〜<kbd>9</kbd></td><td>録音中は TAP＝音（<kbd>Space</kbd> と同じ。両手の別キーを交互に叩いて連打できます。キーの押しっぱなしによる自動リピートはタップとして数えません）</td></tr>
@@ -868,6 +915,8 @@ let jianpuOpen = false;
 /* 表示まわりのグローバル設定（曲データには含めず、ブラウザに保存する） */
 let measuresPerLine = 0; /* 1行あたりの小節数：0=自動（幅ベース） */
 try { const v = parseInt(localStorage.getItem('scoreapp.measuresPerLine') || '0', 10); if ([0, 2, 3, 4, 5, 6, 8].includes(v)) measuresPerLine = v; } catch (e) {}
+let systemsPerPage = 0; /* 1ページ（シート）あたりの段数：0=自動（全部を1枚にまとめる） */
+try { const v = parseInt(localStorage.getItem('scoreapp.systemsPerPage') || '0', 10); if ([0, 2, 3, 4, 5, 6, 8, 10].includes(v)) systemsPerPage = v; } catch (e) {}
 let measureMode = false; /* 小節選択モード：ONのときだけ余白クリックで小節選択する */
 try { measureMode = localStorage.getItem('scoreapp.measureMode') === '1'; } catch (e) {}
 let editCollapsed = false; /* 音符編集クラスタ（上部固定）の畳み状態。ブラウザに保存する */
@@ -911,13 +960,15 @@ let S = {
   preset: { hulusi: 'zuo5', dongxiao: 'zuo5', whistle: 'd1', ocarina: 'c1' },
   tempo: 100,
   timeSig: '4/4',
-  notes: [],            /* flat: {p: midi|null, t: ticks, tie?: true} */
+  notes: [],            /* flat: {p: midi|null, t: ticks, tie?, grace?, ornament?, dyn?: 'p'|'mp'|'mf'|'f', fermata?: true} */
   chords: {},           /* 小節番号（0始まり）→ コードシンボル文字列（例 'Dm'）。自動伴奏で生成 */
   mods: {},             /* 小節番号（0始まり）→ 途中変更マーカー {keyTonic, keyScale, ts:[分子,分母], bpm}（ある項目だけ） */
+  repeats: {},          /* 小節番号（0始まり）→ 反復記号 'start' | 'end' | 'both' */
+  slurs: [],            /* スラー [{from, to}]（flat番号の範囲。音符の挿入・削除で位置を追随させる） */
   pickupTicks: 0,       /* 先頭が弱起（アウフタクト）小節のとき、その小節の長さ(ticks)。0=なし */
   sel: -1,
   selTo: null,          /* 範囲選択の終端（null=単一選択） */
-  inputMode: false, inputDur: 48, inputDot: false, inputTup: false, graceSel: null, tieSel: null, mSel: null,
+  inputMode: false, inputDur: 48, inputDot: false, inputTup: false, graceSel: null, tieSel: null, slurSel: null, mSel: null,
   zoom: 1,
   keyTonic: null,
   scaleChoice: null,    /* {tonic, type} */
@@ -938,7 +989,8 @@ function doUndo() {
   S.notes = JSON.parse(undoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
-  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
+  pruneSlurs();
   refreshUndoBtn();
   renderAll();
 }
@@ -948,7 +1000,8 @@ function doRedo() {
   S.notes = JSON.parse(redoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
-  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
+  pruneSlurs();
   refreshUndoBtn();
   renderAll();
 }
@@ -1021,6 +1074,130 @@ function shiftModsOnDelete(m0, m1) {
   S.mods = out;
 }
 
+/* ================= 反復記号（S.repeats） =================
+   小節の挿入・削除ではマーカーと同じく位置を追随させる */
+function shiftRepeatsOnInsert(atIdx) {
+  if (!S.repeats || !Object.keys(S.repeats).length) return;
+  const out = {};
+  Object.keys(S.repeats).forEach(k => { const i = +k; out[i >= atIdx ? i + 1 : i] = S.repeats[k]; });
+  S.repeats = out;
+}
+function shiftRepeatsOnDelete(m0, m1) {
+  if (!S.repeats || !Object.keys(S.repeats).length) return;
+  const out = {};
+  const n = m1 - m0 + 1;
+  Object.keys(S.repeats).forEach(k => {
+    const i = +k;
+    if (i < m0) out[i] = S.repeats[k];
+    else if (i > m1) out[i - n] = S.repeats[k];
+  });
+  S.repeats = out;
+}
+/* 再生時の反復区間 {startMi, endMi}（純粋計算）。反復終了のある最初の小節までを
+   区間の終わりとし、開始はそれ以前の最後の反復開始（無ければ曲頭＝0）。
+   対応する反復区間は1つだけ。反復終了が無ければ null */
+function repeatRegion() {
+  if (!S.repeats || !Object.keys(S.repeats).length) return null;
+  const n = buildMeasures().length;
+  let endMi = -1;
+  for (let mi = 0; mi < n; mi++) {
+    const r = S.repeats[mi];
+    if (r === 'end' || r === 'both') { endMi = mi; break; }
+  }
+  if (endMi < 0) return null;
+  let startMi = 0;
+  for (let mi = endMi; mi >= 0; mi--) {
+    const r = S.repeats[mi];
+    if (r === 'start' || r === 'both') { startMi = mi; break; }
+  }
+  return { startMi, endMi };
+}
+
+/* ================= スラー（S.slurs）の位置追随 =================
+   音符の挿入・削除で flat 番号がずれるため、端点を一緒にずらす。
+   端点が削除範囲に入ったスラーは丸ごと消す */
+function adjustSlursInsert(pos, count) {
+  if (!count || !S.slurs || !S.slurs.length) return;
+  S.slurs.forEach(s => {
+    if (s.from >= pos) s.from += count;
+    if (s.to >= pos) s.to += count;
+  });
+}
+/* アンドゥ等で音符列だけが戻ったあと、範囲外・休符端になったスラーを落とす */
+function pruneSlurs() {
+  if (!S.slurs) return;
+  S.slurs = S.slurs.filter(s => s && s.from >= 0 && s.to < S.notes.length && s.from < s.to
+    && S.notes[s.from] && S.notes[s.from].p !== null && S.notes[s.to] && S.notes[s.to].p !== null);
+  if (S.slurSel !== null && S.slurSel !== undefined && !S.slurs[S.slurSel]) S.slurSel = null;
+}
+function adjustSlursDelete(a, b) {
+  if (!S.slurs || !S.slurs.length || b < a) return;
+  const n = b - a + 1;
+  S.slurs = S.slurs.filter(s => {
+    const fIn = s.from >= a && s.from <= b, tIn = s.to >= a && s.to <= b;
+    if (fIn || tIn) return false;
+    if (s.from > b) s.from -= n;
+    if (s.to > b) s.to -= n;
+    return s.from < s.to;
+  });
+  if (S.slurSel !== null && S.slurSel !== undefined && !S.slurs[S.slurSel]) S.slurSel = null;
+}
+
+/* ================= スラー／反復／強弱／フェルマータの操作 ================= */
+/* 範囲選択にスラーを付ける（同じ範囲でもう一度押すと外すトグル） */
+function toggleSlur() {
+  const r = selRangeIdx();
+  if (!r || r[1] <= r[0]) { setStatus('スラーを付ける音を範囲選択してください'); return; }
+  const a = S.notes[r[0]], b = S.notes[r[1]];
+  if (!a || !b || a.p === null || b.p === null) { setStatus('スラーの両端は休符でない音にしてください'); return; }
+  S.slurs = S.slurs || [];
+  const ix = S.slurs.findIndex(s => s.from === r[0] && s.to === r[1]);
+  if (ix >= 0) { S.slurs.splice(ix, 1); setStatus('スラーを外しました'); }
+  else {
+    S.slurs.push({ from: r[0], to: r[1] });
+    S.slurs.sort((x, y) => x.from - y.from || x.to - y.to);
+    setStatus('スラーを付けました');
+  }
+  renderAll();
+}
+/* 反復記号の付け外し（対象小節は「ここから変更」と同じ決め方）。
+   which = 'start' | 'end'。両方付くと 'both' になる */
+function toggleRepeat(which) {
+  const mi = modTargetMeasure();
+  if (mi < 0) { setStatus('まず小節か音を選んでください'); return; }
+  S.repeats = S.repeats || {};
+  const cur = S.repeats[mi];
+  const set = new Set(cur === 'both' ? ['start', 'end'] : cur ? [cur] : []);
+  if (set.has(which)) set.delete(which); else set.add(which);
+  const nv = set.size === 2 ? 'both' : (set.size === 1 ? [...set][0] : null);
+  if (nv) S.repeats[mi] = nv; else delete S.repeats[mi];
+  renderAll();
+  setStatus('小節 ' + dispMeasureNo(mi) + ' の反復' + (which === 'start' ? '開始' : '終了') + (set.has(which) ? 'を付けました' : 'を外しました'));
+}
+/* 反復ボタンの .on 状態を対象小節の現在値に合わせる（小節グループ側と範囲バー側の両方） */
+function updateRepeatBtns() {
+  const mi = (typeof modTargetMeasure === 'function') ? modTargetMeasure() : -1;
+  const cur = (mi >= 0 && S.repeats) ? S.repeats[mi] : null;
+  const hasS = cur === 'start' || cur === 'both', hasE = cur === 'end' || cur === 'both';
+  ['repStartBtn', 'repStartBtn2'].forEach(id => { const b = $(id); if (b) b.classList.toggle('on', hasS); });
+  ['repEndBtn', 'repEndBtn2'].forEach(id => { const b = $(id); if (b) b.classList.toggle('on', hasE); });
+}
+/* 強弱記号の付け外し（p / mp / mf / f）。同じものをもう一度押すと外れる */
+const DYN_GAIN = { p: 0.55, mp: 0.75, mf: 1.0, f: 1.25 };
+function toggleDyn(v) {
+  const n = selNote(); if (!n || n.p === null) return;
+  pushUndo();
+  if (n.dyn === v) delete n.dyn; else n.dyn = v;
+  renderAll();
+}
+/* フェルマータの付け外し */
+function toggleFermata() {
+  const n = selNote(); if (!n || n.p === null) return;
+  pushUndo();
+  if (n.fermata) delete n.fermata; else n.fermata = true;
+  renderAll();
+}
+
 /* flat notes → 小節ごとのセグメント [{p, t, flat, startTick(小節内), segFirst}]
    小節の容量はその小節の実効拍子（measureTicksAt）で決まる。拍子変更マーカーが
    ある小節から先は新しい拍子の長さになる。先頭が弱起小節（S.pickupTicks > 0）の
@@ -1054,10 +1231,15 @@ function serialize() {
         const srcN = S.notes[sg.flat];
         if (srcN.grace && srcN.grace.length) o.grace = graceList(srcN.grace);
         if (srcN.ornament) o.ornament = srcN.ornament;
+        if (srcN.dyn) o.dyn = srcN.dyn;
+        if (srcN.fermata) o.fermata = true;
       }
       return o;
     }),
     };
+    /* 反復記号は measures[].repeat に持たせる（コード・変更マーカーと同じ流儀） */
+    const rp = (S.repeats || {})[mi];
+    if (rp === 'start' || rp === 'end' || rp === 'both') mo.repeat = rp;
     /* 途中変更マーカー（転調・拍子・テンポ）は measures[].mod に持たせる（コードと同じ流儀） */
     const md = (S.mods || {})[mi];
     if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm)) {
@@ -1074,6 +1256,8 @@ function serialize() {
     pickup: S.pickupTicks ? S.pickupTicks / TPB : 0,
     keyTonic: S.keyTonic, scaleChoice: S.scaleChoice,
     preset: S.preset[S.instrument],
+    slurs: (S.slurs || []).filter(s => s && Number.isInteger(s.from) && Number.isInteger(s.to) && s.from < s.to)
+      .map(s => ({ from: s.from, to: s.to })),
   };
 }
 function deserialize(obj) {
@@ -1090,8 +1274,11 @@ function deserialize(obj) {
   S.notes = [];
   S.chords = {};
   S.mods = {};
+  S.repeats = {};
+  S.slurs = [];
   obj.measures.forEach((m, mi) => {
     if (m && typeof m.chord === 'string' && m.chord && parseChordSymbol(m.chord)) S.chords[mi] = m.chord;
+    if (m && (m.repeat === 'start' || m.repeat === 'end' || m.repeat === 'both')) S.repeats[mi] = m.repeat;
     if (m && m.mod && typeof m.mod === 'object') {
       const md = {};
       if (Number.isInteger(m.mod.keyTonic) && m.mod.keyTonic >= 0 && m.mod.keyTonic <= 11
@@ -1116,12 +1303,23 @@ function deserialize(obj) {
         if (gs.length) nn.grace = gs;
       }
       if (n.ornament === 'trill' || n.ornament === 'mordent' || n.ornament === 'turn') nn.ornament = n.ornament;
+      if (n.dyn === 'p' || n.dyn === 'mp' || n.dyn === 'mf' || n.dyn === 'f') nn.dyn = n.dyn;
+      if (n.fermata) nn.fermata = true;
       S.notes.push(nn);
     }
   }
+  /* スラーは flat 番号の範囲。範囲内・両端が音（休符でない）ものだけ復元する */
+  if (Array.isArray(obj.slurs)) {
+    obj.slurs.forEach(s => {
+      if (!s || !Number.isInteger(s.from) || !Number.isInteger(s.to)) return;
+      if (s.from < 0 || s.to >= S.notes.length || s.from >= s.to) return;
+      if (!S.notes[s.from] || S.notes[s.from].p === null || !S.notes[s.to] || S.notes[s.to].p === null) return;
+      S.slurs.push({ from: s.from, to: s.to });
+    });
+  }
   S.sel = S.notes.length ? 0 : -1;
   S.selTo = null;
-  S.graceSel = null; S.tieSel = null; S.mSel = null;
+  S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
   S.useAlt = {};
   undoStack = []; redoStack = [];
 }
@@ -1274,7 +1472,8 @@ function makeVoice(beats) {
   return v;
 }
 function underHeight() {
-  return 8 + (S.showName ? 16 : 0) + ((S.showSol || S.showJp) ? 17 : 0) + (S.showFx ? 80 : 6);
+  return 8 + (S.showName ? 16 : 0) + ((S.showSol || S.showJp) ? 17 : 0)
+    + (S.notes.some(n => n.dyn) ? 15 : 0) + (S.showFx ? 80 : 6);
 }
 let pieceElsByFlat = {};
 /* プレイヘッド用：音符（flat）→開始位置 {sys, x}、段ごとのライン要素と終端X。
@@ -1282,11 +1481,24 @@ let pieceElsByFlat = {};
 let noteHeads = {}, sysHeadEls = [], sysHeadEnds = [];
 function renderStaff() {
   const wrap = $('staffWrap');
+  /* 再描画で中身を作り直す瞬間にレイアウトが潰れ、ブラウザがスクロール位置を
+     上端へ戻してしまう（音符やパレットをクリックすると画面が上まで飛ぶバグ）。
+     描画の前後でページと譜面ラッパーのスクロール位置を保存・復元して防ぐ。
+     意図的なスクロール（選択音の表示・録音中の追随）は描画の後で別に行われるので競合しない */
+  const keepSY = window.scrollY, keepSX = window.scrollX;
+  const keepSL = wrap.scrollLeft, keepST = wrap.scrollTop;
+  const restoreScroll = () => {
+    wrap.scrollLeft = keepSL; wrap.scrollTop = keepST;
+    if (Math.abs(window.scrollY - keepSY) > 0.5 || Math.abs(window.scrollX - keepSX) > 0.5) {
+      window.scrollTo(keepSX, keepSY);
+    }
+  };
   wrap.innerHTML = '';
   pieceElsByFlat = {};
   noteHeads = {}; sysHeadEls = []; sysHeadEnds = [];
   if (!VF) {
     wrap.innerHTML = '<div class="warn">五線譜ライブラリ（VexFlow）を読み込めませんでした。ネット接続を確認して、ページを再読み込みしてください。</div>';
+    restoreScroll();
     return;
   }
   const measures = buildMeasures();
@@ -1342,7 +1554,19 @@ function renderStaff() {
       if (tieMatches(sel)) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
     });
   };
-  systems.forEach((mis, sysIdx) => {
+  /* ページ分け：段（システム）をシート（ページ）単位でグループ化する。
+     改ページは段の境界でのみ起きる。段の通し番号（sysIdx）はシートをまたいで
+     維持するので、プレイヘッドや22段またぎタイの段参照は従来どおりでよい */
+  const pages = [];
+  if (systemsPerPage > 0) {
+    for (let i = 0; i < systems.length; i += systemsPerPage) pages.push(systems.slice(i, i + systemsPerPage));
+  } else if (systems.length) pages.push(systems);
+  let sysIdx = 0;
+  pages.forEach(pageMis => {
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    zb.appendChild(sheet);
+    pageMis.forEach(mis => {
     const totalW = mis.reduce((a, mi) => a + mws[mi], 0);
     const sysDiv = document.createElement('div');
     sysDiv.className = 'system'; sysDiv.style.width = totalW + 'px';
@@ -1350,7 +1574,7 @@ function renderStaff() {
     const under = document.createElement('div');
     under.className = 'underlay'; under.style.height = underHeight() + 'px';
     sysDiv.appendChild(staffDiv); sysDiv.appendChild(under);
-    zb.appendChild(sysDiv);
+    sheet.appendChild(sysDiv);
     /* この段にコードが付いた小節（またはテンポ変更のある小節）があれば、五線を少し下げて
        上にコード名／テンポ表示の行を作る。あわせて全段で五線を少し下げ、左上に
        小節番号を置く帯（〜y=11）を確保する。コード名・テンポは staveY-8（=28）に
@@ -1407,6 +1631,10 @@ function renderStaff() {
         }
         if (modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
       }
+      /* 反復記号（|: / :|）：その小節の小節線タイプとして描く */
+      const rp = (S.repeats || {})[mi];
+      if (rp === 'start' || rp === 'both') { try { stave.setBegBarType(VF.Barline.type.REPEAT_BEGIN); } catch (e) {} }
+      if (rp === 'end' || rp === 'both') { try { stave.setEndBarType(VF.Barline.type.REPEAT_END); } catch (e) {} }
       stave.setContext(ctx).draw();
       /* コード名とテンポ変更を小節の五線の上に描く（SVG内なのでズーム・段組みに追随する）。
          同じ小節に両方ある場合は、テンポ表示の右にコード名を続ける */
@@ -1455,7 +1683,7 @@ function renderStaff() {
           el.addEventListener('click', () => {
             if (suppressClick) { suppressClick = false; return; }
             if (S.inputMode) return;
-            S.sel = pr.seg.flat; S.selTo = null; S.graceSel = null; updateDetail(); refreshKeyboard(); renderStaff();
+            S.sel = pr.seg.flat; S.selTo = null; S.graceSel = null; S.slurSel = null; updateDetail(); refreshKeyboard(); renderStaff();
           });
           if (!pieceElsByFlat[pr.seg.flat]) pieceElsByFlat[pr.seg.flat] = [];
           pieceElsByFlat[pr.seg.flat].push(el);
@@ -1557,6 +1785,8 @@ function renderStaff() {
       if (miSel >= 0) selectMeasure(miSel, ev.shiftKey);
     });
     if (sysIdx === 0) sysDiv.appendChild(playbar);
+      sysIdx++;
+    });
   });
   /* 段をまたぐタイ：前の段の終わりに「出ていく弧」、次の段の頭に「入ってくる弧」を描く。
      VexFlow の StaveTie は first_note / last_note の片方を null にすると部分タイを描ける
@@ -1578,8 +1808,51 @@ function renderStaff() {
     /* 選択できるのは前の段側の「出ていく弧」だけ（入ってくる弧は次の段の svg 側） */
     tagTiePaths(cur.svgEl, beforePaths, sel);
   }
+  /* スラー：VF.Curve で弧を描く。クリックで選択でき（タイと同じ差分タグ方式）、
+     Delete で外せる。段をまたぐスラーは、タイと同じく2つの弧に分けて描く
+     （前の段はその段の最後のピースまで、次の段は最初のピースから） */
+  if (S.slurs && S.slurs.length && VF.Curve) {
+    const byFlat = {};
+    sysDraw.forEach((sd, s) => sd.pieces.forEach(pr => {
+      if (!byFlat[pr.seg.flat]) byFlat[pr.seg.flat] = [];
+      byFlat[pr.seg.flat].push({ sys: s, pr });
+    }));
+    const drawSlurArc = (sd, n1, n2, idx) => {
+      if (!sd || !sd.svgEl || !n1 || !n2) return;
+      const beforePaths = new Set(sd.svgEl.querySelectorAll('path'));
+      try {
+        new VF.Curve(n1, n2, {
+          cps: [{ x: 0, y: 12 }, { x: 0, y: 12 }],
+          position: VF.Curve.Position.NEAR_HEAD, position_end: VF.Curve.Position.NEAR_HEAD,
+          thickness: 2,
+        }).setContext(sd.ctx).draw();
+      } catch (e) { return; }
+      sd.svgEl.querySelectorAll('path').forEach(pth => {
+        if (beforePaths.has(pth)) return;
+        pth.style.cursor = 'pointer';
+        pth.setAttribute('data-slur', String(idx));
+        pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectSlur(idx); });
+        if (S.slurSel === idx) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+      });
+    };
+    S.slurs.forEach((sl, idx) => {
+      const fromN = S.notes[sl.from], toN = S.notes[sl.to];
+      if (!fromN || !toN || fromN.p === null || toN.p === null) return;
+      const fp = byFlat[sl.from], tp = byFlat[sl.to];
+      if (!fp || !fp.length || !tp || !tp.length) return;
+      const a = fp[0], b = tp[tp.length - 1];
+      if (a.sys === b.sys) {
+        drawSlurArc(sysDraw[a.sys], a.pr.note, b.pr.note, idx);
+      } else {
+        const s1 = sysDraw[a.sys], s2 = sysDraw[b.sys];
+        if (s1 && s1.pieces.length) drawSlurArc(s1, a.pr.note, s1.pieces[s1.pieces.length - 1].note, idx);
+        if (s2 && s2.pieces.length) drawSlurArc(s2, s2.pieces[0].note, b.pr.note, idx);
+      }
+    });
+  }
   lastZoomBox = zb; lastZoomSizer = sizer; zb.style.width = 'max-content'; applyZoom();
   if (S.inputMode) drawInputCursor();
+  restoreScroll();
 }
 function annoHTML(sg) {
   let h = '';
@@ -1592,6 +1865,12 @@ function annoHTML(sg) {
       if (S.showJp) sl += jianpuHTML(sg.p);
     }
     h += '<div class="sl">' + sl + '</div>';
+  }
+  /* 強弱記号：曲内に1つでもあれば行を確保し（運指の行が音ごとにずれないように）、
+     記号のある音の先頭セグメントにだけ文字を出す */
+  if (S.notes.some(n => n.dyn)) {
+    const srcN = S.notes[sg.flat];
+    h += '<div class="dyn">' + ((sg.first && srcN && srcN.dyn) ? srcN.dyn : '') + '</div>';
   }
   if (sg.p === null) h += '<div class="restmark">休符</div>';
   else if (S.showFx) h += '<div class="fx">' + miniFxHTML(sg.p, sg.flat) + '</div>';
@@ -1660,6 +1939,7 @@ function buildMeasureNotes(segs, key, tsStr) {
           } catch (e) {}
         }
         if (srcNote.ornament) { try { sn.addModifier(new VF.Ornament(ORN_VF[srcNote.ornament] || srcNote.ornament), 0); } catch (e) {} }
+        if (srcNote.fermata) { try { sn.addModifier(new VF.Ornament('fermata'), 0); } catch (e) {} }
       }
       if (pc.dots) { try { VF.Dot.buildAndAttach([sn], { all: true }); } catch (e) {} }
       vfNotes.push(sn);
@@ -1760,6 +2040,8 @@ function copySelection() {
     if (n.tie) o.tie = true;
     if (n.grace && n.grace.length) o.grace = graceList(n.grace);
     if (n.ornament) o.ornament = n.ornament;
+    if (n.dyn) o.dyn = n.dyn;
+    if (n.fermata) o.fermata = true;
     return o;
   });
 }
@@ -1772,6 +2054,7 @@ function pasteSelection() {
     if (n.grace) c.grace = n.grace.map(g => ({ p: g.p, t: g.t }));
     return c;
   });
+  adjustSlursInsert(at, ins.length);
   S.notes.splice(at, 0, ...ins);
   S.sel = at; S.selTo = at + ins.length - 1;
   S.graceSel = null; S.tieSel = null; S.mSel = null;
@@ -1826,12 +2109,12 @@ function notePointerDown(ev, pr) {
   if (ev.shiftKey) {
     if (S.sel < 0) S.sel = flat;
     S.selTo = flat;
-    S.graceSel = null; S.tieSel = null;
+    S.graceSel = null; S.tieSel = null; S.slurSel = null;
     suppressClick = true;
     updateDetail(); refreshKeyboard(); renderStaff();
     return;
   }
-  S.sel = flat; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null;
+  S.sel = flat; S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
   updateDetail(); refreshKeyboard();
   const n = S.notes[flat];
   dragNote = { flat, startX: ev.clientX, startY: ev.clientY, startPitch: n ? n.p : null, curPitch: n ? n.p : null, moved: false, mode: null, undoPushed: false };
@@ -1939,6 +2222,7 @@ function insertInputNote(p) {
   pushUndo();
   const nn = { p, t: inputTicks() };
   const at = Math.max(0, Math.min(inputPos, S.notes.length));
+  adjustSlursInsert(at, 1);
   S.notes.splice(at, 0, nn);
   inputPos = at + 1;
   S.sel = at; S.selTo = null; S.graceSel = null; S.tieSel = null;
@@ -2596,7 +2880,9 @@ function wireGraceChips(idx) {
 let playingIdx = -1;
 const DUR_NAMES = { 192: '全音符', 288: '付点全音符', 144: '付点2分音符', 96: '2分音符', 128: '全音符の三連符', 72: '付点4分音符', 64: '2分音符の三連符', 48: '4分音符', 36: '付点8分音符', 32: '4分音符の三連符', 24: '8分音符', 18: '付点16分音符', 16: '8分音符の三連符', 12: '16分音符', 9: '付点32分音符', 8: '16分音符の三連符', 6: '32分音符', 4: '32分音符の三連符' };
 function durName(t) { return DUR_NAMES[t] || ((t / TPB) + '拍'); }
-function jianpuText(midi) {
+/* 1音分の簡譜表記（選択中情報の行用）。全体テキスト用の jianpuText() と同名だったため
+   後勝ちで上書きされ、「簡譜テキストをコピー」が壊れていたので分離した */
+function jianpuNoteText(midi) {
   const j = jianpuOf(midi);
   return j.text + (j.dots > 0 ? '（上に点' + j.dots + '）' : j.dots < 0 ? '（下に点' + (-j.dots) + '）' : '');
 }
@@ -2681,9 +2967,12 @@ function changeDurSmart(idx, targetT) {
       if (i === 0) {
         if (n.grace) o.grace = n.grace;
         if (n.ornament) o.ornament = n.ornament;
+        if (n.dyn) o.dyn = n.dyn;
+        if (n.fermata) o.fermata = true;
       }
       return o;
     });
+    adjustSlursInsert(idx + 1, repl.length - 1);
     S.notes.splice(idx, 1, ...repl);
     S.sel = idx; S.selTo = null;
     renderAll();
@@ -2696,7 +2985,7 @@ function changeDurSmart(idx, targetT) {
   const plan = absorbTarget(S.notes, idx, endFlat, targetT);
   if (plan.total === n.t) { setStatus('後ろの音があるため、これ以上長くできません'); return; }
   pushUndo();
-  if (plan.count > 0) S.notes.splice(idx + 1, plan.count);
+  if (plan.count > 0) { adjustSlursDelete(idx + 1, idx + plan.count); S.notes.splice(idx + 1, plan.count); }
   n.t = plan.total;
   if (n.tie) { const nx = S.notes[idx + 1]; if (!nx || nx.p !== n.p) delete n.tie; }
   renderAll();
@@ -2836,6 +3125,7 @@ function onGraceDragEnd() {
 function deleteSelection() {
   const r = selRangeIdx(); if (!r) return;
   pushUndo();
+  adjustSlursDelete(r[0], r[1]);
   S.notes.splice(r[0], r[1] - r[0] + 1);
   S.sel = Math.min(r[0], S.notes.length - 1);
   S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null;
@@ -2874,6 +3164,7 @@ function updateContextBar() {
     if (sep) sep.style.display = 'none';
     if (ng) ng.style.display = '';
     ['tieBtn', 'toRestBtn', 'delBtn', 'barlineBtn'].forEach(id => { const b = $(id); if (b) b.style.display = 'none'; });
+    const dg0 = $('dynGroup'); if (dg0) dg0.style.display = 'none';
     const ab = $('addAfterBtn'); if (ab) ab.style.display = '';
   } else { /* single */
     ep.style.display = '';
@@ -2881,6 +3172,7 @@ function updateContextBar() {
     if (sep) sep.style.display = '';
     if (ng) ng.style.display = '';
     ['tieBtn', 'toRestBtn', 'delBtn', 'addAfterBtn', 'barlineBtn'].forEach(id => { const b = $(id); if (b) b.style.display = ''; });
+    const dg1 = $('dynGroup'); if (dg1) dg1.style.display = '';
   }
   if (st === 'range') {
     const r = selRangeIdx();
@@ -2905,18 +3197,23 @@ function updateDetail() {
   const info = $('selInfo'), chips = $('graceChips'), alt = $('altSlot');
   if (!info || !chips || !alt) return;
   const tb = $('tieBtn');
+  updateRepeatBtns();
   const idx = playingIdx >= 0 ? playingIdx : S.sel;
   if (idx < 0 || !S.notes[idx]) {
     info.textContent = '音符をクリックで選択';
     chips.innerHTML = ''; alt.innerHTML = '';
     if (tb) tb.classList.remove('on');
+    document.querySelectorAll('[data-dyn]').forEach(b => b.classList.remove('on'));
+    const fb0 = $('fermataBtn'); if (fb0) fb0.classList.remove('on');
     return;
   }
   const n = S.notes[idx];
   if (tb) tb.classList.toggle('on', !!n.tie);
+  document.querySelectorAll('[data-dyn]').forEach(b => b.classList.toggle('on', n.dyn === b.dataset.dyn));
+  const fb = $('fermataBtn'); if (fb) fb.classList.toggle('on', !!n.fermata);
   const gr = (S.graceSel && S.graceSel.flat === idx && n.p !== null) ? graceRef() : null;
   if (gr && gr.n === n) {
-    info.textContent = '装飾音 ' + nameOf(soundingMidi(gr.p)) + '（' + solfegeOf(gr.p) + '／簡譜 ' + jianpuText(gr.p) + '）・' + durName(gr.t) +
+    info.textContent = '装飾音 ' + nameOf(soundingMidi(gr.p)) + '（' + solfegeOf(gr.p) + '／簡譜 ' + jianpuNoteText(gr.p) + '）・' + durName(gr.t) +
       '　← 主音 ' + nameOf(soundingMidi(n.p)) + ' の前打音';
     chips.innerHTML = graceChipsHTML(n, idx);
     alt.innerHTML = '';
@@ -2930,7 +3227,7 @@ function updateDetail() {
   }
   const e = entryFor(n.p);
   const useAlt = !!(e && e.a && S.useAlt[idx]);
-  let line = nameOf(soundingMidi(n.p)) + '（' + solfegeOf(n.p) + '／簡譜 ' + jianpuText(n.p) + '）・' + durName(n.t);
+  let line = nameOf(soundingMidi(n.p)) + '（' + solfegeOf(n.p) + '／簡譜 ' + jianpuNoteText(n.p) + '）・' + durName(n.t);
   if (!e) line += '　※この楽器では出ない音です';
   else {
     if (e.e) line += '　※推定運指（原図に記載なし）';
@@ -2991,6 +3288,7 @@ function toRest() {
 function delNote() {
   if (!selNote()) return;
   pushUndo();
+  adjustSlursDelete(S.sel, S.sel);
   S.notes.splice(S.sel, 1);
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   S.selTo = null; S.graceSel = null; S.tieSel = null;
@@ -3014,6 +3312,7 @@ function addAfter(ticks) {
      音程は選択中の音と同じ。選択があればその直前、なければ末尾に入れる */
   const nn = { p: base && base.p !== null ? base.p : provisionalPitch(), t: (ticks > 0 ? ticks : inputTicks()) };
   const at = S.sel >= 0 ? S.sel : S.notes.length;
+  adjustSlursInsert(at, 1);
   S.notes.splice(at, 0, nn);
   S.sel = at;
   S.selTo = null; S.graceSel = null; S.tieSel = null;
@@ -3167,6 +3466,7 @@ function barlineHere() {
   if (parts.reduce((a, b) => a + b, 0) !== fill) { setStatus('この位置では小節の頭にできません'); return; }
   pushUndo();
   const rests = parts.map(t => ({ p: null, t }));
+  adjustSlursInsert(idx, rests.length);
   S.notes.splice(idx, 0, ...rests);
   S.sel = idx + rests.length;
   S.selTo = null; S.graceSel = null; S.tieSel = null;
@@ -4031,14 +4331,14 @@ function pushAccompanimentTones(tones, baseBeat) {
   if (!accOn || !S.chords || !Object.keys(S.chords).length) return;
   const shift = SOUND_OCTAVE[S.instrument] || 0;
   const measures = buildMeasures();
-  let mStartSec = 0;
+  const spans = measureTimeSpans(); /* 小節の開始秒はメロディ側（フェルマータ込み）と一致させる */
   measures.forEach((segs, mi) => {
     const spb = 60 / prevailingAt(mi).bpm;
     const contentTicks = segs.reduce((a, sg) => a + sg.t, 0);
     const sym = S.chords[mi];
     if (sym && contentTicks > 0) {
       const info = parseChordSymbol(sym);
-      const startBeat = mStartSec;
+      const startBeat = spans[mi] ? spans[mi].start : 0;
       if (info && startBeat >= baseBeat - 1e-9) {
         const tInt = info.q === 'maj' ? 4 : 3;
         const fInt = info.q === 'dim' ? 6 : 7;
@@ -4066,7 +4366,6 @@ function pushAccompanimentTones(tones, baseBeat) {
         }
       }
     }
-    mStartSec += (contentTicks / TPB) * spb;
   });
 }
 
@@ -4147,7 +4446,43 @@ function noteTimeMap() {
       sec += sg.t * spt;
     });
   });
-  return { startSec, durSec, spbOf, totalSec: sec };
+  /* フェルマータ：その音を約1.7倍に延ばし、後続の音の開始をその分ずらす。
+     音は flat 順に時系列で並ぶ（単旋律）ので、後処理で一律にずらせる */
+  let shift = 0;
+  for (let i = 0; i < S.notes.length; i++) {
+    if (shift) startSec[i] += shift;
+    const n = S.notes[i];
+    if (n && n.fermata && n.p !== null && durSec[i] > 0) {
+      const ex = durSec[i] * 0.7;
+      durSec[i] += ex;
+      shift += ex;
+    }
+  }
+  return { startSec, durSec, spbOf, totalSec: sec + shift };
+}
+/* 小節ごとの再生時間スパンを返す（純粋計算）：[{start, end}]（秒）。
+   noteTimeMap と同じ積み上げ（実効テンポ＋フェルマータの延ばし）で数えるので、
+   伴奏の小節開始・反復区間の境界はこちらと一致する */
+function measureTimeSpans() {
+  const measures = buildMeasures();
+  const rawDur = new Array(S.notes.length).fill(0);
+  measures.forEach((segs, mi) => {
+    const spt = (60 / prevailingAt(mi).bpm) / TPB;
+    segs.forEach(sg => { rawDur[sg.flat] += sg.t * spt; });
+  });
+  const spans = [];
+  let sec = 0;
+  measures.forEach((segs, mi) => {
+    const spt = (60 / prevailingAt(mi).bpm) / TPB;
+    const start = sec;
+    segs.forEach(sg => {
+      sec += sg.t * spt;
+      const n = S.notes[sg.flat];
+      if (sg.last && n && n.fermata && n.p !== null) sec += rawDur[sg.flat] * 0.7;
+    });
+    spans.push({ start, end: sec });
+  });
+  return spans;
 }
 /* 再生スケジュールの組み立て（純粋計算）：startIdx 以降の音だけを鳴らす。
    装飾音は主音の開始時刻から逆算して直前に後ろ詰めで置く。前の音は本来の
@@ -4162,8 +4497,15 @@ function buildPlayTones(startIdx) {
   let minAt = 0, lastTone = null;
   const baseBeat = (startIdx > 0 && startIdx < S.notes.length) ? tm.startSec[startIdx] : 0;
   let beat = tm.totalSec;
+  /* 強弱記号：その音から次の強弱記号まで音量倍率が続く（prevailing）。
+     途中から再生するときは、開始位置より前の最後の強弱を引き継ぐ */
+  let curDyn = 1;
+  for (let j = 0; j < startIdx && j < S.notes.length; j++) {
+    if (S.notes[j].dyn && DYN_GAIN[S.notes[j].dyn]) curDyn = DYN_GAIN[S.notes[j].dyn];
+  }
   S.notes.forEach((n, i) => {
     if (i < startIdx) return;
+    if (n.dyn && DYN_GAIN[n.dyn]) curDyn = DYN_GAIN[n.dyn];
     const at = tm.startSec[i], dur = tm.durSec[i], spb = tm.spbOf[i];
     if (n.p === null) { lastTone = null; sched.push({ i, start: at, dur }); return; }
     const tied = i > 0 && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && lastTone && lastTone.p === n.p;
@@ -4173,15 +4515,49 @@ function buildPlayTones(startIdx) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
       const total = durs.reduce((a, b) => a + b, 0);
       let gt = at - total; /* 主音の開始から逆算して直前に置く（前の音は短縮しない） */
-      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 }); gt += durs[gi]; });
+      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 * curDyn }); gt += durs[gi]; });
       if (at - total < minAt) minAt = at - total;
     }
-    ornamentTones(n, at, dur, spb).forEach(t => tones.push(t));
+    ornamentTones(n, at, dur, spb).forEach(t => { t.g = curDyn; tones.push(t); });
     lastTone = tone;
     sched.push({ i, start: at, dur });
   });
   /* 伴奏トーンを追加（総時間 totalBeat は変えない）。開始位置より前の小節は入れない */
   pushAccompanimentTones(tones, baseBeat);
+  /* 反復記号：反復区間 [rs, re) に入るトーンを、区間の長さ分ずらした複製でもう1周分追加し、
+     区間より後ろのトーンはその分後ろへずらす。ハイライト用の sched も同じ変換をする。
+     時刻はまだ曲頭基準（この後の baseBeat の詰めは全体に一様にかかる） */
+  const rr = repeatRegion();
+  if (rr) {
+    const spans = measureTimeSpans();
+    if (spans[rr.startMi] && spans[rr.endMi]) {
+      const rs = spans[rr.startMi].start, re = spans[rr.endMi].end, rd = re - rs;
+      if (rd > 0) {
+        const inR = t => t >= rs - 1e-9 && t < re - 1e-9;
+        const nt = [];
+        tones.forEach(t => {
+          nt.push(t);
+          if (inR(t.at)) nt.push(Object.assign({}, t, { at: t.at + rd }));
+          else if (t.at >= re - 1e-9) t.at += rd;
+        });
+        tones.length = 0;
+        nt.forEach(t => tones.push(t));
+        const ns = [];
+        sched.forEach(s => {
+          ns.push(s);
+          if (inR(s.start)) ns.push({ i: s.i, start: s.start + rd, dur: s.dur });
+          else if (s.start >= re - 1e-9) s.start += rd;
+        });
+        sched.length = 0;
+        ns.forEach(s => sched.push(s));
+        /* 再生スケジューラは tones / sched を時刻順にポインタでなめるので、複製後は並べ直す */
+        tones.sort((a, b) => a.at - b.at);
+        sched.sort((a, b) => a.start - b.start);
+        beat += rd;
+        minAt = tones.reduce((m, t) => Math.min(m, t.at), minAt);
+      }
+    }
+  }
   /* 途中から再生のときは、開始位置を 0 に詰める（詰めないと前半の長さだけ無音が入る） */
   if (baseBeat > 0) {
     tones.forEach(t => { t.at -= baseBeat; });
@@ -4571,10 +4947,13 @@ function safeName() { return (S.title || '無題').replace(/[\/:*?"<>|\\]/g, '_'
 function applyImportedNotes(res, nameForTitle) {
   pushUndo();
   S.notes = res.notes;
+  /* 音符列が丸ごと入れ替わるので、小節に紐づく付け物（コード・変更マーカー・
+     反復記号・スラー）は旧曲の位置のまま残すと壊れる。全て落とす */
+  S.chords = {}; S.mods = {}; S.repeats = {}; S.slurs = [];
   if (res.tempo) { S.tempo = res.tempo; $('tempoInput').value = res.tempo; }
   if (nameForTitle) { S.title = nameForTitle; $('titleInput').value = nameForTitle; }
   S.sel = S.notes.length ? 0 : -1;
-  S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null;
+  S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
   S.useAlt = {};
   renderAll();
 }
@@ -4695,9 +5074,15 @@ function toggleScaleLock() {
    S.tieSel は {flat, cum}。cum === null はユーザータイ、数値は分解タイの境界位置
    （音符先頭からの累計 tick） */
 function selectTie(sel) {
-  S.tieSel = sel; S.graceSel = null;
+  S.tieSel = sel; S.graceSel = null; S.slurSel = null;
   renderStaff();
   $('playInfo').textContent = 'タイを選択中：Delete キーでこのタイだけを外せます';
+}
+/* スラーの選択（タイと同じ流儀）。Delete キーでこのスラーだけを外せる */
+function selectSlur(idx) {
+  S.slurSel = idx; S.tieSel = null; S.graceSel = null;
+  renderStaff();
+  $('playInfo').textContent = 'スラーを選択中：Delete キーでこのスラーを外せます';
 }
 /* 音符 flat の内部にある分解タイの境界位置（先頭からの累計 tick）の一覧。
    描画側（buildMeasures + decompose のピース列）と必ず一致するよう同じ規則で数える */
@@ -4726,6 +5111,7 @@ function splitNoteAt(flat, cum) {
   const nn = { p: n.p, t: n.t - cum };
   if (n.tie) { nn.tie = true; delete n.tie; }
   n.t = cum;
+  adjustSlursInsert(flat + 1, 1);
   S.notes.splice(flat + 1, 0, nn);
   S.tieSel = null;
   S.sel = flat; S.selTo = null; S.graceSel = null; S.mSel = null;
@@ -4777,7 +5163,7 @@ function selectMeasure(mi, extend) {
   if (extend && S.mSel) S.mSel = [Math.min(mSelAnchor, mi), Math.max(mSelAnchor, mi)];
   else { mSelAnchor = mi; S.mSel = [mi, mi]; }
   const a = rs[S.mSel[0]], b = rs[S.mSel[1]];
-  S.graceSel = null; S.tieSel = null;
+  S.graceSel = null; S.tieSel = null; S.slurSel = null;
   if (a && b && a.start >= 0 && b.end >= a.start) { S.sel = a.start; S.selTo = b.end; }
   else { S.sel = -1; S.selTo = null; }
   renderAll();
@@ -4804,21 +5190,25 @@ function insertMeasure(after) {
     /* アウフタクトの前に入れる場合は、先にアウフタクトを通常小節化（頭に休符を補う）して整合を保つ。
        補う先（旧アウフタクト小節）の全長は、その小節の実効拍子で決める */
     const mtFull = tsTicksOf(prevailingAt(0).ts);
+    adjustSlursInsert(0, 2);
     S.notes.splice(0, 0, { p: null, t: mtFull - S.pickupTicks });
     S.pickupTicks = 0;
     S.notes.splice(0, 0, { p: null, t: insTicks(0) });
     insertPos = 0; newIdx = 0;
   } else if (!afterEff) {
     insertPos = startFlatOf(target);
+    adjustSlursInsert(insertPos, 1);
     S.notes.splice(insertPos, 0, { p: null, t: insTicks(target) });
     newIdx = target;
   } else {
     const rs = measureRanges();
     insertPos = (target >= rs.length - 1) ? S.notes.length : startFlatOf(target + 1);
+    adjustSlursInsert(insertPos, 1);
     S.notes.splice(insertPos, 0, { p: null, t: insTicks(target + 1) });
     newIdx = target + 1;
   }
   shiftModsOnInsert(newIdx); /* 変更マーカーは元の小節に付いたまま後ろへずらす */
+  shiftRepeatsOnInsert(newIdx); /* 反復記号も同じく追随させる */
   S.sel = insertPos; S.selTo = null; S.graceSel = null; S.tieSel = null;
   S.mSel = [newIdx, newIdx]; mSelAnchor = newIdx;
   renderAll();
@@ -4835,8 +5225,10 @@ function deleteSelectedMeasures() {
   const delEnd = (m1 >= rs.length - 1) ? S.notes.length : ((rs[m1 + 1] && rs[m1 + 1].start >= 0) ? rs[m1 + 1].start : S.notes.length);
   pushUndo();
   const hadPickup = (m0 === 0 && S.pickupTicks > 0);
+  if (delEnd > delStart) adjustSlursDelete(delStart, delEnd - 1);
   S.notes.splice(delStart, Math.max(0, delEnd - delStart));
   shiftModsOnDelete(m0, m1); /* 変更マーカーも小節の繰り上がりに追随させる */
+  shiftRepeatsOnDelete(m0, m1); /* 反復記号も同じく追随させる */
   if (hadPickup) S.pickupTicks = 0;
   S.mSel = null; S.graceSel = null; S.tieSel = null;
   S.sel = S.notes.length ? Math.min(delStart, S.notes.length - 1) : -1;
@@ -4936,6 +5328,13 @@ function onKeyDown(e) {
       return;
     case 'Delete': case 'Backspace':
       e.preventDefault();
+      if (S.slurSel !== null && S.slurSel !== undefined && S.slurs && S.slurs[S.slurSel]) {
+        S.slurs.splice(S.slurSel, 1);
+        S.slurSel = null;
+        renderAll();
+        setStatus('スラーを外しました');
+        return;
+      }
       if (S.tieSel) {
         const ts = S.tieSel;
         if (ts.cum === null || ts.cum === undefined) {
@@ -5114,6 +5513,27 @@ function wireEvents() {
       mpl.blur();
     });
   }
+  /* 1ページあたりの段数 */
+  const spp = $('sppSelect');
+  if (spp) {
+    spp.value = String(systemsPerPage);
+    spp.addEventListener('change', () => {
+      systemsPerPage = [0, 2, 3, 4, 5, 6, 8, 10].includes(+spp.value) ? +spp.value : 0;
+      try { localStorage.setItem('scoreapp.systemsPerPage', String(systemsPerPage)); } catch (err) {}
+      renderStaff();
+      spp.blur();
+    });
+  }
+  /* 反復記号（小節グループ側と範囲バー側の両方から） */
+  ['repStartBtn', 'repStartBtn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleRepeat('start'); e.currentTarget.blur(); }); });
+  ['repEndBtn', 'repEndBtn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleRepeat('end'); e.currentTarget.blur(); }); });
+  /* スラー（範囲バー） */
+  { const sb = $('rangeSlurBtn'); if (sb) sb.addEventListener('click', e => { toggleSlur(); e.currentTarget.blur(); }); }
+  /* 強弱記号 */
+  document.querySelectorAll('[data-dyn]').forEach(b =>
+    b.addEventListener('click', () => { toggleDyn(b.dataset.dyn); b.blur(); }));
+  /* フェルマータ */
+  { const fb = $('fermataBtn'); if (fb) fb.addEventListener('click', e => { toggleFermata(); e.currentTarget.blur(); }); }
   $('insMeasureBtn').addEventListener('click', () => insertMeasure(false));
   $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
   $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
@@ -5162,7 +5582,7 @@ function wireEvents() {
   $('clearBtn').addEventListener('click', () => {
     if (!S.notes.length) return;
     pushUndo();
-    S.notes = []; S.sel = -1; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null; S.useAlt = {}; S.pickupTicks = 0; S.chords = {}; S.mods = {};
+    S.notes = []; S.sel = -1; S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null; S.useAlt = {}; S.pickupTicks = 0; S.chords = {}; S.mods = {}; S.repeats = {}; S.slurs = [];
     renderAll();
   });
   document.querySelectorAll('#durRow [data-dur]').forEach(b =>
