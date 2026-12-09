@@ -1,0 +1,1 @@
+{"background_color":"#10151c","display":"standalone","icons":[{"sizes":"192x192","src":"icons/icon-192.png","type":"image/png"},{"sizes":"512x512","src":"icons/icon-512.png","type":"image/png"},{"sizes":"180x180","src":"icons/apple-touch-icon.png","type":"image/png"}],"name":"新HSK 単語リスニング","scope":"./","short_name":"単語リスニング","start_url":"./index.html","theme_color":"#10151c"}

@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>新HSK 単語リスニング</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="単語リスニング">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#10151c">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root{
+    --bg:#10151c; --panel:#171e28; --panel2:#1f2937; --line:#2b3648;
+    --ink:#e8eef5; --sub:#93a3b8; --accent:#34d399; --accent2:#4f9cf9;
+    --warn:#f0b429; --danger:#e5534b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif;
+    padding-bottom:118px;
+  }
+  .zh{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif}
+  header{
+    position:sticky; top:0; z-index:30; background:rgba(16,21,28,.94); backdrop-filter:blur(6px);
+    border-bottom:1px solid var(--line); padding:10px 14px;
+    display:flex; align-items:center; gap:10px;
+  }
+  header h1{font-size:17px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  button{
+    font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line);
+    border-radius:10px; padding:8px 12px; cursor:pointer;
+  }
+  button:active{transform:translateY(1px)}
+  button.on{border-color:var(--accent); color:var(--accent)}
+  button.primary{background:var(--accent); border-color:var(--accent); color:#06251b; font-weight:700}
+  button:disabled{opacity:.45; cursor:default}
+  .small{font-size:12px; color:var(--sub)}
+  main{max-width:760px; margin:0 auto; padding:12px 12px 0}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:12px}
+  /* トラック一覧 */
+  .trk{
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:11px 12px; margin-bottom:8px; cursor:pointer;
+  }
+  .trk.cur{border-color:var(--accent)}
+  .trk .no{font-weight:800; font-size:15px; min-width:52px}
+  .trk .meta{flex:1; min-width:0}
+  .trk .ttl{font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .trk .bar{height:4px; background:var(--panel2); border-radius:2px; margin-top:6px; overflow:hidden}
+  .trk .bar i{display:block; height:100%; background:var(--accent)}
+  .badge{font-size:11px; border:1px solid var(--line); border-radius:999px; padding:2px 8px; color:var(--sub); white-space:nowrap}
+  .badge.ok{color:var(--accent); border-color:var(--accent)}
+  .badge.done{color:#06251b; background:var(--accent); border-color:var(--accent); font-weight:700}
+  /* プレイヤー */
+  #playerView{display:none}
+  .seekwrap{padding:4px 2px 0}
+  input[type=range]{width:100%; accent-color:var(--accent); height:28px}
+  .times{display:flex; justify-content:space-between; font-size:12px; color:var(--sub); margin-top:-4px}
+  .controls{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:8px}
+  .controls button{border-radius:999px; padding:10px 12px; font-size:14px}
+  #playBtn{
+    width:68px; height:68px; border-radius:50%; font-size:26px;
+    background:var(--accent); border-color:var(--accent); color:#06251b;
+  }
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px}
+  .chips button{padding:6px 10px; font-size:13px; border-radius:999px}
+  .chips .lbl{font-size:12px; color:var(--sub); align-self:center; margin-right:2px}
+  select{font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:7px 8px}
+  /* 単語エントリ */
+  .ent{
+    width:100%; text-align:left; background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:10px 12px; margin-bottom:8px; cursor:pointer; display:block;
+  }
+  .ent.cur{border-color:var(--accent); background:#14251f}
+  .ent .w{font-size:21px; font-weight:700}
+  .ent .wp{font-size:13px; color:var(--accent); margin-left:8px}
+  .ent .g{font-size:14px; margin-top:2px}
+  .ent .e{font-size:14px; color:var(--ink); margin-top:6px}
+  .ent .ep{font-size:12px; color:var(--sub)}
+  .ent .tm{float:right; font-size:11px; color:var(--sub)}
+  /* 下部ミニプレイヤー */
+  #mini{
+    position:fixed; left:0; right:0; bottom:0; z-index:40;
+    background:rgba(23,30,40,.97); border-top:1px solid var(--line);
+    padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+    display:none; align-items:center; gap:10px;
+  }
+  #mini .info{flex:1; min-width:0; cursor:pointer}
+  #mini .t1{font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #mini .t2{font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #mini button{border-radius:50%; width:46px; height:46px; font-size:18px; flex:none}
+  #miniPlay{background:var(--accent); border-color:var(--accent); color:#06251b}
+  #mini .pbar{position:absolute; top:-1px; left:0; height:2px; background:var(--accent)}
+  .rowflex{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  a{color:var(--accent2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>新HSK 単語リスニング</h1>
+  <span class="small" id="impStat"></span>
+  <button id="importBtn">音声を取り込む</button>
+  <input type="file" id="filePick" accept="audio/*,.mp3,.m4a,.wav" multiple style="display:none">
+</header>
+
+<main>
+  <div id="libView">
+    <div class="card" id="resumeCard" style="display:none">
+      <div class="rowflex">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700" id="resumeTitle"></div>
+          <div class="small" id="resumeSub"></div>
+        </div>
+        <button class="primary" id="resumeBtn">続きを聞く</button>
+      </div>
+    </div>
+    <div class="card" id="howtoCard">
+      <div style="font-weight:700;margin-bottom:4px">使い方</div>
+      <div class="small" style="line-height:1.7">
+        「音声を取り込む」から、端末に保存した Track_001.mp3 〜 Track_057.mp3 を選んでください（iPhoneなら「ファイル」アプリ経由でGoogle Driveからも選べます）。取り込んだ音声はこの端末の中に保存されるので、次からは選ばなくて大丈夫です。散歩中は画面を消しても再生が続き、ロック画面やイヤホンからも操作できます。
+      </div>
+      <div class="small" id="storageInfo" style="margin-top:6px"></div>
+    </div>
+    <div id="trackList"></div>
+  </div>
+
+  <div id="playerView">
+    <div class="rowflex" style="margin-bottom:10px">
+      <button id="backBtn">← 一覧へ</button>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:800;font-size:16px" id="pvTitle"></div>
+        <div class="small" id="pvSub"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="seekwrap">
+        <input type="range" id="seek" min="0" max="1000" value="0">
+        <div class="times"><span id="curT">0:00</span><span id="nowEntry"></span><span id="durT">0:00</span></div>
+      </div>
+      <div class="controls">
+        <button id="prevEntBtn" title="前の単語へ">⏮ 単語</button>
+        <button id="back10Btn" title="10秒戻る">−10秒</button>
+        <button id="playBtn" title="再生／停止">▶</button>
+        <button id="fwd10Btn" title="10秒進む">+10秒</button>
+        <button id="nextEntBtn" title="次の単語へ">単語 ⏭</button>
+      </div>
+      <div class="chips" id="speedChips">
+        <span class="lbl">速度</span>
+      </div>
+      <div class="chips">
+        <span class="lbl">単語</span>
+        <button id="stopEntBtn">単語ごとに止める</button>
+        <span class="lbl">リピート</span>
+        <select id="repeatSel">
+          <option value="1">しない</option>
+          <option value="2">×2</option>
+          <option value="3">×3</option>
+          <option value="99">ずっと</option>
+        </select>
+        <span class="lbl">タイマー</span>
+        <select id="sleepSel">
+          <option value="0">なし</option>
+          <option value="15">15分</option>
+          <option value="30">30分</option>
+          <option value="45">45分</option>
+          <option value="60">60分</option>
+          <option value="-1">このトラックまで</option>
+        </select>
+      </div>
+      <div class="chips">
+        <button id="prevTrkBtn">前のトラック</button>
+        <button id="nextTrkBtn">次のトラック</button>
+        <button id="markDoneBtn">聞き終わったことにする</button>
+      </div>
+    </div>
+    <div id="entryList"></div>
+    <div class="small" id="noEntryMsg" style="display:none;padding:6px 2px">このトラックの文字起こしはまだ準備中です。音声だけ先に聞けます。</div>
+  </div>
+</main>
+
+<div id="mini">
+  <div class="pbar" id="miniBar" style="width:0%"></div>
+  <div class="info" id="miniInfo">
+    <div class="t1" id="miniTitle"></div>
+    <div class="t2" id="miniSub"></div>
+  </div>
+  <button id="miniPrev" title="前のトラック">⏮</button>
+  <button id="miniPlay" title="再生／停止">▶</button>
+  <button id="miniNext" title="次のトラック">⏭</button>
+</div>
+
+<audio id="au" preload="metadata"></audio>
+
+<script>
+'use strict';
+/* ================= データ ================= */
+let DATA = { tracks: [] };            /* data.json（タイトル・長さ・単語エントリ） */
+const byN = {};                        /* n -> track(data) */
+let imported = new Set();              /* 端末に取り込み済みのトラック番号 */
+let urls = {};                         /* n -> objectURL */
+
+/* ================= 永続化（設定・進捗） ================= */
+const LS_PROG = 'hsklisten.progress.v1';
+const LS_SET = 'hsklisten.settings.v1';
+let prog = {};
+try { prog = JSON.parse(localStorage.getItem(LS_PROG) || '{}'); } catch (e) { prog = {}; }
+let settings = { speed: 1, stopEnt: false, repeat: 1 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SET) || '{}')); } catch (e) {}
+function saveProg() { try { localStorage.setItem(LS_PROG, JSON.stringify(prog)); } catch (e) {} }
+function saveSet() { try { localStorage.setItem(LS_SET, JSON.stringify(settings)); } catch (e) {} }
+function progOf(n) { return prog[n] || (prog[n] = { pos: 0, done: false, last: 0 }); }
+
+/* ================= IndexedDB（音声の保存） ================= */
+let db = null;
+function openDB() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open('hsk-listen-db', 1);
+    rq.onupgradeneeded = () => { rq.result.createObjectStore('audio'); };
+    rq.onsuccess = () => { db = rq.result; res(); };
+    rq.onerror = () => rej(rq.error);
+  });
+}
+function idbPut(n, blob) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction('audio', 'readwrite');
+    tx.objectStore('audio').put(blob, n);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  });
+}
+function idbGet(n) {
+  return new Promise((res, rej) => {
+    const rq = db.transaction('audio', 'readonly').objectStore('audio').get(n);
+    rq.onsuccess = () => res(rq.result || null);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+function idbKeys() {
+  return new Promise((res, rej) => {
+    const rq = db.transaction('audio', 'readonly').objectStore('audio').getAllKeys();
+    rq.onsuccess = () => res(rq.result || []);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+
+/* ================= プレイヤー状態 ================= */
+const au = document.getElementById('au');
+let cur = null;              /* 現在のトラック番号 */
+let curEntry = -1;           /* 現在のエントリ index */
+let repeatLeft = 0;          /* 単語リピート残り */
+let sleepTimer = null;
+let seeking = false;
+
+const $ = id => document.getElementById(id);
+function fmt(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+function trackTitle(t) { return 'Track ' + String(t.n).padStart(3, '0') + (t.title ? '　' + t.title : ''); }
+
+async function urlFor(n) {
+  if (urls[n]) return urls[n];
+  const blob = await idbGet(n);
+  if (!blob) return null;
+  urls[n] = URL.createObjectURL(blob);
+  return urls[n];
+}
+
+/* ================= 一覧 ================= */
+function renderLibrary() {
+  const list = $('trackList');
+  list.innerHTML = '';
+  DATA.tracks.forEach(t => {
+    const p = prog[t.n] || { pos: 0, done: false };
+    const b = document.createElement('button');
+    b.className = 'trk' + (cur === t.n ? ' cur' : '');
+    const pct = t.duration ? Math.min(100, Math.round(100 * (p.pos || 0) / t.duration)) : 0;
+    b.innerHTML =
+      '<span class="no">' + String(t.n).padStart(3, '0') + '</span>' +
+      '<span class="meta"><span class="ttl">' + (t.title ? escapeHtml(t.title) : (t.entries && t.entries.length ? '（タイトルなし）' : '（タイトル準備中）')) + '</span>' +
+      '<span class="bar"><i style="width:' + (p.done ? 100 : pct) + '%"></i></span></span>' +
+      '<span class="small">' + fmt(t.duration) + '</span>' +
+      (p.done ? '<span class="badge done">済</span>'
+        : imported.has(t.n) ? '<span class="badge ok">取込済</span>'
+        : '<span class="badge">未取込</span>');
+    b.addEventListener('click', () => openTrack(t.n, true));
+    list.appendChild(b);
+  });
+  $('impStat').textContent = imported.size + ' / ' + DATA.tracks.length + ' 取込済';
+  /* 続きを聞くカード */
+  let lastN = null, lastTs = 0;
+  Object.keys(prog).forEach(k => { if (prog[k].last > lastTs && !prog[k].done) { lastTs = prog[k].last; lastN = +k; } });
+  if (lastN && byN[lastN] && imported.has(lastN)) {
+    $('resumeCard').style.display = '';
+    $('resumeTitle').textContent = trackTitle(byN[lastN]);
+    $('resumeSub').textContent = fmt(prog[lastN].pos) + ' から再開できます';
+    $('resumeBtn').onclick = () => openTrack(lastN, true);
+  } else {
+    $('resumeCard').style.display = 'none';
+  }
+  updateStorageInfo();
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+async function updateStorageInfo() {
+  const el = $('storageInfo');
+  if (navigator.storage && navigator.storage.estimate) {
+    try {
+      const e = await navigator.storage.estimate();
+      el.textContent = '端末内の使用量：約 ' + Math.round((e.usage || 0) / 1048576) + ' MB';
+    } catch (err) { el.textContent = ''; }
+  }
+}
+
+/* ================= トラックを開く ================= */
+async function openTrack(n, showPlayer) {
+  const t = byN[n];
+  if (!t) return;
+  if (!imported.has(n)) {
+    alert('このトラックはまだ取り込んでいません。「音声を取り込む」から Track_' + String(n).padStart(3, '0') + '.mp3 を選んでください。');
+    return;
+  }
+  const url = await urlFor(n);
+  if (!url) { alert('音声を読み出せませんでした。もう一度取り込んでください。'); return; }
+  cur = n; curEntry = -1; repeatLeft = 0;
+  au.src = url;
+  au.playbackRate = settings.speed;
+  const p = progOf(n);
+  const startAt = (p.pos > 0 && t.duration && p.pos < t.duration - 5) ? p.pos : 0;
+  const onMeta = () => {
+    au.removeEventListener('loadedmetadata', onMeta);
+    if (startAt) { try { au.currentTime = startAt; } catch (e) {} }
+  };
+  au.addEventListener('loadedmetadata', onMeta);
+  p.last = Date.now(); saveProg();
+  $('pvTitle').textContent = trackTitle(t);
+  $('pvSub').textContent = '長さ ' + fmt(t.duration) + (t.entries ? '　単語 ' + t.entries.length + ' 語' : '');
+  renderEntries();
+  renderMini();
+  if (showPlayer) {
+    $('libView').style.display = 'none';
+    $('playerView').style.display = '';
+    window.scrollTo(0, 0);
+  }
+  renderLibrary();
+}
+function showLibrary() {
+  $('playerView').style.display = 'none';
+  $('libView').style.display = '';
+  renderLibrary();
+}
+
+/* ================= エントリ表示 ================= */
+function renderEntries() {
+  const t = byN[cur];
+  const box = $('entryList');
+  box.innerHTML = '';
+  const ents = (t && t.entries) || [];
+  $('noEntryMsg').style.display = ents.length ? 'none' : '';
+  ents.forEach((e, i) => {
+    const b = document.createElement('button');
+    b.className = 'ent' + (i === curEntry ? ' cur' : '');
+    b.id = 'ent' + i;
+    b.innerHTML =
+      '<span class="tm">' + fmt(e.t) + '</span>' +
+      '<span class="w zh" lang="zh-CN">' + escapeHtml(e.w) + '</span>' +
+      (e.wp ? '<span class="wp zh" lang="zh-CN">' + escapeHtml(e.wp) + '</span>' : '') +
+      (e.g ? '<div class="g">' + escapeHtml(e.g) + '</div>' : '') +
+      (e.e ? '<div class="e zh" lang="zh-CN">' + escapeHtml(e.e) + '</div>' : '') +
+      (e.ep ? '<div class="ep zh" lang="zh-CN">' + escapeHtml(e.ep) + '</div>' : '');
+    b.addEventListener('click', () => playEntry(i, true));
+    box.appendChild(b);
+  });
+}
+function entryIndexAt(time) {
+  const t = byN[cur];
+  if (!t || !t.entries || !t.entries.length) return -1;
+  let idx = -1;
+  for (let i = 0; i < t.entries.length; i++) {
+    if (t.entries[i].t <= time + 0.05) idx = i; else break;
+  }
+  return idx;
+}
+function setCurEntry(i, scroll) {
+  if (i === curEntry) return;
+  const prev = $('ent' + curEntry);
+  if (prev) prev.classList.remove('cur');
+  curEntry = i;
+  repeatLeft = 0;
+  const el = $('ent' + i);
+  if (el) {
+    el.classList.add('cur');
+    if (scroll && !$('playerView').hidden) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  const t = byN[cur];
+  $('nowEntry').textContent = (t && t.entries && i >= 0) ? (i + 1) + ' / ' + t.entries.length + ' 語目' : '';
+}
+function playEntry(i, fromTap) {
+  const t = byN[cur];
+  if (!t || !t.entries || !t.entries[i]) return;
+  setCurEntry(i, false);
+  repeatLeft = (settings.repeat || 1) - 1;
+  try { au.currentTime = t.entries[i].t; } catch (e) {}
+  au.play();
+  if (fromTap) { const el = $('ent' + i); if (el) el.scrollIntoView({ block: 'nearest' }); }
+}
+function entryEnd(i) {
+  const t = byN[cur];
+  if (!t || !t.entries || !t.entries[i]) return null;
+  return (t.entries[i].te != null) ? t.entries[i].te : (t.duration || 0);
+}
+
+/* ================= 再生制御 ================= */
+function togglePlay() {
+  if (cur === null) {
+    const first = DATA.tracks.find(t => imported.has(t.n));
+    if (first) { openTrack(first.n, false).then(() => au.play()); }
+    return;
+  }
+  if (au.paused) au.play(); else au.pause();
+}
+function stepEntry(d) {
+  const t = byN[cur];
+  if (!t || !t.entries || !t.entries.length) { stepTrack(d); return; }
+  let i = curEntry;
+  if (i < 0) i = entryIndexAt(au.currentTime);
+  if (d > 0) i = Math.min(t.entries.length - 1, i + 1);
+  else {
+    /* 単語の途中で押したら、その単語の頭に戻る */
+    if (i >= 0 && au.currentTime - t.entries[i].t > 1.2) { playEntry(i, false); return; }
+    i = Math.max(0, i - 1);
+  }
+  playEntry(i, false);
+}
+async function stepTrack(d) {
+  if (cur === null) return;
+  const idx = DATA.tracks.findIndex(t => t.n === cur);
+  for (let j = idx + d; j >= 0 && j < DATA.tracks.length; j += d) {
+    if (imported.has(DATA.tracks[j].n)) {
+      const wasPlaying = !au.paused;
+      await openTrack(DATA.tracks[j].n, false);
+      if (wasPlaying) au.play();
+      return;
+    }
+  }
+}
+function setSleep(v) {
+  if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
+  if (v > 0) sleepTimer = setTimeout(() => { au.pause(); }, v * 60 * 1000);
+}
+function renderMini() {
+  const t = byN[cur];
+  $('mini').style.display = t ? 'flex' : 'none';
+  if (!t) return;
+  $('miniTitle').textContent = trackTitle(t);
+  $('miniSub').textContent = fmt(au.currentTime) + ' / ' + fmt(t.duration);
+  const icon = au.paused ? '▶' : '⏸';
+  $('miniPlay').textContent = icon;
+  $('playBtn').textContent = icon;
+}
+
+/* ================= 音声イベント ================= */
+au.addEventListener('play', () => { renderMini(); syncMediaSession(); });
+au.addEventListener('pause', () => {
+  renderMini();
+  if (cur !== null) { const p = progOf(cur); p.pos = au.currentTime; saveProg(); }
+});
+au.addEventListener('loadedmetadata', () => {
+  $('durT').textContent = fmt(au.duration);
+  renderMini();
+});
+au.addEventListener('timeupdate', () => {
+  if (cur === null) return;
+  const t = byN[cur];
+  if (!seeking && au.duration) $('seek').value = String(Math.round(1000 * au.currentTime / au.duration));
+  $('curT').textContent = fmt(au.currentTime);
+  $('miniBar').style.width = (au.duration ? (100 * au.currentTime / au.duration) : 0) + '%';
+  $('miniSub').textContent = fmt(au.currentTime) + ' / ' + fmt(t ? t.duration : au.duration);
+  /* エントリ追随 */
+  const idx = entryIndexAt(au.currentTime);
+  if (idx !== curEntry) setCurEntry(idx, true);
+  /* 単語ごとに止める／リピート */
+  if (curEntry >= 0 && (settings.stopEnt || repeatLeft > 0 || settings.repeat > 1)) {
+    const te = entryEnd(curEntry);
+    if (te !== null && au.currentTime >= te) {
+      if (repeatLeft > 0) {
+        repeatLeft--;
+        try { au.currentTime = t.entries[curEntry].t; } catch (e) {}
+      } else if (settings.stopEnt) {
+        au.pause();
+      }
+    }
+  }
+  /* 進捗保存（5秒ごと） */
+  const p = progOf(cur);
+  if (Math.abs((p.pos || 0) - au.currentTime) > 5) { p.pos = au.currentTime; p.last = Date.now(); saveProg(); }
+  if ('mediaSession' in navigator && navigator.mediaSession.setPositionState && au.duration) {
+    try {
+      navigator.mediaSession.setPositionState({ duration: au.duration, playbackRate: au.playbackRate, position: Math.min(au.currentTime, au.duration) });
+    } catch (e) {}
+  }
+});
+au.addEventListener('ended', () => {
+  if (cur === null) return;
+  const p = progOf(cur);
+  p.done = true; p.pos = 0; saveProg();
+  if (+$('sleepSel').value === -1) { renderLibrary(); return; }
+  stepTrack(1).then(() => { au.play(); });
+});
+
+/* ================= Media Session（ロック画面・イヤホン操作） ================= */
+function syncMediaSession() {
+  if (!('mediaSession' in navigator) || cur === null) return;
+  const t = byN[cur];
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: trackTitle(t),
+    artist: '新HSK1-4級 単語音声',
+    album: '新HSK 単語リスニング',
+  });
+}
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler('play', () => au.play());
+  ms.setActionHandler('pause', () => au.pause());
+  ms.setActionHandler('seekbackward', () => { au.currentTime = Math.max(0, au.currentTime - 10); });
+  ms.setActionHandler('seekforward', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
+  ms.setActionHandler('previoustrack', () => stepTrack(-1));
+  ms.setActionHandler('nexttrack', () => stepTrack(1));
+  ms.setActionHandler('seekto', d => { if (d.seekTime != null) au.currentTime = d.seekTime; });
+}
+
+/* ================= UIイベント ================= */
+$('playBtn').addEventListener('click', togglePlay);
+$('miniPlay').addEventListener('click', togglePlay);
+$('miniPrev').addEventListener('click', () => stepTrack(-1));
+$('miniNext').addEventListener('click', () => stepTrack(1));
+$('miniInfo').addEventListener('click', () => { if (cur !== null) { $('libView').style.display = 'none'; $('playerView').style.display = ''; window.scrollTo(0, 0); } });
+$('backBtn').addEventListener('click', showLibrary);
+$('back10Btn').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 10); });
+$('fwd10Btn').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
+$('prevEntBtn').addEventListener('click', () => stepEntry(-1));
+$('nextEntBtn').addEventListener('click', () => stepEntry(1));
+$('prevTrkBtn').addEventListener('click', () => stepTrack(-1));
+$('nextTrkBtn').addEventListener('click', () => stepTrack(1));
+$('markDoneBtn').addEventListener('click', () => {
+  if (cur === null) return;
+  const p = progOf(cur); p.done = true; p.pos = 0; saveProg(); renderLibrary();
+  alert('Track ' + String(cur).padStart(3, '0') + ' を聞き終わったことにしました。');
+});
+$('seek').addEventListener('input', () => {
+  seeking = true;
+  if (au.duration) $('curT').textContent = fmt(au.duration * $('seek').value / 1000);
+});
+$('seek').addEventListener('change', () => {
+  if (au.duration) au.currentTime = au.duration * $('seek').value / 1000;
+  seeking = false;
+});
+(function buildSpeed() {
+  const box = $('speedChips');
+  [0.75, 1, 1.25, 1.5, 1.75, 2].forEach(v => {
+    const b = document.createElement('button');
+    b.textContent = '×' + v;
+    if (v === settings.speed) b.className = 'on';
+    b.addEventListener('click', () => {
+      settings.speed = v; saveSet();
+      au.playbackRate = v;
+      box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    });
+    box.appendChild(b);
+  });
+})();
+$('stopEntBtn').classList.toggle('on', !!settings.stopEnt);
+$('stopEntBtn').addEventListener('click', () => {
+  settings.stopEnt = !settings.stopEnt; saveSet();
+  $('stopEntBtn').classList.toggle('on', settings.stopEnt);
+});
+$('repeatSel').value = String(settings.repeat || 1);
+$('repeatSel').addEventListener('change', () => {
+  settings.repeat = +$('repeatSel').value; saveSet();
+  repeatLeft = 0;
+});
+$('sleepSel').addEventListener('change', () => setSleep(+$('sleepSel').value));
+
+/* ================= 取り込み ================= */
+$('importBtn').addEventListener('click', () => $('filePick').click());
+$('filePick').addEventListener('change', async ev => {
+  const files = Array.from(ev.target.files || []);
+  ev.target.value = '';
+  if (!files.length) return;
+  let ok = 0, unknown = [];
+  for (const f of files) {
+    const m = f.name.match(/Track_(\d+)\.mp3/i) || f.name.match(/(\d{1,3})\.(mp3|m4a|wav)$/i);
+    if (!m) { unknown.push(f.name); continue; }
+    const n = +m[1];
+    if (!byN[n]) { unknown.push(f.name); continue; }
+    await idbPut(n, f);
+    imported.add(n);
+    if (urls[n]) { URL.revokeObjectURL(urls[n]); delete urls[n]; }
+    ok++;
+  }
+  renderLibrary();
+  let msg = ok + ' 件の音声を取り込みました（合計 ' + imported.size + ' / ' + DATA.tracks.length + '）。';
+  if (unknown.length) msg += '\n対応するトラックが分からなかったファイル：' + unknown.slice(0, 5).join('、') + (unknown.length > 5 ? ' ほか' : '');
+  alert(msg);
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
+});
+
+/* ================= 初期化 ================= */
+(async function init() {
+  try {
+    const r = await fetch('data.json', { cache: 'no-cache' });
+    if (r.ok) DATA = await r.json();
+  } catch (e) {}
+  DATA.tracks.sort((a, b) => a.n - b.n);
+  DATA.tracks.forEach(t => { byN[t.n] = t; });
+  await openDB();
+  (await idbKeys()).forEach(k => imported.add(+k));
+  renderLibrary();
+})();
+</script>
+</body>
+</html>
