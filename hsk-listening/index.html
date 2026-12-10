@@ -261,7 +261,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '2026-12-10-r9';
+const APP_VERSION = '2026-12-10-r10';
 /* アプリ化（スタンドアロン）では古いページが残りやすいので、新版があれば自動で読み直す */
 (async () => {
   try {
@@ -515,6 +515,13 @@ async function openItem(item, showPlayer) {
   $('pvSub').textContent = '長さ ' + fmt(item.duration) + (item.entries.length ? '　単語 ' + item.entries.length + ' 語' : '') + (startAt > 0 ? '　前回の続き ' + fmt(startAt) + ' から' : '');
   lastTickPos = null;
   renderEntries();
+  /* トラック切替直後は timeupdate が来るまで時刻表示が前のトラックのまま残るので、ここで初期化する */
+  $('curT').textContent = fmt(startAt);
+  $('durT').textContent = fmt(item.duration || 0);
+  $('nowEntry').textContent = '';
+  const sk0 = $('seek');
+  sk0.value = item.duration ? Math.round(startAt / item.duration * 1000) : 0;
+  sk0.style.setProperty('--fill', (sk0.value / 10) + '%');
   updateNowCard(item.entries[0] || null);
   renderMini();
   if (showPlayer) {
