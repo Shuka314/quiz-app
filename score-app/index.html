@@ -1445,7 +1445,7 @@ const OC_POS = [
   [159.5, 80.5, 8], [114, 129, 8], [178.2, 98.1, 8], [161, 112.9, 8],
   [146.8, 126.8, 8], [132.5, 145, 6.5], [143, 161, 4.5], [199.4, 83.9, 8]
 ];
-const OC_BODY = '""" + body_path + """';
+const OC_BODY = 'M 263,41 L 249,35 L 140,59 L 86,79 L 55,95 L 31,115 L 20,133 L 20,148 L 28,158 L 59,170 L 72,181 L 80,197 L 85,229 L 134,242 L 139,237 L 143,191 L 162,151 L 202,106 L 262,64 Z';
 function ocHole(cx, cy, r, state) {
   if (state === '●') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#263238" stroke="#263238" stroke-width="3"/>';
   let s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#ffffff" stroke="#263238" stroke-width="5"/>';
@@ -1884,16 +1884,21 @@ function renderStaff() {
       under.appendChild(d);
       sysAnnos.push({ d, nx });
     });
-    /* オカリナの図は幅があるので、16分音符など密集した所では隣の音までの
-       幅に合わせて縮小する（重なって読めなくなるのを防ぐ） */
-    if (S.instrument === 'ocarina' && S.showFx) {
-      sysAnnos.forEach((a, i) => {
-        const avail = (i + 1 < sysAnnos.length) ? (sysAnnos[i + 1].nx - a.nx) : 100;
-        const sc = Math.max(0.3, Math.min(1, avail / 100));
-        if (sc >= 1) return;
-        const svg = a.d.querySelector('.fx svg');
-        if (svg) { svg.setAttribute('width', Math.round(94 * sc)); svg.setAttribute('height', Math.round(72 * sc)); }
+    /* オカリナの図は幅94pxあるので、密集した段では縮小せず、図の置き場所を
+       縦にずらして（段違い）フルサイズのまま重ならないようにする。
+       縮小すると孔が潰れて読めないため、この方式にした（2026-12-10 涼馬くんの指摘） */
+    if (S.instrument === 'ocarina' && S.showFx && sysAnnos.length) {
+      const levelLastX = [];
+      let maxLevel = 0;
+      sysAnnos.forEach(a => {
+        let lv = 0;
+        while (lv < levelLastX.length && a.nx - levelLastX[lv] < 100) lv++;
+        if (lv >= 4) { lv = 0; for (let k = 1; k < levelLastX.length; k++) if (levelLastX[k] < levelLastX[lv]) lv = k; }
+        levelLastX[lv] = a.nx;
+        if (lv > maxLevel) maxLevel = lv;
+        if (lv > 0) { const fx = a.d.querySelector('.fx'); if (fx) fx.style.marginTop = (lv * 76) + 'px'; }
       });
+      if (maxLevel > 0) under.style.height = (underHeight() + maxLevel * 76) + 'px';
     }
     staffDiv.addEventListener('pointerdown', ev => {
       if (S.inputMode) { staffClickInput(ev, staffDiv, sysStaves, sysPieces); return; }
