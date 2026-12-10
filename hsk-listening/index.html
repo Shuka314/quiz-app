@@ -97,14 +97,19 @@
   .now-w{font-size:46px; font-weight:800; line-height:1.25}
   .now-wp{font-size:17px; color:var(--accent); margin-top:4px}
   .now-g{font-size:18px; margin-top:8px}
-  .now-e{font-size:15px; margin-top:12px; line-height:1.7; max-height:180px; overflow-y:auto}
-  .now-ep{font-size:12px; color:var(--sub); margin-top:4px; line-height:1.6; max-height:120px; overflow-y:auto}
+  /* 例文は1文ずつ行を分けて表示する */
+  #nowEx{margin-top:14px; max-height:280px; overflow-y:auto}
+  #nowEx .ex{margin-bottom:12px}
+  #nowEx .ex:last-child{margin-bottom:0}
+  #nowEx .e{font-size:15px; line-height:1.7}
+  #nowEx .ep{font-size:12px; color:var(--sub); margin-top:2px; line-height:1.6}
   .trk .pos{display:block; font-size:11px; color:var(--sub); margin-top:2px}
   #backBtn{display:inline-flex; align-items:center; gap:3px; flex:none}
   .ent .wp{font-size:13px; color:var(--accent); margin-left:8px}
   .ent .g{font-size:14px; margin-top:2px}
-  .ent .e{font-size:14px; color:var(--ink); margin-top:6px}
-  .ent .ep{font-size:12px; color:var(--sub)}
+  .ent .ex{margin-top:8px}
+  .ent .ex .e{font-size:14px; color:var(--ink); line-height:1.65}
+  .ent .ex .ep{font-size:12px; color:var(--sub); margin-top:1px}
   .ent .tm{float:right; font-size:11px; color:var(--sub)}
   /* 下部ミニプレイヤー */
   #mini{
@@ -202,8 +207,7 @@
       <div class="now-w zh" id="nowW" lang="zh-CN"></div>
       <div class="now-wp zh" id="nowWp" lang="zh-CN"></div>
       <div class="now-g" id="nowG"></div>
-      <div class="now-e zh" id="nowE" lang="zh-CN"></div>
-      <div class="now-ep zh" id="nowEp" lang="zh-CN"></div>
+      <div id="nowEx"></div>
     </div>
     <div class="card">
       <div class="seekwrap">
@@ -258,7 +262,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '2026-12-10-r7';
+const APP_VERSION = '2026-12-10-r8';
 /* アプリ化（スタンドアロン）では古いページが残りやすいので、新版があれば自動で読み直す */
 (async () => {
   try {
@@ -544,26 +548,34 @@ function renderEntries() {
       '<span class="w zh" lang="zh-CN">' + escapeHtml(e.w) + '</span>' +
       (e.wp ? '<span class="wp zh" lang="zh-CN">' + escapeHtml(e.wp) + '</span>' : '') +
       (e.g ? '<div class="g">' + escapeHtml(e.g) + '</div>' : '') +
-      (e.e ? '<div class="e zh" lang="zh-CN">' + escapeHtml(e.e) + '</div>' : '') +
-      (e.ep ? '<div class="ep zh" lang="zh-CN">' + escapeHtml(e.ep) + '</div>' : '');
+      exHtml(e);
     b.addEventListener('click', () => playEntry(i, true));
     box.appendChild(b);
   });
+}
+/* 例文は1文ずつブロックに分け、各文の下にその文のピンインを置く */
+function exHtml(e) {
+  if (!e || !e.e) return '';
+  const es = e.e.split(' ／ ').filter(x => x);
+  const ps = (e.ep || '').split(' / ');
+  return es.map((s, i) =>
+    '<div class="ex"><div class="e zh" lang="zh-CN">' + escapeHtml(s) + '</div>' +
+    (ps[i] ? '<div class="ep zh" lang="zh-CN">' + escapeHtml(ps[i]) + '</div>' : '') + '</div>'
+  ).join('');
 }
 function updateNowCard(e) {
   const card = $('nowCard');
   const has = !!(curItem && curItem.entries.length);
   if (!has) { card.style.display = 'none'; return; }
   card.style.display = '';
-  const w = e ? e.w : '', wp = e ? (e.wp || '') : '', g = e ? (e.g || '') : '', ex = e ? (e.e || '') : '', ep = e ? (e.ep || '') : '';
+  const w = e ? e.w : '', wp = e ? (e.wp || '') : '', g = e ? (e.g || '') : '';
   const nw = $('nowW');
   nw.textContent = w;
   /* 長い語句のときは文字を小さくして収める */
   nw.style.fontSize = w.length <= 2 ? '46px' : w.length <= 4 ? '40px' : w.length <= 8 ? '30px' : '22px';
   $('nowWp').textContent = wp;
   $('nowG').textContent = g;
-  $('nowE').textContent = ex;
-  $('nowEp').textContent = ep;
+  $('nowEx').innerHTML = exHtml(e);
 }
 function entryIndexAt(time) {
   if (!curItem || !curItem.entries.length) return -1;
