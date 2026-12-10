@@ -22,7 +22,7 @@
   body{
     background:var(--bg); color:var(--ink);
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif;
-    padding-bottom:calc(150px + env(safe-area-inset-bottom));
+    padding-bottom:calc(196px + env(safe-area-inset-bottom));
   }
   .zh{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif}
   header{
@@ -70,7 +70,8 @@
   input[type=range]::-moz-range-progress{height:4px; border-radius:2px; background:var(--accent)}
   input[type=range]::-moz-range-thumb{width:12px; height:12px; border-radius:50%; background:var(--accent); border:2px solid #0b3d2a}
   .times{display:flex; justify-content:space-between; font-size:12px; color:var(--sub); margin-top:-2px}
-  .controls{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:8px}
+  .controls{display:grid; grid-template-columns:1fr 1fr auto 1fr 1fr; align-items:center; gap:6px; margin-top:8px}
+  .controls button{justify-self:center}
   .controls button{display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:999px; padding:10px 12px; font-size:14px}
   .controls button svg{width:20px; height:20px; display:block}
   #playBtn{
@@ -88,7 +89,16 @@
     border-radius:12px; padding:10px 12px; margin-bottom:8px; cursor:pointer; display:block;
   }
   .ent.cur{border-color:var(--accent); background:#14251f}
-  .ent .w{font-size:21px; font-weight:700}
+  .ent .w{font-size:24px; font-weight:700}
+  /* 再生中の単語（大きく中央に） */
+  #nowCard{text-align:center; padding:22px 16px}
+  .now-w{font-size:46px; font-weight:800; line-height:1.25}
+  .now-wp{font-size:17px; color:var(--accent); margin-top:4px}
+  .now-g{font-size:18px; margin-top:8px}
+  .now-e{font-size:15px; margin-top:12px; line-height:1.7; max-height:180px; overflow-y:auto}
+  .now-ep{font-size:12px; color:var(--sub); margin-top:4px; line-height:1.6; max-height:120px; overflow-y:auto}
+  .trk .pos{display:block; font-size:11px; color:var(--sub); margin-top:2px}
+  #backBtn{display:inline-flex; align-items:center; gap:3px; flex:none}
   .ent .wp{font-size:13px; color:var(--accent); margin-left:8px}
   .ent .g{font-size:14px; margin-top:2px}
   .ent .e{font-size:14px; color:var(--ink); margin-top:6px}
@@ -105,9 +115,11 @@
   #mini .seekrow input[type=range]{height:22px; flex:1}
   #mini .mtime{font-size:11px; color:var(--sub); white-space:nowrap; font-variant-numeric:tabular-nums}
   #mini .minirow{display:flex; align-items:center; gap:8px}
+  #mini .ctlrow{display:grid; grid-template-columns:1fr 1fr auto 1fr 1fr; align-items:center; gap:6px; margin-top:2px}
+  #mini .ctlrow button{justify-self:center}
   #mini .info{flex:1; min-width:0; cursor:pointer}
-  #mini .t1{font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  #mini .t2{font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #mini .t1{font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #mini .t2{font-size:12.5px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   #mini button{border-radius:50%; width:44px; height:44px; flex:none; display:flex; align-items:center; justify-content:center; padding:0}
   #mini button svg{width:20px; height:20px; display:block}
   #miniPlay{background:var(--accent); border-color:var(--accent); color:#06251b}
@@ -126,6 +138,13 @@
 
 <main>
   <div id="libView">
+    <div class="card" id="statCard">
+      <div class="rowflex" style="justify-content:space-between">
+        <div><div class="small">今日の再生</div><div style="font-weight:800;font-size:18px" id="statToday">0秒</div></div>
+        <div><div class="small">通算</div><div style="font-weight:800;font-size:18px" id="statTotal">0秒</div></div>
+        <div><div class="small">聞き終わったトラック</div><div style="font-weight:800;font-size:18px" id="statDone">0 / 57</div></div>
+      </div>
+    </div>
     <div class="card" id="resumeCard" style="display:none">
       <div class="rowflex">
         <div style="flex:1;min-width:0">
@@ -136,8 +155,9 @@
       </div>
     </div>
     <div class="card" id="howtoCard">
-      <div style="font-weight:700;margin-bottom:4px">使い方</div>
-      <div class="small" style="line-height:1.7">
+      <details id="howtoDet">
+      <summary style="font-weight:700;cursor:pointer">使い方・音声の取り込み</summary>
+      <div class="small" style="line-height:1.7;margin-top:6px">
         「音声を取り込む」から音声ファイルを選んでください。Track_001.mp3 〜 Track_057.mp3 は新HSKのトラックとして並び、それ以外の音声ファイルも「追加した音源」として取り込めます（iPhoneなら「ファイル」アプリ経由でGoogle Driveからも選べます）。取り込んだ音声はこの端末の中に保存されるので、次からは選ばなくて大丈夫です。散歩中は画面を消しても再生が続き、ロック画面やイヤホンからも操作できます。
       </div>
       <div class="small" id="storageInfo" style="margin-top:6px"></div>
@@ -149,7 +169,7 @@
           新HSKの57トラックは、非公開のGitHub置き場（app-data）から自動で取り込めます。最初に1回だけ、クイズアプリ・単語帳と同じGitHubトークンの設定が必要です。
         </div>
         <div class="small" id="ghProg" style="margin-top:4px"></div>
-        <details style="margin-top:6px">
+        <details id="ghTokenDet" style="margin-top:6px">
           <summary class="small">GitHubトークンの設定</summary>
           <div class="rowflex" style="margin-top:8px">
             <input type="password" id="ghTokenIn" placeholder="ghp_… または github_pat_…" autocomplete="off"
@@ -159,6 +179,7 @@
           <div class="small" style="margin-top:4px">トークンはこの端末の中にだけ保存されます。</div>
         </details>
       </div>
+      </details>
     </div>
     <div id="trackList"></div>
     <h3 class="sec" id="userSec" style="display:none">追加した音源</h3>
@@ -167,7 +188,7 @@
 
   <div id="playerView">
     <div class="rowflex" style="margin-bottom:10px">
-      <button id="backBtn">← 一覧へ</button>
+      <button id="backBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span>一覧へ</span></button>
       <div style="flex:1;min-width:0">
         <div style="font-weight:800;font-size:16px" id="pvTitle"></div>
         <div class="small" id="pvSub"></div>
@@ -214,8 +235,16 @@
         <button id="markDoneBtn">聞き終わったことにする</button>
       </div>
     </div>
+    <div class="card" id="nowCard">
+      <div class="now-w zh" id="nowW" lang="zh-CN"></div>
+      <div class="now-wp zh" id="nowWp" lang="zh-CN"></div>
+      <div class="now-g" id="nowG"></div>
+      <div class="now-e zh" id="nowE" lang="zh-CN"></div>
+      <div class="now-ep zh" id="nowEp" lang="zh-CN"></div>
+    </div>
     <div id="entryList"></div>
     <div class="small" id="noEntryMsg" style="display:none;padding:6px 2px">この音源には単語データがありません。音声だけ聞けます。</div>
+    <button id="backBtn2" style="width:100%;margin:2px 0 14px;padding:12px;display:flex;align-items:center;justify-content:center;gap:4px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span>一覧へ戻る</span></button>
   </div>
 </main>
 
@@ -229,9 +258,12 @@
       <div class="t1" id="miniTitle"></div>
       <div class="t2" id="miniSub"></div>
     </div>
+  </div>
+  <div class="ctlrow">
     <button id="miniPrev" title="前のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg></button>
     <button id="miniBack3" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12.5" y="16.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
     <button id="miniPlay" title="再生／停止"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="miniFwd10" title="10秒進む"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="11.5" y="16.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text></svg></button>
     <button id="miniNext" title="次のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
   </div>
 </div>
@@ -254,6 +286,29 @@ let urls = {};                  /* id -> objectURL */
 const LS_PROG = 'hsklisten.progress.v1';
 const LS_SET = 'hsklisten.settings.v1';
 const LS_USER = 'hsklisten.userfiles.v1';
+const LS_STATS = 'hsklisten.stats.v1';   // { 'YYYY-MM-DD': 再生した秒数 }
+let stats = {};
+try { stats = JSON.parse(localStorage.getItem(LS_STATS) || '{}'); } catch (e) { stats = {}; }
+let statSaveAt = 0;
+function saveStats() { try { localStorage.setItem(LS_STATS, JSON.stringify(stats)); } catch (e) {} }
+function fmtDur(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  if (sec < 60) return sec + '秒';
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m + '分';
+  return Math.floor(m / 60) + '時間' + (m % 60 ? (m % 60) + '分' : '');
+}
+function renderStats() {
+  const today = stats[todayStr()] || 0;
+  let total = 0;
+  Object.keys(stats).forEach(k => { total += stats[k] || 0; });
+  let done = 0;
+  DATA.tracks.forEach(t => { const p = prog['h' + t.n]; if (p && p.done) done++; });
+  const et = $('statToday'), tt = $('statTotal'), dt = $('statDone');
+  if (et) et.textContent = fmtDur(today);
+  if (tt) tt.textContent = fmtDur(total);
+  if (dt) dt.textContent = done + ' / ' + DATA.tracks.length;
+}
 let prog = {};
 try { prog = JSON.parse(localStorage.getItem(LS_PROG) || '{}'); } catch (e) { prog = {}; }
 /* 初版（数値キー）の進捗を 'h'+n キーへ移す */
@@ -327,6 +382,7 @@ const au = document.getElementById('au');
 let curItem = null;
 let curEntry = -1;
 let repeatLeft = 0;
+let lastTickPos = null;   /* 再生時間の集計用：直前の再生位置 */
 let sleepTimer = null;
 let seeking = false;
 let miniSeeking = false;
@@ -337,6 +393,10 @@ const $ = id => document.getElementById(id);
 function fmt(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+function todayStr() {
+  const t = new Date();
+  return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
 }
 function trackTitle(t) { return 'Track ' + String(t.n).padStart(3, '0') + (t.title ? '　' + t.title : ''); }
 function escapeHtml(s) {
@@ -363,6 +423,7 @@ function renderLibrary() {
     b.innerHTML =
       '<span class="no">' + String(t.n).padStart(3, '0') + '</span>' +
       '<span class="meta"><span class="ttl">' + (t.title ? escapeHtml(t.title) : (t.entries && t.entries.length ? '（タイトルなし）' : '（タイトル準備中）')) + '</span>' +
+      ((p.pos || 0) > 5 && !p.done ? '<span class="pos">続き ' + fmt(p.pos) + ' / ' + fmt(t.duration) + '</span>' : '') +
       '<span class="bar"><i style="width:' + (p.done ? 100 : pct) + '%"></i></span></span>' +
       '<span class="small">' + fmt(t.duration) + '</span>' +
       (p.done ? '<span class="badge done">済</span>'
@@ -402,6 +463,7 @@ function renderLibrary() {
     ulist.appendChild(row);
   });
   $('impStat').textContent = imported.size + ' / ' + DATA.tracks.length + ' 取込済';
+  renderStats();
   /* 続きを聞くカード */
   let lastItem = null, lastTs = 0;
   allItems().forEach(it => {
@@ -448,8 +510,10 @@ async function openItem(item, showPlayer) {
   au.addEventListener('loadedmetadata', onMeta);
   p.last = Date.now(); saveProg();
   $('pvTitle').textContent = item.title;
-  $('pvSub').textContent = '長さ ' + fmt(item.duration) + (item.entries.length ? '　単語 ' + item.entries.length + ' 語' : '');
+  $('pvSub').textContent = '長さ ' + fmt(item.duration) + (item.entries.length ? '　単語 ' + item.entries.length + ' 語' : '') + (startAt > 0 ? '　前回の続き ' + fmt(startAt) + ' から' : '');
+  lastTickPos = null;
   renderEntries();
+  updateNowCard(item.entries[0] || null);
   renderMini();
   if (showPlayer) {
     $('libView').style.display = 'none';
@@ -485,6 +549,16 @@ function renderEntries() {
     box.appendChild(b);
   });
 }
+function updateNowCard(e) {
+  const card = $('nowCard');
+  if (!curItem || !curItem.entries.length) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  $('nowW').textContent = e ? e.w : '';
+  $('nowWp').textContent = e ? (e.wp || '') : '';
+  $('nowG').textContent = e ? (e.g || '') : '';
+  $('nowE').textContent = e ? (e.e || '') : '';
+  $('nowEp').textContent = e ? (e.ep || '') : '';
+}
 function entryIndexAt(time) {
   if (!curItem || !curItem.entries.length) return -1;
   let idx = -1;
@@ -519,6 +593,7 @@ function setCurEntry(i, scroll) {
   $('nowEntry').textContent = (curItem && curItem.entries.length && i >= 0) ? (i + 1) + ' / ' + curItem.entries.length + ' 語目' : '';
   const e = (curItem && i >= 0) ? curItem.entries[i] : null;
   $('miniSub').textContent = e ? (e.w + (e.g ? '　' + e.g : '')) : '';
+  if (curItem && curItem.entries.length) updateNowCard(e || curItem.entries[0]);
 }
 function playEntry(i, fromTap) {
   if (!curItem || !curItem.entries[i]) return;
@@ -583,8 +658,10 @@ function renderMini() {
 au.addEventListener('play', () => { renderMini(); syncMediaSession(); });
 au.addEventListener('pause', () => {
   renderMini();
+  saveStats(); renderStats();
   if (curItem) { const p = progOf(curItem.id); p.pos = au.currentTime; saveProg(); }
 });
+au.addEventListener('seeked', () => { lastTickPos = null; });
 au.addEventListener('loadedmetadata', () => {
   $('durT').textContent = fmt(au.duration);
   if (curItem && curItem.kind === 'user' && !curItem.duration) {
@@ -604,6 +681,16 @@ au.addEventListener('timeupdate', () => {
   }
   $('curT').textContent = fmt(au.currentTime);
   $('miniTimes').textContent = fmt(au.currentTime) + ' / ' + fmt(curItem.duration || au.duration);
+  /* 再生時間の集計（シークや単語ジャンプの飛びは数えない） */
+  if (!au.paused && lastTickPos !== null) {
+    const d = au.currentTime - lastTickPos;
+    if (d > 0 && d < 3) {
+      const day = todayStr();
+      stats[day] = (stats[day] || 0) + d;
+      if (Date.now() - statSaveAt > 5000) { statSaveAt = Date.now(); saveStats(); renderStats(); }
+    }
+  }
+  lastTickPos = au.currentTime;
   const idx = entryIndexAt(au.currentTime);
   if (idx !== curEntry) setCurEntry(idx, true);
   if (curEntry >= 0 && (settings.stopEnt || repeatLeft > 0 || settings.repeat > 1)) {
@@ -659,8 +746,10 @@ $('miniPlay').addEventListener('click', togglePlay);
 $('miniPrev').addEventListener('click', () => stepItem(-1));
 $('miniNext').addEventListener('click', () => stepItem(1));
 $('miniBack3').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
+$('miniFwd10').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
 $('miniInfo').addEventListener('click', () => { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = ''; window.scrollTo(0, 0); } });
 $('backBtn').addEventListener('click', showLibrary);
+$('backBtn2').addEventListener('click', showLibrary);
 $('back3Btn').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
 $('fwd10Btn').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
 $('prevEntBtn').addEventListener('click', () => stepEntry(-1));
@@ -779,7 +868,8 @@ $('ghAutoBtn').addEventListener('click', async () => {
   const token = ghToken();
   if (!token) {
     alert('最初にGitHubトークンの設定が必要です。下の「GitHubトークンの設定」から、クイズアプリ・単語帳と同じトークンを貼って保存してください。');
-    const det = document.querySelector('#howtoCard details');
+    const hd = $('howtoDet'); if (hd) hd.open = true;
+    const det = $('ghTokenDet');
     if (det) det.open = true;
     return;
   }
@@ -834,6 +924,9 @@ $('ghAutoBtn').addEventListener('click', async () => {
   });
   userFiles.sort((a, b) => a.name.localeCompare(b.name));
   saveUser();
+  /* 使い方カードは普段は畳んで一覧の一番下へ（未取り込みのときだけ開いて先頭に置く） */
+  if (imported.size) { $('libView').appendChild($('howtoCard')); $('howtoDet').open = false; }
+  else { $('howtoDet').open = true; }
   renderLibrary();
 })();
 </script>
