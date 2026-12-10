@@ -1429,22 +1429,43 @@ function fluteSVG(pos, states, scale, r) {
   pts.forEach(([x, y], i) => { s += holeCircle(x, y, r, states[i] || '○'); });
   return s + '</svg>';
 }
+/* オカリナ運指図（2026-12-10 描き替え）：参考図のような「白い本体の輪郭＋太い輪郭線＋
+   大きな孔」の模式図にする。旧描画は原図写真の座標をそのまま縮小していたため、孔が
+   小さく密集して重なり、輪郭も無くて読めなかった。
+   孔の位置は原図（Imperial City）の holeMap を45°回転して横向きにし、間隔を広げた
+   模式配置。並び順（f[1]〜f[16]＝h1〜h16）と孔の大小関係は原図のまま変えていない。
+   [x, y, r]：大きい孔＝第1管の主孔、中＝副孔、小さい孔＝第2管側の孔 */
+const OC_POS = [
+  [99, 25, 4.6], [75, 13, 4.6], [92, 38, 3.2], [81, 33, 4.6],
+  [58, 20, 4.6], [86, 45, 3.2], [61, 33, 3.8], [62, 41, 3.8],
+  [35, 21, 4.6], [63, 48, 3.2], [65, 55, 3.2], [33, 30, 3.8],
+  [19, 29, 4.6], [39, 51, 3.8], [38, 60, 3.2], [42, 67, 3.2]
+];
+const OC_BODY = 'M 6,36 C 15,16 40,6 70,5 C 92,4 108,9 114,16 C 108,30 96,44 82,54 C 70,62 58,67 50,69 L 48,80 C 42,83 34,82 30,78 C 28,66 20,54 10,45 C 4,41 4,38 6,36 Z';
+function ocHole(cx, cy, r, state) {
+  if (state === '●') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#263238" stroke="#263238" stroke-width="1.2"/>';
+  let s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#ffffff" stroke="#263238" stroke-width="1.7"/>';
+  if (state === '◐') s += '<path d="M ' + cx + ' ' + (cy - r) + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + (cy + r) + ' Z" fill="#263238"/>';
+  return s;
+}
 function ocarinaSVG(entry, useAlt, big) {
   const f = (useAlt && entry.a) ? entry.a : entry.f;
   const ch = (useAlt && entry.ac) ? entry.ac : entry.c;
-  const hm = INST_DATA.ocarina.holeMap;
-  const SX = big ? 370 : 105, SY = big ? 235 : 105, X0 = big ? 34 : 10, Y0 = big ? 16 : 4, R = big ? 8 : 3.4;
-  const W = big ? 205 : 56, H = big ? 148 : 60;
-  let s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">';
-  s += holeCircle(big ? 30 : 5, big ? 34 : 8, big ? 9 : 3.2, f[0]);
-  if (big) s += '<text x="30" y="56" font-size="8" text-anchor="middle" fill="#607d8b">親指</text>';
-  hm.forEach(([hx, hy], i) => {
-    s += holeCircle(X0 + (hx - 0.53) * SX, Y0 + (hy - 0.19) * SY, R, f[i + 1] || '○');
+  const W = big ? 300 : 94, H = big ? 230 : 72;
+  let s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 120 92">';
+  /* 本体の輪郭（白地＋太線）。孔だけが浮いていた旧描画と違い、孔の位置関係が掴める */
+  s += '<path d="' + OC_BODY + '" fill="#ffffff" stroke="#263238" stroke-width="2.2" stroke-linejoin="round"/>';
+  OC_POS.forEach(([hx, hy, hr], i) => {
+    s += ocHole(hx, hy, hr, f[i + 1] || '○');
   });
-  const sqY = big ? 130 : 50, sqS = big ? 13 : 6, sqX = big ? 78 : 17;
-  s += '<rect x="' + sqX + '" y="' + sqY + '" width="' + sqS + '" height="' + sqS + '" fill="' + (ch === 1 ? '#263238' : '#fff') + '" stroke="#263238"/>';
-  s += '<rect x="' + (sqX + sqS + 3) + '" y="' + sqY + '" width="' + sqS + '" height="' + sqS + '" fill="' + (ch === 2 ? '#263238' : '#fff') + '" stroke="#263238"/>';
-  if (big) s += '<text x="' + (sqX + sqS + 8) + '" y="' + (sqY + sqS - 2) + '" font-size="9" fill="#607d8b">第' + ch + '管</text>';
+  /* 裏の親指孔は本体から離して下に置く（参考図と同じ置き方） */
+  s += ocHole(14, 84, 4.8, f[0]);
+  if (big) s += '<text x="23" y="87" font-size="7.5" fill="#607d8b">親指（裏）</text>';
+  /* 管の表示：本体の下の四角2つ（左＝第1管、右＝第2管） */
+  const sqY = 75, sqS = 9, sqX = 62;
+  s += '<rect x="' + sqX + '" y="' + sqY + '" width="' + sqS + '" height="' + sqS + '" fill="' + (ch === 1 ? '#263238' : '#fff') + '" stroke="#263238" stroke-width="1.4"/>';
+  s += '<rect x="' + (sqX + sqS + 3) + '" y="' + sqY + '" width="' + sqS + '" height="' + sqS + '" fill="' + (ch === 2 ? '#263238' : '#fff') + '" stroke="#263238" stroke-width="1.4"/>';
+  if (big) s += '<text x="' + (sqX + sqS * 2 + 8) + '" y="' + (sqY + sqS - 1) + '" font-size="7.5" fill="#607d8b">第' + ch + '管</text>';
   return s + '</svg>';
 }
 function fxSVG(instId, entry, useAlt, big) {
