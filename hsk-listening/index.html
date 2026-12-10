@@ -22,7 +22,7 @@
   body{
     background:var(--bg); color:var(--ink);
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif;
-    padding-bottom:calc(196px + env(safe-area-inset-bottom));
+    padding-bottom:calc(330px + env(safe-area-inset-bottom));
   }
   .zh{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif}
   header{
@@ -124,6 +124,12 @@
   #mini button svg{width:20px; height:20px; display:block}
   #miniPlay{background:var(--accent); border-color:var(--accent); color:#06251b}
   #miniPlay svg{width:22px; height:22px}
+  /* ミニプレイヤー内に常時表示する再生中の単語 */
+  #miniNow{text-align:center; padding:6px 2px 2px}
+  #miniNow .mn-w{font-size:38px; font-weight:800; line-height:1.2}
+  #miniNow .mn-sub{margin-top:2px; font-size:14px}
+  #miniNow .mn-wp{color:var(--accent); margin-right:10px}
+  #miniNow .mn-e{font-size:12.5px; color:var(--sub); margin-top:3px; line-height:1.55; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
   .rowflex{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
   a{color:var(--accent2)}
 </style>
@@ -255,6 +261,11 @@
     <input type="range" id="miniSeek" min="0" max="1000" value="0" aria-label="再生位置">
     <span class="mtime" id="miniTimes">0:00 / 0:00</span>
   </div>
+  <div id="miniNow">
+    <div class="mn-w zh" id="miniNowW" lang="zh-CN"></div>
+    <div class="mn-sub"><span class="mn-wp zh" id="miniNowWp" lang="zh-CN"></span><span class="mn-g" id="miniNowG"></span></div>
+    <div class="mn-e zh" id="miniNowE" lang="zh-CN"></div>
+  </div>
   <div class="minirow">
     <div class="info" id="miniInfo">
       <div class="t1" id="miniTitle"></div>
@@ -275,7 +286,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '2026-12-10-r4';
+const APP_VERSION = '2026-12-10-r5';
 /* アプリ化（スタンドアロン）では古いページが残りやすいので、新版があれば自動で読み直す */
 (async () => {
   try {
@@ -533,7 +544,7 @@ async function openItem(item, showPlayer) {
   renderMini();
   if (showPlayer) {
     $('libView').style.display = 'none';
-    $('playerView').style.display = '';
+    $('playerView').style.display = 'block';
     $('hdrBack').style.display = 'inline-flex';
     window.scrollTo(0, 0);
   }
@@ -541,7 +552,7 @@ async function openItem(item, showPlayer) {
 }
 function showLibrary() {
   $('playerView').style.display = 'none';
-  $('libView').style.display = '';
+  $('libView').style.display = 'block';
   $('hdrBack').style.display = 'none';
   renderLibrary();
 }
@@ -569,13 +580,20 @@ function renderEntries() {
 }
 function updateNowCard(e) {
   const card = $('nowCard');
-  if (!curItem || !curItem.entries.length) { card.style.display = 'none'; return; }
+  const has = !!(curItem && curItem.entries.length);
+  if (!has) { card.style.display = 'none'; $('miniNow').style.display = 'none'; return; }
   card.style.display = '';
-  $('nowW').textContent = e ? e.w : '';
-  $('nowWp').textContent = e ? (e.wp || '') : '';
-  $('nowG').textContent = e ? (e.g || '') : '';
-  $('nowE').textContent = e ? (e.e || '') : '';
-  $('nowEp').textContent = e ? (e.ep || '') : '';
+  $('miniNow').style.display = '';
+  const w = e ? e.w : '', wp = e ? (e.wp || '') : '', g = e ? (e.g || '') : '', ex = e ? (e.e || '') : '', ep = e ? (e.ep || '') : '';
+  $('nowW').textContent = w;
+  $('nowWp').textContent = wp;
+  $('nowG').textContent = g;
+  $('nowE').textContent = ex;
+  $('nowEp').textContent = ep;
+  $('miniNowW').textContent = w;
+  $('miniNowWp').textContent = wp;
+  $('miniNowG').textContent = g;
+  $('miniNowE').textContent = ex ? (ex + (ep ? '　' + ep : '')) : '';
 }
 function entryIndexAt(time) {
   if (!curItem || !curItem.entries.length) return -1;
@@ -768,7 +786,7 @@ $('miniPrev').addEventListener('click', () => stepItem(-1));
 $('miniNext').addEventListener('click', () => stepItem(1));
 $('miniBack3').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
 $('miniFwd10').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
-function openPlayerView() { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = ''; $('hdrBack').style.display = 'inline-flex'; window.scrollTo(0, 0); } }
+function openPlayerView() { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = 'block'; $('hdrBack').style.display = 'inline-flex'; window.scrollTo(0, 0); } }
 $('miniInfo').addEventListener('click', openPlayerView);
 $('miniOpen').addEventListener('click', openPlayerView);
 $('backBtn').addEventListener('click', showLibrary);
