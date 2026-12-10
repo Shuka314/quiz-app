@@ -91,7 +91,7 @@
   .ent.cur{border-color:var(--accent); background:#14251f}
   .ent .w{font-size:24px; font-weight:700}
   /* 再生中の単語（大きく中央に） */
-  #nowCard{text-align:center; padding:22px 16px}
+  #nowCard{text-align:center; padding:22px 16px; min-height:300px; display:flex; flex-direction:column; justify-content:center}
   .now-w{font-size:46px; font-weight:800; line-height:1.25}
   .now-wp{font-size:17px; color:var(--accent); margin-top:4px}
   .now-g{font-size:18px; margin-top:8px}
@@ -130,6 +130,7 @@
 </head>
 <body>
 <header>
+  <button id="hdrBack" style="display:none;align-items:center;gap:2px;flex:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span>ホーム</span></button>
   <h1>新HSK 単語リスニング</h1>
   <span class="small" id="impStat"></span>
   <button id="importBtn">音声を取り込む</button>
@@ -194,6 +195,13 @@
         <div class="small" id="pvSub"></div>
       </div>
     </div>
+    <div class="card" id="nowCard">
+      <div class="now-w zh" id="nowW" lang="zh-CN"></div>
+      <div class="now-wp zh" id="nowWp" lang="zh-CN"></div>
+      <div class="now-g" id="nowG"></div>
+      <div class="now-e zh" id="nowE" lang="zh-CN"></div>
+      <div class="now-ep zh" id="nowEp" lang="zh-CN"></div>
+    </div>
     <div class="card">
       <div class="seekwrap">
         <input type="range" id="seek" min="0" max="1000" value="0">
@@ -235,13 +243,6 @@
         <button id="markDoneBtn">聞き終わったことにする</button>
       </div>
     </div>
-    <div class="card" id="nowCard">
-      <div class="now-w zh" id="nowW" lang="zh-CN"></div>
-      <div class="now-wp zh" id="nowWp" lang="zh-CN"></div>
-      <div class="now-g" id="nowG"></div>
-      <div class="now-e zh" id="nowE" lang="zh-CN"></div>
-      <div class="now-ep zh" id="nowEp" lang="zh-CN"></div>
-    </div>
     <div id="entryList"></div>
     <div class="small" id="noEntryMsg" style="display:none;padding:6px 2px">この音源には単語データがありません。音声だけ聞けます。</div>
     <button id="backBtn2" style="width:100%;margin:2px 0 14px;padding:12px;display:flex;align-items:center;justify-content:center;gap:4px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span>一覧へ戻る</span></button>
@@ -258,6 +259,7 @@
       <div class="t1" id="miniTitle"></div>
       <div class="t2" id="miniSub"></div>
     </div>
+    <button id="miniOpen" title="プレイヤーを開く" style="width:38px;height:38px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M5.5 14.5 12 8l6.5 6.5"/></svg></button>
   </div>
   <div class="ctlrow">
     <button id="miniPrev" title="前のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg></button>
@@ -518,6 +520,7 @@ async function openItem(item, showPlayer) {
   if (showPlayer) {
     $('libView').style.display = 'none';
     $('playerView').style.display = '';
+    $('hdrBack').style.display = 'inline-flex';
     window.scrollTo(0, 0);
   }
   renderLibrary();
@@ -525,6 +528,7 @@ async function openItem(item, showPlayer) {
 function showLibrary() {
   $('playerView').style.display = 'none';
   $('libView').style.display = '';
+  $('hdrBack').style.display = 'none';
   renderLibrary();
 }
 
@@ -571,13 +575,16 @@ function entryIndexAt(time) {
    上が見切れることがあるため、ヘッダーとミニプレイヤーを避けて自前でスクロールする */
 function scrollEntryIntoView(el) {
   if (!el) return;
+  /* 一覧表示中はプレイヤー側の要素を対象にスクロールしない（iOSで表示位置がずれる原因になる） */
+  if ($('libView').style.display !== 'none') return;
   const hdr = document.querySelector('header');
   const topLim = (hdr ? hdr.offsetHeight : 0) + 6;
   const mini = $('mini');
   const botLim = window.innerHeight - ((mini && mini.style.display !== 'none') ? mini.offsetHeight : 0) - 6;
   const r = el.getBoundingClientRect();
-  if (r.top < topLim) window.scrollBy({ top: r.top - topLim, behavior: 'smooth' });
-  else if (r.bottom > botLim) window.scrollBy({ top: r.bottom - botLim, behavior: 'smooth' });
+  /* smooth は iOS スタンドアロンでスクロールが途中で止まり画面がずれることがあるため、即時スクロールにする */
+  if (r.top < topLim) window.scrollBy(0, r.top - topLim);
+  else if (r.bottom > botLim) window.scrollBy(0, r.bottom - botLim);
 }
 function setCurEntry(i, scroll) {
   if (i === curEntry) return;
@@ -747,9 +754,12 @@ $('miniPrev').addEventListener('click', () => stepItem(-1));
 $('miniNext').addEventListener('click', () => stepItem(1));
 $('miniBack3').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
 $('miniFwd10').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
-$('miniInfo').addEventListener('click', () => { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = ''; window.scrollTo(0, 0); } });
+function openPlayerView() { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = ''; $('hdrBack').style.display = 'inline-flex'; window.scrollTo(0, 0); } }
+$('miniInfo').addEventListener('click', openPlayerView);
+$('miniOpen').addEventListener('click', openPlayerView);
 $('backBtn').addEventListener('click', showLibrary);
 $('backBtn2').addEventListener('click', showLibrary);
+$('hdrBack').addEventListener('click', showLibrary);
 $('back3Btn').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
 $('fwd10Btn').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
 $('prevEntBtn').addEventListener('click', () => stepEntry(-1));
@@ -779,8 +789,7 @@ $('miniSeek').addEventListener('change', () => {
   if (au.duration) au.currentTime = au.duration * $('miniSeek').value / 1000;
   miniSeeking = false;
 });
-/* キーボードを閉じた後に iOS スタンドアロンで表示位置がずれたままになることがあるため、フォーカスが外れたら表示位置を取り直す */
-document.addEventListener('focusout', () => { setTimeout(() => { window.scrollTo(window.scrollX, window.scrollY); }, 60); });
+
 (function buildSpeed() {
   const box = $('speedChips');
   [0.75, 1, 1.25, 1.5, 1.75, 2].forEach(v => {
