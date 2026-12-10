@@ -74,14 +74,14 @@
   .controls button{display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:999px; padding:10px 14px; font-size:14px; white-space:nowrap; flex:none}
   .controls button svg{width:20px; height:20px; display:block; flex:none}
   .controls button span{white-space:nowrap}
-  #back3Btn, #fwd10Btn{width:52px; height:52px; border-radius:50%; padding:0}
+  #back3Btn, #fwd3Btn, #prevEntBtn, #nextEntBtn{width:52px; height:52px; border-radius:50%; padding:0}
   #playBtn{
     width:68px; height:68px; border-radius:50%; padding:0;
     background:var(--accent); border-color:var(--accent); color:#06251b;
   }
   #playBtn svg{width:30px; height:30px}
   /* 設定は Spotify のように小さなボタンに収納し、タップで切り替える */
-  .optrow{display:flex; flex-wrap:wrap; gap:6px; margin-top:12px}
+  .optrow{display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; justify-content:center}
   .optrow button{padding:8px 12px; font-size:12.5px; border-radius:999px; white-space:nowrap}
   .optrow button.on{border-color:var(--accent); color:var(--accent); background:#14251f; font-weight:700}
   select{font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 10px}
@@ -152,6 +152,10 @@
         <div><div class="small">通算</div><div style="font-weight:800;font-size:18px" id="statTotal">0秒</div></div>
         <div><div class="small">聞き終わったトラック</div><div style="font-weight:800;font-size:18px" id="statDone">0 / 57</div></div>
       </div>
+      <div class="rowflex" style="margin-top:12px;justify-content:space-between">
+        <span class="small">スリープタイマー</span>
+        <button id="sleepBtn" title="スリープタイマー（タップで切り替え）" style="border-radius:999px;padding:8px 14px;font-size:12.5px">タイマー なし</button>
+      </div>
     </div>
     <div class="card" id="resumeCard" style="display:none">
       <div class="rowflex">
@@ -215,20 +219,16 @@
         <div class="times"><span id="curT">0:00</span><span id="nowEntry"></span><span id="durT">0:00</span></div>
       </div>
       <div class="controls">
-        <button id="prevEntBtn" title="前の単語へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg><span>単語</span></button>
-        <button id="back3Btn" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12.5" y="16.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
+        <button id="prevEntBtn" title="前の単語へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg></button>
+        <button id="back3Btn" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.6" font-size="9" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
         <button id="playBtn" title="再生／停止"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-        <button id="fwd10Btn" title="10秒進む"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="11.5" y="16.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text></svg></button>
-        <button id="nextEntBtn" title="次の単語へ"><span>単語</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
+        <button id="fwd3Btn" title="3秒進む"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.6" font-size="9" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
+        <button id="nextEntBtn" title="次の単語へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
       </div>
       <div class="optrow">
         <button id="speedBtn" title="再生速度（タップで切り替え）">速度 ×1</button>
         <button id="stopEntBtn" title="単語ごとに止める">単語で止める</button>
         <button id="repeatBtn" title="単語リピート（タップで切り替え）">リピート しない</button>
-        <button id="sleepBtn" title="スリープタイマー（タップで切り替え）">タイマー なし</button>
-        <button id="prevTrkBtn">前のトラック</button>
-        <button id="nextTrkBtn">次のトラック</button>
-        <button id="markDoneBtn">聞き終わった</button>
       </div>
     </div>
     <div id="entryList"></div>
@@ -247,13 +247,12 @@
       <div class="t1" id="miniTitle"></div>
       <div class="t2" id="miniSub"></div>
     </div>
-    <button id="miniOpen" title="プレイヤーを開く" style="width:38px;height:38px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M5.5 14.5 12 8l6.5 6.5"/></svg></button>
   </div>
   <div class="ctlrow">
     <button id="miniPrev" title="前のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg></button>
-    <button id="miniBack3" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12.5" y="16.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
+    <button id="miniBack3" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.6" font-size="9" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
     <button id="miniPlay" title="再生／停止"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
-    <button id="miniFwd10" title="10秒進む"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="11.5" y="16.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text></svg></button>
+    <button id="miniFwd3" title="3秒進む"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.6" font-size="9" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
     <button id="miniNext" title="次のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
   </div>
 </div>
@@ -262,7 +261,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '2026-12-10-r8';
+const APP_VERSION = '2026-12-10-r9';
 /* アプリ化（スタンドアロン）では古いページが残りやすいので、新版があれば自動で読み直す */
 (async () => {
   try {
@@ -429,8 +428,8 @@ function renderLibrary() {
       ((p.pos || 0) > 5 && !p.done ? '<span class="pos">続き ' + fmt(p.pos) + ' / ' + fmt(t.duration) + '</span>' : '') +
       '<span class="bar"><i style="width:' + (p.done ? 100 : pct) + '%"></i></span></span>' +
       '<span class="small">' + fmt(t.duration) + '</span>' +
-      (p.done ? '<span class="badge done">済</span>'
-        : imported.has(t.n) ? '<span class="badge ok">取込済</span>'
+      (p.done ? '<span class="badge done">済' + ((p.plays || 0) > 1 ? ' ×' + p.plays : '') + '</span>'
+        : imported.has(t.n) ? ''
         : '<span class="badge">未取込</span>');
     b.addEventListener('click', () => openItem(it, true));
     list.appendChild(b);
@@ -522,6 +521,8 @@ async function openItem(item, showPlayer) {
     $('libView').style.display = 'none';
     $('playerView').style.display = 'block';
     $('hdrBack').style.display = 'inline-flex';
+    $('impStat').style.display = 'none';
+    $('importBtn').style.display = 'none';
     window.scrollTo(0, 0);
   }
   renderLibrary();
@@ -530,6 +531,8 @@ function showLibrary() {
   $('playerView').style.display = 'none';
   $('libView').style.display = 'block';
   $('hdrBack').style.display = 'none';
+  $('impStat').style.display = '';
+  $('importBtn').style.display = '';
   renderLibrary();
 }
 
@@ -718,7 +721,7 @@ au.addEventListener('timeupdate', () => {
 au.addEventListener('ended', () => {
   if (!curItem) return;
   const p = progOf(curItem.id);
-  p.done = true; p.pos = 0; saveProg();
+  p.done = true; p.pos = 0; p.plays = (p.plays || 0) + 1; saveProg();
   if (sleepVal === -1) { sleepVal = 0; renderSleepBtn(); renderLibrary(); return; }
   stepItem(1).then(() => { au.play(); });
 });
@@ -737,7 +740,7 @@ if ('mediaSession' in navigator) {
   ms.setActionHandler('play', () => au.play());
   ms.setActionHandler('pause', () => au.pause());
   ms.setActionHandler('seekbackward', d => { const off = (d && d.seekOffset) || 3; au.currentTime = Math.max(0, au.currentTime - off); });
-  ms.setActionHandler('seekforward', d => { const off = (d && d.seekOffset) || 10; au.currentTime = Math.min(au.duration || 0, au.currentTime + off); });
+  ms.setActionHandler('seekforward', d => { const off = (d && d.seekOffset) || 3; au.currentTime = Math.min(au.duration || 0, au.currentTime + off); });
   ms.setActionHandler('previoustrack', () => stepItem(-1));
   ms.setActionHandler('nexttrack', () => stepItem(1));
   ms.setActionHandler('seekto', d => { if (d.seekTime != null) au.currentTime = d.seekTime; });
@@ -749,24 +752,16 @@ $('miniPlay').addEventListener('click', togglePlay);
 $('miniPrev').addEventListener('click', () => stepItem(-1));
 $('miniNext').addEventListener('click', () => stepItem(1));
 $('miniBack3').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
-$('miniFwd10').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
-function openPlayerView() { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = 'block'; $('hdrBack').style.display = 'inline-flex'; window.scrollTo(0, 0); } }
+$('miniFwd3').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 3); });
+function openPlayerView() { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = 'block'; $('hdrBack').style.display = 'inline-flex'; $('impStat').style.display = 'none'; $('importBtn').style.display = 'none'; window.scrollTo(0, 0); } }
 $('miniInfo').addEventListener('click', openPlayerView);
-$('miniOpen').addEventListener('click', openPlayerView);
 $('backBtn').addEventListener('click', showLibrary);
 $('backBtn2').addEventListener('click', showLibrary);
 $('hdrBack').addEventListener('click', showLibrary);
 $('back3Btn').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
-$('fwd10Btn').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
+$('fwd3Btn').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 3); });
 $('prevEntBtn').addEventListener('click', () => stepEntry(-1));
 $('nextEntBtn').addEventListener('click', () => stepEntry(1));
-$('prevTrkBtn').addEventListener('click', () => stepItem(-1));
-$('nextTrkBtn').addEventListener('click', () => stepItem(1));
-$('markDoneBtn').addEventListener('click', () => {
-  if (!curItem) return;
-  const p = progOf(curItem.id); p.done = true; p.pos = 0; saveProg(); renderLibrary();
-  alert('「' + curItem.title + '」を聞き終わったことにしました。');
-});
 $('seek').addEventListener('input', () => {
   seeking = true;
   $('seek').style.setProperty('--fill', ($('seek').value / 10) + '%');
