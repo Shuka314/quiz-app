@@ -254,7 +254,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
     <div class="backbar"><button class="backbtn" id="btnDeckHome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>デッキ選択</button></div>
     <div id="deckMenuStats"></div>
     <button class="modebtn" id="btnResume" style="display:none"><span class="t">続きから解く</span><div class="d" id="resumeDesc"></div></button>
-    <button class="modebtn" id="btnReview"><span class="t">復習</span><div class="d" id="reviewDesc">お気に入りに登録した問題が、間隔を空けて出題されます。</div></button>
+    <button class="modebtn" id="btnReview"><span class="t">復習</span><div class="d" id="reviewDesc">お気に入りに登録した問題をランダムに出題します。</div></button>
     <button class="modebtn" id="btnRandom"><span class="t">ランダム</span><div class="d">全問題からランダムに出題します。</div></button>
     <h2 class="sec">章</h2>
     <div id="chapterList"></div>
@@ -315,7 +315,7 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
         <div class="qqa" id="qQA" style="display:none"></div>
       </div>
       <div class="favprompt" id="favPrompt">
-        この問題をお気に入りに登録すると、毎日の復習に出るようになります。
+        この問題をお気に入りに登録すると、復習でランダムに出るようになります。
         <br><button id="btnFavPrompt">お気に入りに登録する</button>
       </div>
       <div class="qnav">
@@ -401,25 +401,9 @@ function setFav(deckId, qid, on){
   else { delete state.favs[deckId][qid]; if (state.srs[deckId]) delete state.srs[deckId][qid]; }
   saveState();
 }
-function isDue(deckId, qid){
-  if (!isFav(deckId, qid)) return false;
-  const s = state.srs[deckId] && state.srs[deckId][qid];
-  if (!s) return true; // 登録したてはすぐ出題
-  return (s.next_review || todayStr()) <= todayStr();
-}
-function dueList(deck){
-  return deck.questions.filter(q => isDue(deck.id, q.id));
-}
-// 単語アプリの梯子：正解=normal（0→1日、以降×2）／不正解=hard（間隔を半分、lapses+1）
-function applySRS(deckId, qid, correct){
-  if (!isFav(deckId, qid)) return;
-  state.srs[deckId] = state.srs[deckId] || {};
-  const s = state.srs[deckId][qid] || { interval: 0, next_review: todayStr(), lapses: 0 };
-  const cur = s.interval || 0;
-  if (correct){ s.interval = cur === 0 ? 1 : Math.min(cur * 2, 365); }
-  else { s.lapses = (s.lapses || 0) + 1; s.interval = cur <= 1 ? 0 : Math.floor(cur / 2); }
-  s.next_review = addDays(s.interval);
-  state.srs[deckId][qid] = s;
+// 復習は間隔を空けず、お気に入り全体からランダムに出題する
+function favList(deck){
+  return deck.questions.filter(q => isFav(deck.id, q.id));
 }
 function recordHist(deckId, qid, correct){
   state.hist[deckId] = state.hist[deckId] || {};
@@ -712,15 +696,15 @@ function statsLine(st){
   if (st.rate !== null) s += ' ／ 正答率 ' + st.rate + '%';
   return s;
 }
-// 統計をチップで並べる（ラベル小・muted、数値大・accent）。due を渡すと「今日の復習」も出す。
-function statChips(st, due){
+// 統計をチップで並べる（ラベル小・muted、数値大・accent）。fav を渡すと「お気に入り」も出す。
+function statChips(st, fav){
   const wrap = document.createElement('div');
   wrap.className = 'statchips';
   const items = [
     ['回答済み/全問題', st.answeredQ + ' / ' + st.total + '問'],
     ['正答率', st.rate !== null ? st.rate + '%' : '—']
   ];
-  if (due !== null && due !== undefined) items.push(['今日の復習', due + '件']);
+  if (fav !== null && fav !== undefined) items.push(['お気に入り', fav + '件']);
   items.forEach(pair => {
     const c = document.createElement('div');
     c.className = 'statchip';
@@ -849,9 +833,9 @@ function startTagEdit(d, main){
   input.addEventListener('blur', () => finish(true));
 }
 function buildMixList(){
-  // 全科目の「今日の復習」（期限が来たお気に入り）を混ぜてシャッフルする
+  // 全科目のお気に入りを混ぜてシャッフルする
   const list = [], ids = [];
-  decks.forEach(d => dueList(d).forEach(q => { list.push(q); ids.push(d.id); }));
+  decks.forEach(d => favList(d).forEach(q => { list.push(q); ids.push(d.id); }));
   const order = shuffle(list.map((_, i) => i));
   return { list: order.map(i => list[i]), deckIds: order.map(i => ids[i]), total: list.length };
 }
@@ -869,12 +853,12 @@ function renderDeckList(){
     const mc = document.createElement('div');
     mc.className = 'item deckcard mixcard';
     mc.innerHTML = '<div class="deckmain"><div class="ttl">全科目の復習</div><div class="meta"></div></div>';
-    mc.querySelector('.meta').textContent = m.list.length ? '今日の復習 ' + m.list.length + '件（全科目ミックス）' : '今日の復習はありません';
+    mc.querySelector('.meta').textContent = m.list.length ? 'お気に入り ' + m.list.length + '件（全科目ミックス）' : 'お気に入りはありません';
     mc.addEventListener('click', startMix);
     list.appendChild(mc);
   }
   document.querySelectorAll('#deckSortBar button').forEach(b => b.classList.toggle('on', b.dataset.sort === deckSort));
-  let totalDue = 0;
+  let totalFav = 0;
   let lastGroup = null;
   sortedDecks().forEach(d => {
     if (deckSort === 'tag'){
@@ -887,7 +871,7 @@ function renderDeckList(){
         list.appendChild(h);
       }
     }
-    const due = dueList(d).length; totalDue += due;
+    const fav = favList(d).length; totalFav += fav;
     const st = unitStats(d, null);
     const div = document.createElement('div');
     div.className = 'item deckcard';
@@ -896,7 +880,7 @@ function renderDeckList(){
     main.className = 'deckmain';
     main.innerHTML = '<div class="ttl"></div>';
     main.querySelector('.ttl').textContent = deckDisplayName(d);
-    main.appendChild(statChips(st, due));
+    main.appendChild(statChips(st, fav));
     const tags = deckTagsOf(d);
     if (tags.length){
       const row = document.createElement('div');
@@ -925,7 +909,7 @@ function renderDeckList(){
     div.addEventListener('click', () => openDeck(d));
     list.appendChild(div);
   });
-  $('deckStats').textContent = totalDue > 0 ? '今日の復習が合計 ' + totalDue + ' 件あります' : '';
+  $('deckStats').textContent = totalFav > 0 ? 'お気に入りが合計 ' + totalFav + ' 件あります' : '';
 }
 function renderChapterList(){
   const box = $('chapterList'); box.innerHTML = '';
@@ -1098,9 +1082,9 @@ $('btnSumTopBack').addEventListener('click', () => {
 function openDeck(d){
   curDeck = d;
   $('hdrTitle').textContent = deckDisplayName(d);
-  const due = dueList(d).length;
-  $('reviewDesc').textContent = 'お気に入りに登録した問題が、間隔を空けて出題されます。（今日の分：' + due + '件）';
-  $('btnReview').disabled = due === 0;
+  const fav = favList(d).length;
+  $('reviewDesc').textContent = 'お気に入りに登録した問題をランダムに出題します。（お気に入り：' + fav + '件）';
+  $('btnReview').disabled = fav === 0;
   const ms = $('deckMenuStats'); ms.innerHTML = '';
   ms.appendChild(statChips(unitStats(d, null), null));
   // 未完了のセッションがこのデッキにあれば「続きから解く」を出す（最近使ったもの）
@@ -1278,7 +1262,6 @@ function answer(i){
   session.answers[session.idx] = i;
   const correct = i === q.answer;
   recordHist(qDeckOf(session.idx).id, q.id, correct);
-  applySRS(qDeckOf(session.idx).id, q.id, correct);
   saveState();
   renderQuestion();
 }
@@ -1288,7 +1271,6 @@ function answerUnknown(){
   const q = session.list[session.idx];
   session.answers[session.idx] = -1;
   recordHist(qDeckOf(session.idx).id, q.id, false);
-  applySRS(qDeckOf(session.idx).id, q.id, false);
   saveState();
   renderQuestion();
 }
@@ -1342,7 +1324,7 @@ function renderResult(){
     let list = null, label = 'もう一度';
     if (r.type === 'unit'){ list = curDeck.questions.filter(q => q.unit === r.unit); label = 'この章をもう一度'; }
     else if (r.type === 'all'){ list = curDeck.questions.slice(); }
-    else if (r.type === 'review'){ list = dueList(curDeck); label = '復習をもう一度'; }
+    else if (r.type === 'review'){ list = shuffle(favList(curDeck)); label = '復習をもう一度'; }
     else if (r.type === 'random'){ list = shuffle(curDeck.questions); }
     else if (r.type === 'mix'){ const m = buildMixList(); list = m.list; resultRestart = { list: list, deckIds: m.deckIds }; label = 'もう一度'; }
     if (list && list.length){ if (!resultRestart || resultRestart.list !== list) resultRestart = { list: list }; $('btnResRetry').textContent = label; $('btnResRetry').style.display = 'block'; }
@@ -1355,7 +1337,7 @@ function renderResult(){
 }
 
 // ---------- イベント ----------
-$('btnReview').addEventListener('click', () => startSession(dueList(curDeck), '復習', 'review', { type: 'review' }));
+$('btnReview').addEventListener('click', () => startSession(shuffle(favList(curDeck)), '復習', 'review', { type: 'review' }));
 $('btnRandom').addEventListener('click', () => startSession(shuffle(curDeck.questions), 'ランダム', 'random', { type: 'random' }));
 $('btnResume').addEventListener('click', () => {
   if (!resumeTarget) return;
