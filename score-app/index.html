@@ -3932,6 +3932,9 @@ function transposeAll(d) {
    オカリナ＝C長調）の外の音。演奏では半音が大体大変なので（2026-12-10
    涼馬くんの要望）、音域に収まる移調の中で半音の出現回数が最少のものを出す */
 const NAT_TONIC = { hulusi: 5, dongxiao: 5, whistle: 2, ocarina: 0 };
+/* 自然音階の外でも半音に数えない音：ティンホイッスルのド♮はクロス運指だが
+   G長調が第二の地元の調で常用するので除外する（2026-12-10 涼馬くんの指定） */
+const NAT_EXTRA = { whistle: [0] };
 function semiCount(ps, shift, nat) {
   let c = 0; const kinds = new Set();
   ps.forEach(p => { const pc = ((p + shift) % 12 + 12) % 12; if (!nat.has(pc)) { c++; kinds.add(pc); } });
@@ -3942,7 +3945,7 @@ function suggestSemiShift() {
   if (tonic === undefined) return null;
   const ps = S.notes.filter(n => n.p !== null).map(n => n.p);
   if (!ps.length) return null;
-  const nat = new Set(MAJOR_STEPS.map(i => (tonic + i) % 12));
+  const nat = new Set(MAJOR_STEPS.map(i => (tonic + i) % 12).concat(NAT_EXTRA[S.instrument] || []));
   const cur = semiCount(ps, 0, nat);
   let best = null;
   for (let s = -12; s <= 12; s++) {
