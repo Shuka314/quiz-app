@@ -29,9 +29,9 @@ body.doubutsu{--bg:#f6f1de;--card:#fffdf0;--border:#cfdfb4;--text:#59523d;--mute
 body.clear{--bg:#16181d;--card:#1f2229;--border:#3a3f4a;--text:#f2f3f5;--muted:#a7aeba;--accent:#4da3ff;--success:#3ecf8e;--warning:#ff7a59;--normal:#ffc24d;--input:#262a33}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;min-height:100vh;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 body,.card,.item,.modebtn,.add,.pill{transition:background-color .35s ease,border-color .35s ease,color .35s ease}
-header{padding:10px 14px 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:calc(10px + env(safe-area-inset-top)) 14px 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header h1{font-size:17px;margin:0}
 header .sp{flex:1}
 header h1{cursor:pointer}

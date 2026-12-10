@@ -22,12 +22,12 @@
   body{
     background:var(--bg); color:var(--ink);
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,"Noto Sans JP",sans-serif;
-    padding-bottom:118px;
+    padding-bottom:calc(150px + env(safe-area-inset-bottom));
   }
   .zh{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",sans-serif}
   header{
     position:sticky; top:0; z-index:30; background:rgba(16,21,28,.94); backdrop-filter:blur(6px);
-    border-bottom:1px solid var(--line); padding:10px 14px;
+    border-bottom:1px solid var(--line); padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
     display:flex; align-items:center; gap:10px;
   }
   header h1{font-size:17px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -63,14 +63,21 @@
   /* プレイヤー */
   #playerView{display:none}
   .seekwrap{padding:4px 2px 0}
-  input[type=range]{width:100%; accent-color:var(--accent); height:28px}
-  .times{display:flex; justify-content:space-between; font-size:12px; color:var(--sub); margin-top:-4px}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:26px; background:transparent; cursor:pointer; --fill:0%; margin:0; padding:0}
+  input[type=range]::-webkit-slider-runnable-track{height:4px; border-radius:2px; background:linear-gradient(to right, var(--accent) var(--fill), var(--panel2) var(--fill))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--accent); margin-top:-6px; border:2px solid #0b3d2a}
+  input[type=range]::-moz-range-track{height:4px; border-radius:2px; background:var(--panel2)}
+  input[type=range]::-moz-range-progress{height:4px; border-radius:2px; background:var(--accent)}
+  input[type=range]::-moz-range-thumb{width:12px; height:12px; border-radius:50%; background:var(--accent); border:2px solid #0b3d2a}
+  .times{display:flex; justify-content:space-between; font-size:12px; color:var(--sub); margin-top:-2px}
   .controls{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:8px}
-  .controls button{border-radius:999px; padding:10px 12px; font-size:14px}
+  .controls button{display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:999px; padding:10px 12px; font-size:14px}
+  .controls button svg{width:20px; height:20px; display:block}
   #playBtn{
-    width:68px; height:68px; border-radius:50%; font-size:26px;
+    width:68px; height:68px; border-radius:50%;
     background:var(--accent); border-color:var(--accent); color:#06251b;
   }
+  #playBtn svg{width:30px; height:30px}
   .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; align-items:center}
   .chips button{padding:6px 10px; font-size:13px; border-radius:999px}
   .chips .lbl{font-size:12px; color:var(--sub); margin-right:2px}
@@ -91,15 +98,20 @@
   #mini{
     position:fixed; left:0; right:0; bottom:0; z-index:40;
     background:rgba(23,30,40,.97); border-top:1px solid var(--line);
-    padding:8px 12px calc(8px + env(safe-area-inset-bottom));
-    display:none; align-items:center; gap:10px;
+    padding:4px 12px calc(8px + env(safe-area-inset-bottom));
+    display:none; flex-direction:column; gap:2px;
   }
+  #mini .seekrow{display:flex; align-items:center; gap:10px}
+  #mini .seekrow input[type=range]{height:22px; flex:1}
+  #mini .mtime{font-size:11px; color:var(--sub); white-space:nowrap; font-variant-numeric:tabular-nums}
+  #mini .minirow{display:flex; align-items:center; gap:8px}
   #mini .info{flex:1; min-width:0; cursor:pointer}
   #mini .t1{font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   #mini .t2{font-size:11px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  #mini button{border-radius:50%; width:46px; height:46px; font-size:18px; flex:none}
+  #mini button{border-radius:50%; width:44px; height:44px; flex:none; display:flex; align-items:center; justify-content:center; padding:0}
+  #mini button svg{width:20px; height:20px; display:block}
   #miniPlay{background:var(--accent); border-color:var(--accent); color:#06251b}
-  #mini .pbar{position:absolute; top:-1px; left:0; height:2px; background:var(--accent)}
+  #miniPlay svg{width:22px; height:22px}
   .rowflex{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
   a{color:var(--accent2)}
 </style>
@@ -167,11 +179,11 @@
         <div class="times"><span id="curT">0:00</span><span id="nowEntry"></span><span id="durT">0:00</span></div>
       </div>
       <div class="controls">
-        <button id="prevEntBtn" title="前の単語へ">⏮ 単語</button>
-        <button id="back10Btn" title="10秒戻る">−10秒</button>
-        <button id="playBtn" title="再生／停止">▶</button>
-        <button id="fwd10Btn" title="10秒進む">+10秒</button>
-        <button id="nextEntBtn" title="次の単語へ">単語 ⏭</button>
+        <button id="prevEntBtn" title="前の単語へ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg><span>単語</span></button>
+        <button id="back3Btn" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12.5" y="16.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
+        <button id="playBtn" title="再生／停止"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+        <button id="fwd10Btn" title="10秒進む"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="11.5" y="16.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">10</text></svg></button>
+        <button id="nextEntBtn" title="次の単語へ"><span>単語</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
       </div>
       <div class="chips" id="speedChips">
         <span class="lbl">速度</span>
@@ -208,14 +220,20 @@
 </main>
 
 <div id="mini">
-  <div class="pbar" id="miniBar" style="width:0%"></div>
-  <div class="info" id="miniInfo">
-    <div class="t1" id="miniTitle"></div>
-    <div class="t2" id="miniSub"></div>
+  <div class="seekrow">
+    <input type="range" id="miniSeek" min="0" max="1000" value="0" aria-label="再生位置">
+    <span class="mtime" id="miniTimes">0:00 / 0:00</span>
   </div>
-  <button id="miniPrev" title="前へ">⏮</button>
-  <button id="miniPlay" title="再生／停止">▶</button>
-  <button id="miniNext" title="次へ">⏭</button>
+  <div class="minirow">
+    <div class="info" id="miniInfo">
+      <div class="t1" id="miniTitle"></div>
+      <div class="t2" id="miniSub"></div>
+    </div>
+    <button id="miniPrev" title="前のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 20 9 12l10-8v16z"/><path d="M5 5v14"/></svg></button>
+    <button id="miniBack3" title="3秒戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12.5" y="16.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">3</text></svg></button>
+    <button id="miniPlay" title="再生／停止"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="miniNext" title="次のトラック"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 4 10 8-10 8V4z"/><path d="M19 5v14"/></svg></button>
+  </div>
 </div>
 
 <audio id="au" preload="metadata"></audio>
@@ -311,6 +329,9 @@ let curEntry = -1;
 let repeatLeft = 0;
 let sleepTimer = null;
 let seeking = false;
+let miniSeeking = false;
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg>';
 
 const $ = id => document.getElementById(id);
 function fmt(sec) {
@@ -472,6 +493,18 @@ function entryIndexAt(time) {
   }
   return idx;
 }
+/* scrollIntoView は iOS のアプリ化（スタンドアロン）で画面全体がずれて
+   上が見切れることがあるため、ヘッダーとミニプレイヤーを避けて自前でスクロールする */
+function scrollEntryIntoView(el) {
+  if (!el) return;
+  const hdr = document.querySelector('header');
+  const topLim = (hdr ? hdr.offsetHeight : 0) + 6;
+  const mini = $('mini');
+  const botLim = window.innerHeight - ((mini && mini.style.display !== 'none') ? mini.offsetHeight : 0) - 6;
+  const r = el.getBoundingClientRect();
+  if (r.top < topLim) window.scrollBy({ top: r.top - topLim, behavior: 'smooth' });
+  else if (r.bottom > botLim) window.scrollBy({ top: r.bottom - botLim, behavior: 'smooth' });
+}
 function setCurEntry(i, scroll) {
   if (i === curEntry) return;
   const prev = $('ent' + curEntry);
@@ -481,9 +514,11 @@ function setCurEntry(i, scroll) {
   const el = $('ent' + i);
   if (el) {
     el.classList.add('cur');
-    if (scroll) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (scroll) scrollEntryIntoView(el);
   }
   $('nowEntry').textContent = (curItem && curItem.entries.length && i >= 0) ? (i + 1) + ' / ' + curItem.entries.length + ' 語目' : '';
+  const e = (curItem && i >= 0) ? curItem.entries[i] : null;
+  $('miniSub').textContent = e ? (e.w + (e.g ? '　' + e.g : '')) : '';
 }
 function playEntry(i, fromTap) {
   if (!curItem || !curItem.entries[i]) return;
@@ -491,7 +526,7 @@ function playEntry(i, fromTap) {
   repeatLeft = (settings.repeat || 1) - 1;
   try { au.currentTime = curItem.entries[i].t; } catch (e) {}
   au.play();
-  if (fromTap) { const el = $('ent' + i); if (el) el.scrollIntoView({ block: 'nearest' }); }
+  if (fromTap) scrollEntryIntoView($('ent' + i));
 }
 function entryEnd(i) {
   if (!curItem || !curItem.entries[i]) return null;
@@ -537,10 +572,11 @@ function renderMini() {
   $('mini').style.display = t ? 'flex' : 'none';
   if (!t) return;
   $('miniTitle').textContent = t.title;
-  $('miniSub').textContent = fmt(au.currentTime) + ' / ' + fmt(t.duration || au.duration);
-  const icon = au.paused ? '▶' : '⏸';
-  $('miniPlay').textContent = icon;
-  $('playBtn').textContent = icon;
+  if (curEntry < 0) $('miniSub').textContent = '';
+  $('miniTimes').textContent = fmt(au.currentTime) + ' / ' + fmt(t.duration || au.duration);
+  const icon = au.paused ? ICON_PLAY : ICON_PAUSE;
+  $('miniPlay').innerHTML = icon;
+  $('playBtn').innerHTML = icon;
 }
 
 /* ================= 音声イベント ================= */
@@ -561,10 +597,13 @@ au.addEventListener('loadedmetadata', () => {
 });
 au.addEventListener('timeupdate', () => {
   if (!curItem) return;
-  if (!seeking && au.duration) $('seek').value = String(Math.round(1000 * au.currentTime / au.duration));
+  if (au.duration) {
+    const pct = 100 * au.currentTime / au.duration;
+    if (!seeking) { $('seek').value = String(Math.round(10 * pct)); $('seek').style.setProperty('--fill', pct + '%'); }
+    if (!miniSeeking) { $('miniSeek').value = String(Math.round(10 * pct)); $('miniSeek').style.setProperty('--fill', pct + '%'); }
+  }
   $('curT').textContent = fmt(au.currentTime);
-  $('miniBar').style.width = (au.duration ? (100 * au.currentTime / au.duration) : 0) + '%';
-  $('miniSub').textContent = fmt(au.currentTime) + ' / ' + fmt(curItem.duration || au.duration);
+  $('miniTimes').textContent = fmt(au.currentTime) + ' / ' + fmt(curItem.duration || au.duration);
   const idx = entryIndexAt(au.currentTime);
   if (idx !== curEntry) setCurEntry(idx, true);
   if (curEntry >= 0 && (settings.stopEnt || repeatLeft > 0 || settings.repeat > 1)) {
@@ -607,8 +646,8 @@ if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler('play', () => au.play());
   ms.setActionHandler('pause', () => au.pause());
-  ms.setActionHandler('seekbackward', () => { au.currentTime = Math.max(0, au.currentTime - 10); });
-  ms.setActionHandler('seekforward', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
+  ms.setActionHandler('seekbackward', d => { const off = (d && d.seekOffset) || 3; au.currentTime = Math.max(0, au.currentTime - off); });
+  ms.setActionHandler('seekforward', d => { const off = (d && d.seekOffset) || 10; au.currentTime = Math.min(au.duration || 0, au.currentTime + off); });
   ms.setActionHandler('previoustrack', () => stepItem(-1));
   ms.setActionHandler('nexttrack', () => stepItem(1));
   ms.setActionHandler('seekto', d => { if (d.seekTime != null) au.currentTime = d.seekTime; });
@@ -619,9 +658,10 @@ $('playBtn').addEventListener('click', togglePlay);
 $('miniPlay').addEventListener('click', togglePlay);
 $('miniPrev').addEventListener('click', () => stepItem(-1));
 $('miniNext').addEventListener('click', () => stepItem(1));
+$('miniBack3').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
 $('miniInfo').addEventListener('click', () => { if (curItem) { $('libView').style.display = 'none'; $('playerView').style.display = ''; window.scrollTo(0, 0); } });
 $('backBtn').addEventListener('click', showLibrary);
-$('back10Btn').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 10); });
+$('back3Btn').addEventListener('click', () => { au.currentTime = Math.max(0, au.currentTime - 3); });
 $('fwd10Btn').addEventListener('click', () => { au.currentTime = Math.min(au.duration || 0, au.currentTime + 10); });
 $('prevEntBtn').addEventListener('click', () => stepEntry(-1));
 $('nextEntBtn').addEventListener('click', () => stepEntry(1));
@@ -634,12 +674,24 @@ $('markDoneBtn').addEventListener('click', () => {
 });
 $('seek').addEventListener('input', () => {
   seeking = true;
+  $('seek').style.setProperty('--fill', ($('seek').value / 10) + '%');
   if (au.duration) $('curT').textContent = fmt(au.duration * $('seek').value / 1000);
 });
 $('seek').addEventListener('change', () => {
   if (au.duration) au.currentTime = au.duration * $('seek').value / 1000;
   seeking = false;
 });
+$('miniSeek').addEventListener('input', () => {
+  miniSeeking = true;
+  $('miniSeek').style.setProperty('--fill', ($('miniSeek').value / 10) + '%');
+  if (au.duration && curItem) $('miniTimes').textContent = fmt(au.duration * $('miniSeek').value / 1000) + ' / ' + fmt(curItem.duration || au.duration);
+});
+$('miniSeek').addEventListener('change', () => {
+  if (au.duration) au.currentTime = au.duration * $('miniSeek').value / 1000;
+  miniSeeking = false;
+});
+/* キーボードを閉じた後に iOS スタンドアロンで表示位置がずれたままになることがあるため、フォーカスが外れたら表示位置を取り直す */
+document.addEventListener('focusout', () => { setTimeout(() => { window.scrollTo(window.scrollX, window.scrollY); }, 60); });
 (function buildSpeed() {
   const box = $('speedChips');
   [0.75, 1, 1.25, 1.5, 1.75, 2].forEach(v => {
