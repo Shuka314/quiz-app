@@ -185,6 +185,7 @@
     <div id="trackList"></div>
     <h3 class="sec" id="userSec" style="display:none">追加した音源</h3>
     <div id="userList"></div>
+    <div class="small" id="verFoot" style="text-align:center;padding:10px 0 2px"></div>
   </div>
 
   <div id="playerView">
@@ -274,6 +275,19 @@
 
 <script>
 'use strict';
+const APP_VERSION = '2026-12-10-r4';
+/* アプリ化（スタンドアロン）では古いページが残りやすいので、新版があれば自動で読み直す */
+(async () => {
+  try {
+    const r = await fetch('index.html', { cache: 'no-store' });
+    const t = await r.text();
+    const m = t.match(/APP_VERSION = '([^']+)'/);
+    if (m && m[1] !== APP_VERSION && !sessionStorage.getItem('hskupd')) {
+      sessionStorage.setItem('hskupd', '1');
+      location.reload();
+    }
+  } catch (e) {}
+})();
 /* ================= データ =================
    アイテムは2種類：
    - HSKトラック {kind:'hsk', id:'h'+n, n, title, duration, entries}
@@ -936,6 +950,7 @@ $('ghAutoBtn').addEventListener('click', async () => {
   /* 使い方カードは普段は畳んで一覧の一番下へ（未取り込みのときだけ開いて先頭に置く） */
   if (imported.size) { $('libView').appendChild($('howtoCard')); $('howtoDet').open = false; }
   else { $('howtoDet').open = true; }
+  $('verFoot').textContent = 'バージョン ' + APP_VERSION;
   renderLibrary();
 })();
 </script>
