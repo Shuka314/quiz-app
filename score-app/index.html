@@ -2354,6 +2354,10 @@ function notePointerDown(ev, pr, staffDiv, graceHits) {
   S.sel = flat; S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
   updateDetail(); refreshKeyboard();
   const n = S.notes[flat];
+  /* クリックした音をその場で鳴らす（長さはテンポ換算、0.25〜1.2秒） */
+  if (n && n.p !== null && !rec) {
+    try { playTone(n.p, Math.max(0.25, Math.min(1.2, (n.t / TPB) * 60 / (S.tempo || 100)))); } catch (e) {}
+  }
   dragNote = { flat, startX: ev.clientX, startY: ev.clientY, startPitch: n ? n.p : null, curPitch: n ? n.p : null, moved: false, mode: null, undoPushed: false };
   window.addEventListener('pointermove', onNoteDragMove);
   window.addEventListener('pointerup', onNoteDragEnd, { once: true });
@@ -3407,6 +3411,7 @@ function gracePointerDown(ev, flat, gi) {
   S.graceSel = { flat, gi };
   const n = S.notes[flat];
   const p = (n && n.grace && n.grace[gi]) ? n.grace[gi].p : null;
+  if (p !== null && !rec) { try { playTone(p, 0.35, undefined, 0.85); } catch (e) {} }
   graceDrag = { flat, gi, startY: ev.clientY, startPitch: p, curPitch: p, moved: false, undoPushed: false };
   window.addEventListener('pointermove', onGraceDragMove);
   window.addEventListener('pointerup', onGraceDragEnd, { once: true });
