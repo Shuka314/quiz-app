@@ -255,6 +255,12 @@
   .badge.blue{background:#e3f2fd;color:#1565c0;border-color:#90caf9}
   /* analysis */
   .cand{border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;background:var(--panel2);color:var(--ink);text-align:left}
+  .keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:8px;margin:6px 0 14px}
+  .keycell{width:100%}
+  .keycell.sel{border-color:#4f9cf9;box-shadow:0 0 0 2px rgba(79,156,249,.55)}
+  .keycell .kname{font-weight:700;font-size:13px}
+  .keycell .kfit{font-size:11px;color:#9fb0c0}
+  .keycell .kfit.ok{color:#7bd88a;font-weight:700}
   .cand:hover{border-color:var(--accent)}
   .cand.sel{border-color:var(--accent);background:rgba(79,156,249,.18)}
   .scale-group{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
@@ -651,6 +657,7 @@
       <select id="keyTonicSelect" title="主音"></select>
       <select id="keyScaleSelect" title="スケールの種類"></select>
       <button id="applyKeyBtn" title="選んだ主音とスケールで調を確定します（候補を押すのと同じ扱い）">この調にする</button>
+      <button id="keyPickerBtn" title="12主音×8スケール＝全96パターンの図から視覚で選ぶ">全パターンを図で選ぶ</button>
       <span id="manualKeyName" class="small"></span>
     </div>
     <div class="row" id="instChips"></div>
@@ -699,6 +706,16 @@
   </aside>
   </div>
   <div id="dragTip"></div>
+  <div id="keyPickerModal" class="modal-backdrop" style="display:none">
+    <div class="modal" role="dialog" aria-label="調を図で選ぶ" style="max-width:1060px">
+      <div class="row" style="justify-content:space-between">
+        <h2>調を図で選ぶ（全96パターン）</h2>
+        <button id="keyPickerClose">閉じる</button>
+      </div>
+      <div class="small" style="margin-top:6px">図は主音から1オクターブの音の並び（青＝主音）。「曲の音ぜんぶ入る」は、いまの曲の音が全部そのスケールに収まる調です。クリックで確定します。</div>
+      <div id="keyPickerBody"></div>
+    </div>
+  </div>
   <div id="helpModal" class="modal-backdrop" style="display:none">
     <div class="modal" role="dialog" aria-label="キーボードショートカット">
       <div class="row" style="justify-content:space-between">
@@ -4517,6 +4534,45 @@ function syncManualKeySelects() {
   updateManualKeyName();
 }
 
+/* ---- 調の全パターン図ピッカー（12主音×8スケール） ---- */
+function buildKeyPicker() {
+  const body = $('keyPickerBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const songPcs = S.notes.filter(n => n.p !== null).map(n => ((n.p % 12) + 12) % 12);
+  SCALES.forEach(sc => {
+    const h = document.createElement('div');
+    h.style.cssText = 'font-weight:700;margin-top:14px;color:#fff';
+    h.textContent = sc.name;
+    body.appendChild(h);
+    const grid = document.createElement('div');
+    grid.className = 'keygrid';
+    for (let tonic = 0; tonic < 12; tonic++) {
+      const set = new Set(sc.iv.map(v => (v + tonic) % 12));
+      const out = songPcs.filter(pc => !set.has(pc)).length;
+      const b = document.createElement('button');
+      b.className = 'cand keycell' + (S.scaleChoice && S.scaleChoice.tonic === tonic && S.scaleChoice.type === sc.type ? ' sel' : '');
+      b.innerHTML = '<div class="kname">' + keyNameDual(tonic, sc.name) + '</div>'
+        + scaleStaffSVG(tonic, sc.type, keySigFor(tonic, sc.type).accMap)
+        + (songPcs.length
+          ? (out === 0 ? '<div class="kfit ok">曲の音ぜんぶ入る</div>' : '<div class="kfit">外れる音 ' + out + ' 個</div>')
+          : '');
+      b.addEventListener('click', () => {
+        S.keyTonic = tonic;
+        S.scaleChoice = { tonic, type: sc.type };
+        manualKeyDirty = false;
+        closeKeyPicker();
+        renderAll();
+      });
+      grid.appendChild(b);
+    }
+    body.appendChild(grid);
+  });
+}
+function openKeyPicker() { buildKeyPicker(); $('keyPickerModal').style.display = 'flex'; }
+function closeKeyPicker() { $('keyPickerModal').style.display = 'none'; }
+function keyPickerOpen() { const m = $('keyPickerModal'); return m && m.style.display !== 'none'; }
+
 /* ================= タップ入力 ================= */
 /* テンポは S.tempo が唯一の正。録音中は開始時点の spb に固定し、
    メトロノーム・タップ換算・（停止後の）再生が同じ値を参照する。 */
@@ -6206,6 +6262,7 @@ function setPitchByLetter(letter, sharp) {
 const DUR_KEYMAP = { 1: 192, 2: 96, 3: 48, 4: 24, 5: 12, 6: 6 };
 function onKeyDown(e) {
   if (e.key === 'Escape' && helpOpen()) { closeHelp(); return; }
+  if (e.key === 'Escape' && keyPickerOpen()) { closeKeyPicker(); return; }
   /* 録音の停止だけは、入力欄などにフォーカスが残っていても必ず効かせる */
   if (rec && (e.key === 'Escape' || e.key === 'Enter')) {
     e.preventDefault();
@@ -6704,6 +6761,9 @@ function wireEvents() {
   $('helpBtn').addEventListener('click', openHelp);
   $('helpClose').addEventListener('click', closeHelp);
   $('helpModal').addEventListener('click', e => { if (e.target === $('helpModal')) closeHelp(); });
+  if ($('keyPickerBtn')) $('keyPickerBtn').addEventListener('click', openKeyPicker);
+  if ($('keyPickerClose')) $('keyPickerClose').addEventListener('click', closeKeyPicker);
+  if ($('keyPickerModal')) $('keyPickerModal').addEventListener('click', e => { if (e.target === $('keyPickerModal')) closeKeyPicker(); });
   /* 入出力 */
   $('jsonSaveBtn').addEventListener('click', () => {
     download(safeName() + '.json', new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' }));
