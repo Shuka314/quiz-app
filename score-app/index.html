@@ -4357,8 +4357,9 @@ function detectTriplets(tapTimes, opts) {
   const groups = [];
   const errNorm = o => Math.abs(o - Math.round(o / snapBeats) * snapBeats);
   function checkTriple(idxs, startBeat, unit) {
+    const posTol = Math.min(POS_TOL, unit * 0.45);
     const targets = [startBeat, startBeat + unit, startBeat + 2 * unit];
-    for (let k = 0; k < 3; k++) if (Math.abs(os[idxs[k]] - targets[k]) > POS_TOL) return false;
+    for (let k = 0; k < 3; k++) if (Math.abs(os[idxs[k]] - targets[k]) > posTol) return false;
     const g1 = os[idxs[1]] - os[idxs[0]], g2 = os[idxs[2]] - os[idxs[1]];
     const gapTol = unit * 0.30;
     if (Math.abs(g1 - unit) > gapTol || Math.abs(g2 - unit) > gapTol) return false;
@@ -4366,7 +4367,7 @@ function detectTriplets(tapTimes, opts) {
     /* 次のオンセットは区間の切れ目以降ならよい（休符を挟んでも三連符として拾う）。
        切れ目より手前に次の音がある場合だけ除外（区間内の音数チェックと二重の安全策） */
     const nextIdx = idxs[2] + 1;
-    if (nextIdx < os.length && os[nextIdx] < startBeat + 3 * unit - POS_TOL) return false;
+    if (nextIdx < os.length && os[nextIdx] < startBeat + 3 * unit - posTol) return false;
     let eT = 0, eN = 0;
     for (let k = 0; k < 3; k++) { eT += Math.abs(os[idxs[k]] - targets[k]); eN += errNorm(os[idxs[k]]); }
     if (eN < 0.08 || eT > eN * 0.75) return false;
@@ -4401,6 +4402,18 @@ function detectTriplets(tapTimes, opts) {
       inBeat.forEach(j => { used[j] = true; });
     }
   }
+  /* 16分三連符（半拍に3音） */
+  for (let i = 0; i + 2 < os.length; i++) {
+    if (used[i]) continue;
+    const s = Math.round(os[i] * 2) / 2;
+    if (Math.abs(os[i] - s) > 0.075) continue;
+    const inSpan = spanIdxs(s - 0.075, s + 0.5 - 0.075);
+    if (inSpan.length !== 3 || inSpan[0] !== i || inSpan.some(j => used[j])) continue;
+    if (checkTriple(inSpan, s, 1 / 6)) {
+      groups.push({ kind: 'sixteenth', beat: s, onsets: inSpan.map(j => os[j]) });
+      inSpan.forEach(j => { used[j] = true; });
+    }
+  }
   groups.sort((a, b) => a.beat - b.beat);
   return groups;
 }
@@ -4410,7 +4423,7 @@ function detectTriplets(tapTimes, opts) {
    {indices:[i1,i2,i3], ticks:[t,t,t]} を返す（総拍数を変えないため）。無理なら null */
 function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
   const T = tpb || 48;
-  const unitTicks = group.kind === 'quarter' ? (2 * T / 3) : (T / 3);
+  const unitTicks = group.kind === 'quarter' ? (2 * T / 3) : group.kind === 'sixteenth' ? (T / 6) : (T / 3);
   const spanTicks = unitTicks * 3;
   const starts = [];
   let acc = 0;
@@ -4426,13 +4439,21 @@ function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
     if (d <= snapTicks && d < bestDiff) { bestDiff = d; i0 = fromIdx + k; }
   }
   if (i0 < 0) return null;
-  const idxs = [i0, i0 + 1, i0 + 2];
-  for (const ix of idxs) if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) return null;
-  const combined = notes[idxs[0]].t + notes[idxs[1]].t + notes[idxs[2]].t;
-  if (combined === spanTicks) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], restAfter: 0 };
-  /* 3音目の後ろに休符が続いていた／最後の音が伸びていた分は、三連符の後ろに休符として残して総拍数を保つ */
-  if (combined > spanTicks) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], restAfter: combined - spanTicks };
-  return null;
+  /* 区間 [開始, 開始+span) を覆う音符列を探す。スナップが粗いと三連符の3音が
+     1〜2音に合体して量子化されるので、音の個数は問わず区間全体を3音に置き換える */
+  const idxs = [];
+  let combined = 0;
+  for (let ix = i0; ix < notes.length && combined < spanTicks; ix++) {
+    if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) return null;
+    idxs.push(ix);
+    combined += notes[ix].t;
+  }
+  if (combined < spanTicks) return null;
+  const pitches = idxs.length === 3
+    ? idxs.map(ix => notes[ix].p)
+    : [notes[i0].p, notes[i0].p, notes[i0].p];
+  /* 区間の後ろに休符が続いていた／最後の音が伸びていた分は、三連符の後ろに休符として残して総拍数を保つ */
+  return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], pitches, restAfter: combined - spanTicks };
 }
 /* タップ時刻列→音符列への純粋な換算。
    tapTimes/base/stopT は AudioContext 時刻（秒）、spb は4分音符の秒数、
@@ -4715,11 +4736,11 @@ function showCurrentTripletSuggest() {
   const cur = tripQueue[0];
   const label = measureBeatLabel(cur.plan.indices[0]);
   $('tripSuggestText').textContent = 'もしかして三連符？ ' + label + ' の3音が '
-    + (cur.group.kind === 'quarter' ? '4分三連符' : '8分三連符') + ' の並びに近いです';
+    + (cur.group.kind === 'quarter' ? '4分三連符（2拍3連）' : cur.group.kind === 'sixteenth' ? '16分三連符（半拍3連）' : '8分三連符（1拍3連）') + ' の並びに近いです';
   $('tripSuggestCount').textContent = tripQueue.length > 1 ? '（あと ' + (tripQueue.length - 1) + ' 件）' : '';
   bar.style.display = '';
   S.sel = cur.plan.indices[0];
-  S.selTo = cur.plan.indices[2];
+  S.selTo = cur.plan.indices[cur.plan.indices.length - 1];
   S.graceSel = null; S.tieSel = null; S.mSel = null;
   renderAll();
   scrollSelIntoView();
@@ -4736,11 +4757,13 @@ function applyCurrentTriplet() {
   const plan = tripletApplyPlan(S.notes, cur.fromIdx, cur.group, cur.snapTicks, TPB);
   if (plan) {
     pushUndo();
-    plan.ticks.forEach((t, k) => { S.notes[plan.indices[k]].t = t; });
-    if (plan.restAfter > 0) {
-      adjustSlursInsert(plan.indices[2] + 1, 1);
-      S.notes.splice(plan.indices[2] + 1, 0, { p: null, t: plan.restAfter });
-    }
+    const first = plan.indices[0], last = plan.indices[plan.indices.length - 1];
+    const inserted = plan.ticks.map((t, k) => ({ p: plan.pitches[k], t }));
+    if (plan.restAfter > 0) inserted.push({ p: null, t: plan.restAfter });
+    adjustSlursDelete(first, last);
+    S.notes.splice(first, last - first + 1, ...inserted);
+    adjustSlursInsert(first, inserted.length);
+    S.sel = first; S.selTo = first + 2;
     saveLocal();
   }
   tripQueue.shift();
