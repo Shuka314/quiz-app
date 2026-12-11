@@ -4340,12 +4340,19 @@ function detectTriplets(tapTimes, opts) {
   /* 入力経路の遅延などで全タップが一定量ずれていても検出できるよう、
      スナップ格子に対する誤差の中央値を「一定のずれ」として差し引く */
   if (os.length >= 3) {
-    const errs = os.map(o => o - Math.round(o / snapBeats) * snapBeats).sort((a, b) => a - b);
-    const med = errs[Math.floor(errs.length / 2)];
-    const bias = Math.max(-0.06, Math.min(0.06, med));
-    if (bias !== 0) for (let i = 0; i < os.length; i++) os[i] -= bias;
+    /* 拍頭に近いオンセット（通常音符のはず）だけでずれを推定する。
+       全オンセットの中央値だと、三連符の多いテイクでは推定が三連符位置に引っ張られて逆効果になる */
+    const errs = os
+      .map(o => o - Math.round(o))
+      .filter(e => Math.abs(e) < 0.15)
+      .sort((a, b) => a - b);
+    if (errs.length >= 2) {
+      const med = errs[Math.floor(errs.length / 2)];
+      const bias = Math.max(-0.08, Math.min(0.08, med));
+      if (bias !== 0) for (let i = 0; i < os.length; i++) os[i] -= bias;
+    }
   }
-  const POS_TOL = 0.075; /* 位置の許容誤差（拍の±7.5%） */
+  const POS_TOL = 0.10; /* 位置の許容誤差（拍の±10%）。サジェスト方式なので誤検出より取りこぼしを減らす側に寄せる */
   const used = new Array(os.length).fill(false);
   const groups = [];
   const errNorm = o => Math.abs(o - Math.round(o / snapBeats) * snapBeats);
@@ -4353,14 +4360,16 @@ function detectTriplets(tapTimes, opts) {
     const targets = [startBeat, startBeat + unit, startBeat + 2 * unit];
     for (let k = 0; k < 3; k++) if (Math.abs(os[idxs[k]] - targets[k]) > POS_TOL) return false;
     const g1 = os[idxs[1]] - os[idxs[0]], g2 = os[idxs[2]] - os[idxs[1]];
-    const gapTol = unit * 0.22;
+    const gapTol = unit * 0.30;
     if (Math.abs(g1 - unit) > gapTol || Math.abs(g2 - unit) > gapTol) return false;
-    if (Math.abs(g1 - g2) > unit * 0.25) return false;
+    if (Math.abs(g1 - g2) > unit * 0.35) return false;
+    /* 次のオンセットは区間の切れ目以降ならよい（休符を挟んでも三連符として拾う）。
+       切れ目より手前に次の音がある場合だけ除外（区間内の音数チェックと二重の安全策） */
     const nextIdx = idxs[2] + 1;
-    if (nextIdx < os.length && Math.abs(os[nextIdx] - (startBeat + 3 * unit)) > POS_TOL) return false;
+    if (nextIdx < os.length && os[nextIdx] < startBeat + 3 * unit - POS_TOL) return false;
     let eT = 0, eN = 0;
     for (let k = 0; k < 3; k++) { eT += Math.abs(os[idxs[k]] - targets[k]); eN += errNorm(os[idxs[k]]); }
-    if (eN < 0.05 || eT > eN * 0.5) return false;
+    if (eN < 0.08 || eT > eN * 0.75) return false;
     return true;
   }
   function spanIdxs(from, to) {
@@ -4410,15 +4419,19 @@ function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
   /* 最初の音の開始位置だけを厳密に合わせ、続く2音は「連続した3音」で判定する
      （途中の音の量子化位置まで一致を求めると、実タップではほぼ通らないため） */
   const startQt = qTick(group.onsets[0]);
-  let i0 = -1;
-  for (let k = 0; k < starts.length; k++) if (starts[k] === startQt) { i0 = fromIdx + k; break; }
+  /* 検出側は遅延補正済みの時刻、音符列は生タップの量子化なので、開始位置はスナップ1つ分までずれてよい */
+  let i0 = -1, bestDiff = Infinity;
+  for (let k = 0; k < starts.length; k++) {
+    const d = Math.abs(starts[k] - startQt);
+    if (d <= snapTicks && d < bestDiff) { bestDiff = d; i0 = fromIdx + k; }
+  }
   if (i0 < 0) return null;
   const idxs = [i0, i0 + 1, i0 + 2];
   for (const ix of idxs) if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) return null;
   const combined = notes[idxs[0]].t + notes[idxs[1]].t + notes[idxs[2]].t;
-  if (combined === spanTicks) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks] };
-  /* 3音目が曲の最後の音で長く伸びている場合は「止めるまで伸びただけ」とみなして切り詰める */
-  if (combined > spanTicks && idxs[2] === notes.length - 1) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks] };
+  if (combined === spanTicks) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], restAfter: 0 };
+  /* 3音目の後ろに休符が続いていた／最後の音が伸びていた分は、三連符の後ろに休符として残して総拍数を保つ */
+  if (combined > spanTicks) return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], restAfter: combined - spanTicks };
   return null;
 }
 /* タップ時刻列→音符列への純粋な換算。
@@ -4724,6 +4737,10 @@ function applyCurrentTriplet() {
   if (plan) {
     pushUndo();
     plan.ticks.forEach((t, k) => { S.notes[plan.indices[k]].t = t; });
+    if (plan.restAfter > 0) {
+      adjustSlursInsert(plan.indices[2] + 1, 1);
+      S.notes.splice(plan.indices[2] + 1, 0, { p: null, t: plan.restAfter });
+    }
     saveLocal();
   }
   tripQueue.shift();
