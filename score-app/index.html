@@ -678,7 +678,7 @@
         <tr><td>楽器と再生音の高さ</td><td>楽器を選ぶと、再生・試聴の音の高さはその楽器の実音に自動で切り替わります。オカリナとティンホイッスルは記譜より1オクターブ高く鳴る楽器なので +1オクターブ、葫芦丝と洞箫は記譜どおりです。実音名の表示も同じ基準です</td></tr>
         <tr><td>簡譜</td><td>五線譜の上の「簡譜」ボタンで、曲を中国の数字譜（簡譜）で表示するパネルが開きます。数字は筒音作プリセット／確定キーが基準で、点がオクターブ、下線が音の短さ（1本＝8分、2本＝16分）、「-」が延ばし線、休符は 0 です。編集すると表示も追随します。「テキストをコピー」で簡譜テキスト（上点＝'、下点＝,、下線＝_）をコピーできます</td></tr>
         <tr><td>運指の表示</td><td>鍵盤の「運指」ボタンで、キー上に選択中の楽器の運指（●○◐）を表示／非表示できます（出ない音には出ません）。五線譜側の運指図は、五線譜の上の「表示」グループの「譜面の運指」チェックで切り替えます</td></tr>
-        <tr><td>三連符の表示</td><td>同じ長さの三連符が3つそろうとブラケット（数字3つき）で表示され、そろわない三連符の音には1つずつ「3」の注記が付きます</td></tr>
+        <tr><td>三連符の表示</td><td>同じ長さの三連符が3つそろうとブラケット（数字3つき）で表示され、そろわない三連符の音には1つずつ「3」の注記が付きます。3音を範囲選択して「三連符」ボタンを押すと、合計の長さに合わせて3音まとめて三連符に変換します（余った分は後ろに休符が入って総拍数は変わりません。もう一度押すと元に戻って休符も吸収されます）</td></tr>
         <tr><td>装飾記号</td><td>パレットの tr／モルデント／ターンで切り替え。再生でも実際に鳴ります（トリルは調の音階で上の音と交互、モルデントは主→上→主、ターンは上→主→下→主）</td></tr>
         <tr><td>フェルマータ</td><td>パレットのフェルマータボタンで音に付け外し。五線の上に記号が出て、再生ではその音が約1.7倍に延び、後ろの音もその分ずれます</td></tr>
         <tr><td>強弱記号</td><td>音を選んで編集バーの p／mp／mf／f を押すと、その音に強弱記号が付き、五線の下に表示されます。再生の音量はその音から次の強弱記号まで変わります。もう一度押すと外れます</td></tr>
@@ -3458,23 +3458,82 @@ function setDur(ticks) {
   const n = selNote(); if (!n) return;
   pushUndo(); n.t = ticks; renderAll();
 }
+/* 付点／三連符トグルの変換計画（純粋関数）。
+   ・3音選択で三連符化するときは、合計の長さから三連符の単位を決める
+     （8分×3 → 8分三連符×3＋8分休符、8分+16分+16分 → 8分三連符×3 で総拍数そのまま、など）
+   ・それ以外（単音・3音以外・三連符を外すとき）は先頭の状態で付け外しを決めて全音に適用
+   ・短くなった分は後ろに休符を入れて総拍数を保ち、長くなった分は後ろの休符を吸収する
+     （後ろの音をずらさない） */
+function durTogglePlan(notes, lo, hi, which) {
+  const sel = notes.slice(lo, hi + 1);
+  if (!sel.length) return null;
+  const totalOld = sel.reduce((a, n) => a + n.t, 0);
+  if (which === 'tup' && sel.length === 3) {
+    const allT = sel.every(n => { const k = durKindOf(n.t); return k && k.k === 'T'; });
+    if (!allT) {
+      let unit = null;
+      if (totalOld % 3 === 0 && DUR_T.includes(totalOld / 3)) unit = totalOld / 3;
+      else if ((totalOld * 2) % 9 === 0 && DUR_T.includes(totalOld * 2 / 9)) unit = totalOld * 2 / 9;
+      if (unit) return { newTicks: [unit, unit, unit], restAfter: totalOld - 3 * unit, absorbRest: 0 };
+    }
+  }
+  const firstKind = durKindOf(sel[0].t);
+  if (!firstKind) return null;
+  const turningOff = which === 'tup' ? firstKind.k === 'T' : firstKind.k === 'D';
+  const newTicks = sel.map(n => {
+    const k = durKindOf(n.t);
+    if (!k) return n.t;
+    if (which === 'tup') return turningOff ? DUR_P[k.i] : DUR_T[k.i];
+    return turningOff ? DUR_P[k.i] : DUR_D[k.i];
+  });
+  const totalNew = newTicks.reduce((a, t) => a + t, 0);
+  if (totalNew === totalOld) return null;
+  return { newTicks, restAfter: Math.max(0, totalOld - totalNew), absorbRest: Math.max(0, totalNew - totalOld) };
+}
+function applyDurToggle(which) {
+  if (S.sel < 0 || !S.notes[S.sel]) return;
+  const lo = Math.min(S.sel, S.selTo == null ? S.sel : S.selTo);
+  const hi = Math.max(S.sel, S.selTo == null ? S.sel : S.selTo);
+  const plan = durTogglePlan(S.notes, lo, hi, which);
+  if (!plan) { setStatus('この音価は変換できません'); return; }
+  pushUndo();
+  plan.newTicks.forEach((t, k) => { S.notes[lo + k].t = t; });
+  if (plan.restAfter > 0) {
+    adjustSlursInsert(hi + 1, 1);
+    S.notes.splice(hi + 1, 0, { p: null, t: plan.restAfter });
+  }
+  if (plan.absorbRest > 0) {
+    const nx = S.notes[hi + 1];
+    if (nx && nx.p === null) {
+      if (nx.t > plan.absorbRest) nx.t -= plan.absorbRest;
+      else { adjustSlursDelete(hi + 1, hi + 1); S.notes.splice(hi + 1, 1); }
+    }
+  }
+  const last = S.notes[hi];
+  if (last && last.tie) {
+    const nx = S.notes[hi + 1];
+    if (!nx || nx.p !== last.p) delete last.tie;
+  }
+  S.sel = lo; S.selTo = hi > lo ? hi : null;
+  renderAll();
+}
 function toggleDot() {
   const gr = S.graceSel ? graceRef() : null;
-  const t = gr ? gr.t : (selNote() ? selNote().t : null);
-  if (t === null) return;
-  const nt = durToggleTarget(t, 'dot');
-  if (nt === null) return;
-  if (gr) { setGraceDur(nt); return; }
-  pushUndo(); selNote().t = nt; renderAll();
+  if (gr) {
+    const nt = durToggleTarget(gr.t, 'dot');
+    if (nt !== null) setGraceDur(nt);
+    return;
+  }
+  applyDurToggle('dot');
 }
 function toggleTup() {
   const gr = S.graceSel ? graceRef() : null;
-  const t = gr ? gr.t : (selNote() ? selNote().t : null);
-  if (t === null) return;
-  const nt = durToggleTarget(t, 'tup');
-  if (nt === null) return;
-  if (gr) { setGraceDur(nt); return; }
-  pushUndo(); selNote().t = nt; renderAll();
+  if (gr) {
+    const nt = durToggleTarget(gr.t, 'tup');
+    if (nt !== null) setGraceDur(nt);
+    return;
+  }
+  applyDurToggle('tup');
 }
 function toRest() {
   const n = selNote(); if (!n || n.p === null) return;
