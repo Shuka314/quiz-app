@@ -1088,7 +1088,10 @@ let S = {
 };
 let undoStack = [];
 let redoStack = [];
+let tripQueue = [];
+let tripApplying = false;
 function pushUndo() {
+  if (tripQueue.length && !tripApplying) closeTripletSuggests();
   undoStack.push(JSON.stringify(S.notes));
   if (undoStack.length > 60) undoStack.shift();
   redoStack = [];
@@ -3565,6 +3568,12 @@ function durTogglePlan(notes, lo, hi, which) {
       let unit = null;
       if (totalOld % 3 === 0 && DUR_T.includes(totalOld / 3)) unit = totalOld / 3;
       else if ((totalOld * 2) % 9 === 0 && DUR_T.includes(totalOld * 2 / 9)) unit = totalOld * 2 / 9;
+      else {
+        /* 合計にぴったり合う単位が無い場合も、長さの違う三連符にはしない。
+           合計に収まる最大の三連符単位でそろえ、余りは後ろの休符にする */
+        const fits = DUR_T.filter(u => 3 * u <= totalOld);
+        if (fits.length) unit = Math.max(...fits);
+      }
       if (unit) return { newTicks: [unit, unit, unit], restAfter: totalOld - 3 * unit, absorbRest: 0 };
     }
   }
@@ -4937,7 +4946,6 @@ function stopRecording() {
 }
 
 /* ================= 三連符サジェスト ================= */
-let tripQueue = [];
 function measureBeatLabel(idx) {
   const measures = buildMeasures();
   for (let mi = 0; mi < measures.length; mi++) {
@@ -4980,7 +4988,9 @@ function applyCurrentTriplet() {
   /* 適用直前に再検証する（間に他の補正や編集が入っていたら、その件は飛ばす） */
   const plan = tripletApplyPlan(S.notes, cur.fromIdx, cur.group, cur.snapTicks, TPB);
   if (plan) {
+    tripApplying = true;
     pushUndo();
+    tripApplying = false;
     const first = plan.indices[0], last = plan.indices[plan.indices.length - 1];
     const inserted = plan.ticks.map((t, k) => ({ p: plan.pitches[k], t }));
     if (plan.restAfter > 0) inserted.push({ p: null, t: plan.restAfter });
