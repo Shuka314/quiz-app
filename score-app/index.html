@@ -481,6 +481,7 @@
         <button id="insMeasureAfterBtn" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
         <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
         <button id="modChangeBtn" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
+        <button id="fracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます">拍子…</button>
         <button id="repStartBtn" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
         <button id="repEndBtn" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       </div>
@@ -714,6 +715,16 @@
       </div>
       <div class="small" style="margin-top:6px">図は主音から1オクターブの音の並び（青＝主音）。「曲の音ぜんぶ入る」は、いまの曲の音が全部そのスケールに収まる調です。クリックで確定します。</div>
       <div id="keyPickerBody"></div>
+    </div>
+  </div>
+  <div id="fracModal" class="modal-backdrop" style="display:none">
+    <div class="modal" role="dialog" aria-label="小節の拍子を選ぶ" style="max-width:560px">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="fracTitle">小節の拍子</h2>
+        <button id="fracClose">閉じる</button>
+      </div>
+      <div class="small" style="margin-top:6px">選んだ小節の長さをこの拍子にします（その小節だけ。後ろの音は流れます）。</div>
+      <div id="fracBody" class="keygrid" style="grid-template-columns:repeat(auto-fill,minmax(76px,1fr));margin-top:12px"></div>
     </div>
   </div>
   <div id="helpModal" class="modal-backdrop" style="display:none">
@@ -1119,17 +1130,38 @@ let undoStack = [];
 let redoStack = [];
 let tripQueue = [];
 let tripApplying = false;
+function snapState() {
+  return JSON.stringify({
+    notes: S.notes, mods: S.mods || {}, pickupTicks: S.pickupTicks || 0,
+    slurs: S.slurs || [], repeats: S.repeats || {}, chords: S.chords || {},
+    scaleChoice: S.scaleChoice, keyTonic: S.keyTonic, timeSig: S.timeSig, tempo: S.tempo,
+  });
+}
+function restoreSnap(json) {
+  const o = JSON.parse(json);
+  if (Array.isArray(o)) { S.notes = o; return; }
+  S.notes = o.notes || [];
+  S.mods = o.mods || {};
+  S.pickupTicks = o.pickupTicks || 0;
+  S.slurs = o.slurs || [];
+  S.repeats = o.repeats || {};
+  S.chords = o.chords || {};
+  S.scaleChoice = o.scaleChoice || null;
+  S.keyTonic = (o.keyTonic === undefined ? null : o.keyTonic);
+  if (o.timeSig) S.timeSig = o.timeSig;
+  if (o.tempo) S.tempo = o.tempo;
+}
 function pushUndo() {
   if (tripQueue.length && !tripApplying) closeTripletSuggests();
-  undoStack.push(JSON.stringify(S.notes));
+  undoStack.push(snapState());
   if (undoStack.length > 60) undoStack.shift();
   redoStack = [];
   refreshUndoBtn();
 }
 function doUndo() {
   if (!undoStack.length) return;
-  redoStack.push(JSON.stringify(S.notes));
-  S.notes = JSON.parse(undoStack.pop());
+  redoStack.push(snapState());
+  restoreSnap(undoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
   S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
@@ -1139,8 +1171,8 @@ function doUndo() {
 }
 function doRedo() {
   if (!redoStack.length) return;
-  undoStack.push(JSON.stringify(S.notes));
-  S.notes = JSON.parse(redoStack.pop());
+  undoStack.push(snapState());
+  restoreSnap(redoStack.pop());
   if (S.sel >= S.notes.length) S.sel = S.notes.length - 1;
   if (S.selTo !== null && S.selTo >= S.notes.length) S.selTo = S.notes.length - 1;
   S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
@@ -1190,20 +1222,19 @@ function measureTicksAt(mi) {
   if (mi === 0 && S.pickupTicks > 0 && S.pickupTicks < full) return S.pickupTicks;
   /* 手動の小節区切り（「ここで区切る」）で短くした小節は、その長さが容量になる */
   const cap = S.mods && S.mods[mi] ? S.mods[mi].cap : 0;
-  if (cap > 0 && cap < full) return cap;
+  if (cap > 0) return cap;
   return full;
 }
 /* Voice 用の拍数（4分音符単位）：6/8→3、3/8→1.5 のように実効拍子から出す */
 function voiceBeatsAt(mi) {
-  const ts = prevailingAt(mi).ts;
-  return ts[0] * 4 / ts[1];
+  return measureTicksAt(mi) / TPB;
 }
 /* 短い小節（「ここで区切る」／弱起）の長さの分数表記。普通の小節は null。
    例：2拍→'2/4'、1.5拍→'3/8'、8分→'1/8' */
 function capFracAt(mi) {
   const full = tsTicksOf(prevailingAt(mi).ts);
   const cap = measureTicksAt(mi);
-  if (cap >= full) return null;
+  if (cap === full) return null;
   let num = cap, den = TPB * 4;
   let a = num, b = den;
   while (b) { const t = a % b; a = b; b = t; }
@@ -3803,6 +3834,70 @@ function modTargetMeasure() {
   return -1;
 }
 function modPopOpen() { const p = $('modPop'); return !!p && p.style.display !== 'none'; }
+/* ---- 小節ごとの拍子（何分の何）ピッカー ---- */
+const FRAC_CHOICES = ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '9/8', '12/8',
+  '1/4', '2/4', '3/4', '4/4', '5/4', '6/4', '2/2', '3/2'];
+function fracTargetMeasures() {
+  if (S.mSel) {
+    const out = [];
+    for (let mi = S.mSel[0]; mi <= S.mSel[1]; mi++) out.push(mi);
+    return out;
+  }
+  const mi = modTargetMeasure();
+  return mi >= 0 ? [mi] : [];
+}
+function openFracPicker() {
+  const targets = fracTargetMeasures();
+  if (!targets.length) { setStatus('音か小節を選んでから押してください'); return; }
+  $('fracTitle').textContent = (targets.length > 1
+    ? dispMeasureNo(targets[0]) + '〜' + dispMeasureNo(targets[targets.length - 1]) + ' 小節目の拍子'
+    : dispMeasureNo(targets[0]) + ' 小節目の拍子');
+  const body = $('fracBody');
+  body.innerHTML = '';
+  const curFrac = capFracAt(targets[0]) || prevailingAt(targets[0]).tsStr;
+  FRAC_CHOICES.forEach(fr => {
+    const b = document.createElement('button');
+    b.className = 'cand keycell' + (fr === curFrac ? ' sel' : '');
+    b.style.cssText = 'text-align:center;font-size:19px;font-weight:700;padding:12px 4px';
+    b.textContent = fr;
+    b.addEventListener('click', () => applyFrac(fr));
+    body.appendChild(b);
+  });
+  const back = document.createElement('button');
+  back.className = 'cand keycell';
+  back.style.cssText = 'text-align:center;font-size:13px;padding:12px 4px;grid-column:span 2';
+  back.textContent = '本来の拍子に戻す';
+  back.addEventListener('click', () => applyFrac(null));
+  body.appendChild(back);
+  $('fracModal').style.display = 'flex';
+}
+function closeFracPicker() { $('fracModal').style.display = 'none'; }
+function fracPickerOpen() { const m = $('fracModal'); return m && m.style.display !== 'none'; }
+function applyFrac(fr) {
+  const targets = fracTargetMeasures();
+  if (!targets.length) { closeFracPicker(); return; }
+  pushUndo();
+  S.mods = S.mods || {};
+  targets.forEach(mi => {
+    if (fr === null) {
+      if (mi === 0) S.pickupTicks = 0;
+      if (S.mods[mi]) { delete S.mods[mi].cap; if (!Object.keys(S.mods[mi]).length) delete S.mods[mi]; }
+      return;
+    }
+    const ticks = tsTicksOf(tsArrayOf(fr));
+    if (mi === 0 && ticks < tsTicksOf(prevailingAt(0).ts)) { S.pickupTicks = ticks; return; }
+    S.mods[mi] = S.mods[mi] || {};
+    if (ticks === tsTicksOf(prevailingAt(mi).ts)) {
+      delete S.mods[mi].cap;
+      if (!Object.keys(S.mods[mi]).length) delete S.mods[mi];
+    } else {
+      S.mods[mi].cap = ticks;
+    }
+  });
+  closeFracPicker();
+  renderAll();
+  setStatus(fr === null ? '本来の拍子に戻しました' : '小節を ' + fr + ' にしました');
+}
 function updateModKeyName() {
   const el = $('modKeyName'), ts = $('modKeyTonic'), ss = $('modKeyScale');
   if (!el || !ts || !ss) return;
@@ -3857,7 +3952,10 @@ function applyModPop() {
     const b = Math.round(+$('modBpmInput').value || 0);
     if (b >= 30 && b <= 300) md.bpm = b;
   }
+  pushUndo();
   if (!S.mods) S.mods = {};
+  const keepCap = S.mods[mi] && S.mods[mi].cap;
+  if (keepCap) md.cap = keepCap;
   if (Object.keys(md).length) S.mods[mi] = md; else delete S.mods[mi];
   closeModPop();
   renderAll();
@@ -3866,6 +3964,7 @@ function applyModPop() {
 function clearModPop() {
   const mi = modPopTarget;
   if (mi >= 0 && S.mods) {
+    pushUndo();
     /* 小節区切り（cap）は変更マーカーとは別物なので消さずに残す */
     const cap = S.mods[mi] && S.mods[mi].cap;
     delete S.mods[mi];
@@ -3930,6 +4029,7 @@ function splitMeasureHere() {
   }
   if (start < 0) return;
   if (start === 0) { setStatus('すでに小節の先頭です'); return; }
+  pushUndo();
   if (miFound === 0) {
     S.pickupTicks = start;
     renderAll();
@@ -3955,6 +4055,7 @@ function unsplitMeasure() {
   if (miFound < 0) return;
   if (start !== 0) { setStatus('小節の先頭の音を選ぶと、その手前の区切りを消せます'); return; }
   if (miFound === 1 && S.pickupTicks > 0) {
+    pushUndo();
     S.pickupTicks = 0;
     renderAll();
     setStatus('弱起小節をやめました');
@@ -3962,6 +4063,7 @@ function unsplitMeasure() {
   }
   const prev = miFound - 1;
   if (prev >= 0 && S.mods && S.mods[prev] && S.mods[prev].cap) {
+    pushUndo();
     delete S.mods[prev].cap;
     if (!Object.keys(S.mods[prev]).length) delete S.mods[prev];
     renderAll();
@@ -6263,6 +6365,7 @@ const DUR_KEYMAP = { 1: 192, 2: 96, 3: 48, 4: 24, 5: 12, 6: 6 };
 function onKeyDown(e) {
   if (e.key === 'Escape' && helpOpen()) { closeHelp(); return; }
   if (e.key === 'Escape' && keyPickerOpen()) { closeKeyPicker(); return; }
+  if (e.key === 'Escape' && fracPickerOpen()) { closeFracPicker(); return; }
   /* 録音の停止だけは、入力欄などにフォーカスが残っていても必ず効かせる */
   if (rec && (e.key === 'Escape' || e.key === 'Enter')) {
     e.preventDefault();
@@ -6764,6 +6867,9 @@ function wireEvents() {
   if ($('keyPickerBtn')) $('keyPickerBtn').addEventListener('click', openKeyPicker);
   if ($('keyPickerClose')) $('keyPickerClose').addEventListener('click', closeKeyPicker);
   if ($('keyPickerModal')) $('keyPickerModal').addEventListener('click', e => { if (e.target === $('keyPickerModal')) closeKeyPicker(); });
+  if ($('fracBtn')) $('fracBtn').addEventListener('click', openFracPicker);
+  if ($('fracClose')) $('fracClose').addEventListener('click', closeFracPicker);
+  if ($('fracModal')) $('fracModal').addEventListener('click', e => { if (e.target === $('fracModal')) closeFracPicker(); });
   /* 入出力 */
   $('jsonSaveBtn').addEventListener('click', () => {
     download(safeName() + '.json', new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' }));
