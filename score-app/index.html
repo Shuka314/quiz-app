@@ -108,6 +108,7 @@
   .anno .sl{font-size:11px;color:#6a1b9a;height:16px;line-height:16px;white-space:nowrap}
   .anno .dyn{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:13px;color:#37474f;height:15px;line-height:15px;white-space:nowrap}
   .anno .fx{margin-top:1px}
+  .anno .triphl{background:rgba(230,81,0,.20);border-radius:6px;box-shadow:0 0 0 2px rgba(230,81,0,.55)}
   .anno .notenai{color:#c62828;font-size:11px;font-weight:700;border:1px solid #e0a3a3;border-radius:5px;padding:2px 0;background:#fdecea}
   .anno .restmark{color:#90a4ae;font-size:11px}
   .jpwrap{display:inline-flex;flex-direction:column;align-items:center;line-height:1;vertical-align:middle}
@@ -1827,14 +1828,15 @@ function renderStaff() {
            音符の setStyle と連動しないので、描画で増えた SVG パスへ直接色を付ける
            （タグ付けと同じ差分方式）。選択色は音符の setStyle と同じ #1565c0 */
         let beforePaths = null, svgNow = null;
-        if (bw.sel) {
+        if (bw.sel || bw.hl) {
           svgNow = staffDiv.querySelector('svg');
           if (svgNow) beforePaths = new Set(svgNow.querySelectorAll('path'));
         }
         try { bm.setContext(ctx).draw(); } catch (e) {}
         if (beforePaths && svgNow) {
+          const col = bw.hl ? '#e65100' : '#1565c0';
           svgNow.querySelectorAll('path').forEach(p => {
-            if (!beforePaths.has(p)) { p.style.fill = '#1565c0'; p.style.stroke = '#1565c0'; }
+            if (!beforePaths.has(p)) { p.style.fill = col; p.style.stroke = col; }
           });
         }
       });
@@ -1987,6 +1989,8 @@ function renderStaff() {
   if (S.inputMode) drawInputCursor();
   restoreScroll();
 }
+let tripHighlight = null; /* 三連符サジェストの対象範囲 {from,to}（flat index）。対象音をオレンジで示す */
+function inTripHl(flat) { return !!tripHighlight && flat >= tripHighlight.from && flat <= tripHighlight.to; }
 function annoHTML(sg) {
   let h = '';
   if (S.showName) h += '<div class="nm">' + (sg.p === null ? '' : nameOf(soundingMidi(sg.p), sg.spellRef)) + '</div>';
@@ -2007,6 +2011,7 @@ function annoHTML(sg) {
   }
   if (sg.p === null) h += '<div class="restmark">休符</div>';
   else if (S.showFx) h += '<div class="fx">' + miniFxHTML(sg.p, sg.flat) + '</div>';
+  if (inTripHl(sg.flat)) h = '<div class="triphl">' + h + '</div>';
   return h;
 }
 function buildMeasureNotes(segs, key, tsStr, ref) {
@@ -2020,12 +2025,12 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
      その他は4分が拍の単位。拍子はその小節の実効拍子（tsStr）で判定する */
   const tsa = tsArrayOf(tsStr || S.timeSig);
   const beamGroupTicks = (tsa[1] === 8 && tsa[0] >= 6 && tsa[0] % 3 === 0) ? TPB * 1.5 : TPB;
-  let beamRun = [], beamRunSel = [], beamRunGroup = -1;
+  let beamRun = [], beamRunSel = [], beamRunHl = [], beamRunGroup = -1;
   const flushBeam = () => {
     /* sel = このビームに選択中の音が1つでも含まれるか（描画側で梁を選択色にする用）。
        装飾音選択中の主音は、音符自体の選択色付けと同じ条件で「選択中」に数えない */
-    if (beamRun.length >= 2) { try { beams.push({ beam: new VF.Beam(beamRun, true), sel: beamRunSel.some(Boolean) }); } catch (e) {} }
-    beamRun = []; beamRunSel = []; beamRunGroup = -1;
+    if (beamRun.length >= 2) { try { beams.push({ beam: new VF.Beam(beamRun, true), sel: beamRunSel.some(Boolean), hl: beamRunHl.some(Boolean) }); } catch (e) {} }
+    beamRun = []; beamRunSel = []; beamRunHl = []; beamRunGroup = -1;
   };
   segs.forEach(sg => {
     let pos = sg.start;
@@ -2048,7 +2053,8 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
         }
         const playable = !!entryFor(sg.p);
         const graceOwned = S.graceSel && S.graceSel.flat === sg.flat;
-        if (inSel(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
+        if (inTripHl(sg.flat)) sn.setStyle({ fillStyle: '#e65100', strokeStyle: '#e65100' });
+        else if (inSel(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
         else if (!playable) sn.setStyle({ fillStyle: '#c62828', strokeStyle: '#c62828' });
       }
       const srcNote = S.notes[sg.flat];
@@ -2089,6 +2095,7 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
         if (beamRun.length && grp !== beamRunGroup) flushBeam();
         beamRun.push(sn); beamRunGroup = grp;
         beamRunSel.push(inSel(sg.flat) && !(S.graceSel && S.graceSel.flat === sg.flat));
+        beamRunHl.push(inTripHl(sg.flat));
       } else flushBeam();
       pos += pc.t;
     });
@@ -4370,7 +4377,7 @@ function detectTriplets(tapTimes, opts) {
     if (nextIdx < os.length && os[nextIdx] < startBeat + 3 * unit - posTol) return false;
     let eT = 0, eN = 0;
     for (let k = 0; k < 3; k++) { eT += Math.abs(os[idxs[k]] - targets[k]); eN += errNorm(os[idxs[k]]); }
-    if (eN < 0.08 || eT > eN * 0.75) return false;
+    if (eN < snapBeats * 0.55 || eT > eN * 0.75) return false;
     return true;
   }
   function spanIdxs(from, to) {
@@ -4378,10 +4385,10 @@ function detectTriplets(tapTimes, opts) {
     for (let j = 0; j < os.length; j++) if (os[j] >= from && os[j] < to) r.push(j);
     return r;
   }
-  /* 4分三連符（2拍に3音）を先に探す */
+  /* 4分三連符（2拍に3音）を先に探す。裏拍（半拍）始まりも許す */
   for (let i = 0; i + 2 < os.length; i++) {
     if (used[i]) continue;
-    const s = Math.round(os[i]);
+    const s = Math.round(os[i] * 2) / 2;
     if (Math.abs(os[i] - s) > POS_TOL) continue;
     const inSpan = spanIdxs(s - POS_TOL, s + 2 - POS_TOL);
     if (inSpan.length !== 3 || inSpan[0] !== i || inSpan.some(j => used[j])) continue;
@@ -4390,10 +4397,10 @@ function detectTriplets(tapTimes, opts) {
       inSpan.forEach(j => { used[j] = true; });
     }
   }
-  /* 8分三連符（1拍に3音） */
+  /* 8分三連符（1拍に3音）。裏拍（半拍）始まりも許す */
   for (let i = 0; i + 2 < os.length; i++) {
     if (used[i]) continue;
-    const b = Math.round(os[i]);
+    const b = Math.round(os[i] * 2) / 2;
     if (Math.abs(os[i] - b) > POS_TOL) continue;
     const inBeat = spanIdxs(b - POS_TOL, b + 1 - POS_TOL);
     if (inBeat.length !== 3 || inBeat[0] !== i || inBeat.some(j => used[j])) continue;
@@ -4739,6 +4746,7 @@ function showCurrentTripletSuggest() {
     + (cur.group.kind === 'quarter' ? '4分三連符（2拍3連）' : cur.group.kind === 'sixteenth' ? '16分三連符（半拍3連）' : '8分三連符（1拍3連）') + ' の並びに近いです';
   $('tripSuggestCount').textContent = tripQueue.length > 1 ? '（あと ' + (tripQueue.length - 1) + ' 件）' : '';
   bar.style.display = '';
+  tripHighlight = { from: cur.plan.indices[0], to: cur.plan.indices[cur.plan.indices.length - 1] };
   S.sel = cur.plan.indices[0];
   S.selTo = cur.plan.indices[cur.plan.indices.length - 1];
   S.graceSel = null; S.tieSel = null; S.mSel = null;
@@ -4747,6 +4755,7 @@ function showCurrentTripletSuggest() {
 }
 function closeTripletSuggests() {
   tripQueue = [];
+  tripHighlight = null;
   const bar = $('tripSuggest');
   if (bar) bar.style.display = 'none';
 }
