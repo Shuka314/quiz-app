@@ -31,6 +31,14 @@
   #scale { display:flex; justify-content:space-between; font-size:11px; color:#67788a; margin:2px 6px 0; }
   #hist { width:100%; height:150px; display:block; margin-top:14px; background:#0d1116; border-radius:10px; }
   .hint { font-size:12px; color:#67788a; margin-top:10px; line-height:1.6; }
+  #ref { margin-top:18px; background:#161d25; border:1px solid #26313d; border-radius:14px; padding:14px; }
+  #ref .row { display:flex; align-items:center; gap:8px; }
+  #ref .label { font-size:14px; color:#9fb0c0; }
+  #oct { font-size:16px; min-width:64px; text-align:center; font-variant-numeric:tabular-nums; }
+  #refnotes { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-top:10px; }
+  #refnotes button { padding:10px 0; font-size:15px; }
+  #refnotes button.black { background:#0d1116; color:#c8d4e0; }
+  #refnotes button.playing { background:#14508f; border-color:#4da3ff; }
 </style>
 </head>
 <body>
@@ -49,6 +57,17 @@
     <button class="spd" data-r="0.5">0.5×</button>
     <button class="spd" data-r="0.75">0.75×</button>
     <button class="spd on" data-r="1">1×</button>
+  </div>
+  <div id="ref">
+    <div class="row">
+      <span class="label">基準音</span>
+      <button id="octdown">−</button>
+      <span id="oct">C4〜B4</span>
+      <button id="octup">＋</button>
+      <span style="flex:1"></span>
+      <button id="sustain">持続</button>
+    </div>
+    <div id="refnotes"></div>
   </div>
   <div id="tuner">
     <div id="note">—</div>
@@ -294,6 +313,67 @@ function loop() {
   drawHistory(now);
 }
 requestAnimationFrame(loop);
+
+/* ---------- 基準音（単音再生） ---------- */
+let refOctave = 4, refNodes = null, refMidi = null, sustain = false;
+const refBox = $('refnotes');
+NAMES.forEach((name, i) => {
+  const b = document.createElement('button');
+  b.textContent = name;
+  if (name.includes('#')) b.className = 'black';
+  b.addEventListener('click', () => playRef(i, b));
+  refBox.appendChild(b);
+});
+function updateOct() { $('oct').textContent = 'C' + refOctave + '〜B' + refOctave; }
+$('octdown').addEventListener('click', () => { refOctave = Math.max(2, refOctave - 1); updateOct(); });
+$('octup').addEventListener('click', () => { refOctave = Math.min(7, refOctave + 1); updateOct(); });
+$('sustain').addEventListener('click', () => {
+  sustain = !sustain;
+  $('sustain').classList.toggle('on', sustain);
+  if (!sustain) stopRef();
+});
+function stopRef() {
+  if (!refNodes) return;
+  const { oscs, gain } = refNodes;
+  const t = actx.currentTime;
+  gain.gain.cancelScheduledValues(t);
+  gain.gain.setValueAtTime(gain.gain.value, t);
+  gain.gain.linearRampToValueAtTime(0, t + 0.08);
+  oscs.forEach(o => { try { o.stop(t + 0.1); } catch (e) {} });
+  refNodes = null; refMidi = null;
+  refBox.querySelectorAll('button').forEach(x => x.classList.remove('playing'));
+}
+function playRef(semi, btn) {
+  ensureCtx();
+  const midi = (refOctave + 1) * 12 + semi;
+  if (sustain && refMidi === midi) { stopRef(); return; }
+  stopRef();
+  const f = 440 * Math.pow(2, (midi - 69) / 12);
+  const gain = actx.createGain();
+  gain.connect(actx.destination);
+  const t = actx.currentTime;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+  if (!sustain) {
+    gain.gain.setValueAtTime(0.22, t + 1.8);
+    gain.gain.linearRampToValueAtTime(0, t + 2.5);
+  }
+  const oscs = [[1, 1], [2, 0.35], [3, 0.12]].map(([mult, amp]) => {
+    const o = actx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f * mult;
+    const g = actx.createGain();
+    g.gain.value = amp;
+    o.connect(g); g.connect(gain);
+    o.start(t);
+    if (!sustain) o.stop(t + 2.6);
+    return o;
+  });
+  refNodes = { oscs, gain };
+  refMidi = midi;
+  btn.classList.add('playing');
+  if (!sustain) setTimeout(() => { if (refMidi === midi) stopRef(); }, 2600);
+}
 </script>
 </body>
 </html>
