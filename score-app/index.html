@@ -1491,10 +1491,11 @@ const OC_POS = [
   [146.8, 126.8, 8], [132.5, 145, 6.5], [143, 161, 4.5], [199.4, 83.9, 8]
 ];
 const OC_BODY = 'M 263,41 L 249,35 L 140,59 L 86,79 L 55,95 L 31,115 L 20,133 L 20,148 L 28,158 L 59,170 L 72,181 L 80,197 L 85,229 L 134,242 L 139,237 L 143,191 L 162,151 L 202,106 L 262,64 Z';
-function ocHole(cx, cy, r, state) {
-  if (state === '●') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#263238" stroke="#263238" stroke-width="3"/>';
-  let s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#ffffff" stroke="#263238" stroke-width="5"/>';
-  if (state === '◐') s += '<path d="M ' + cx + ' ' + (cy - r) + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + (cy + r) + ' Z" fill="#263238"/>';
+function ocHole(cx, cy, r, state, dim) {
+  const ink = dim ? '#b0bec5' : '#263238';
+  if (state === '●') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + ink + '" stroke="' + ink + '" stroke-width="3"/>';
+  let s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#ffffff" stroke="' + ink + '" stroke-width="5"/>';
+  if (state === '◐') s += '<path d="M ' + cx + ' ' + (cy - r) + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + (cy + r) + ' Z" fill="' + ink + '"/>';
   return s;
 }
 function ocTuningHole(cx, cy, r) {
@@ -1508,11 +1509,14 @@ function ocarinaSVG(entry, useAlt, big) {
   const W = big ? 300 : 94, H = big ? 230 : 72;
   let s = '<svg width="' + W + '" height="' + H + '" viewBox="0 30 271 245">';
   s += '<path d="' + OC_BODY + '" fill="#ffffff" stroke="#263238" stroke-width="6" stroke-linejoin="round"/>';
+  /* 第1管の孔は i=0..9、第2管の孔は i=10..14（i=4 の左小指は第2管でも支えに使う）。
+     使っていない管の孔は薄く描いて、いま使う管が一目で分かるようにする */
   OC_POS.forEach(([hx, hy, hr], i) => {
-    s += (i === 15) ? ocTuningHole(hx, hy, hr) : ocHole(hx, hy, hr, f[i + 1] || '○');
+    const dim = (ch === 1 && i >= 10 && i <= 14) || (ch === 2 && i <= 9 && i !== 4);
+    s += (i === 15) ? ocTuningHole(hx, hy, hr) : ocHole(hx, hy, hr, f[i + 1] || '○', dim);
   });
   /* 裏の親指孔は本体から離して下に置く（元表と同じ置き方） */
-  s += ocHole(56.5, 198.5, 8, f[0]);
+  s += ocHole(56.5, 198.5, 8, f[0], ch === 2);
   if (big) s += '<text x="70" y="203" font-size="13" fill="#607d8b">親指（裏）</text>';
   /* 管の表示：本体の下の四角2つ（左＝第1管、右＝第2管） */
   const sqY = 252, sqS = 15, sqX = 150;
@@ -1678,8 +1682,11 @@ function renderStaff() {
   const availW = Math.max(300, (wrap.clientWidth || 900) - 30);
   const W = measuresPerLine > 0 ? availW : Math.max(300, availW / (S.zoom || 1));
   /* 段の途中で調号・拍子記号が入る小節は、その分だけ幅を広めに取る */
+  const fxWide = S.showFx && ((INST_META[S.instrument] || {}).holes > 0);
+  const perPiece = fxWide ? (S.instrument === 'ocarina' ? 130 : 56) : 38;
   const mws = measures.map((segs, mi) => {
-    const base = Math.min(440, Math.max(170, 120 + segs.reduce((a, sg) => a + decompose(sg.t).length, 0) * 38));
+    const base = Math.min(fxWide ? 1500 : 440,
+      Math.max(170, 120 + segs.reduce((a, sg) => a + decompose(sg.t).length, 0) * perPiece));
     return base + ((mi > 0 && (modHasKey(mi) || modHasTs(mi))) ? 48 : 0);
   });
   let systems;
@@ -1926,6 +1933,7 @@ function renderStaff() {
       try { nx = pr.note.getAbsoluteX() + 9; } catch (e) {}
       const d = document.createElement('div');
       d.className = 'anno'; d.style.left = nx + 'px';
+      if (S.instrument === 'ocarina' && S.showFx) d.style.width = '104px';
       d.innerHTML = annoHTML(sg);
       under.appendChild(d);
       sysAnnos.push({ d, nx });
