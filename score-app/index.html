@@ -20,7 +20,10 @@
      五線譜カード内に置き、カードが画面を流れる間だけ上に留まる */
   .sticky-edit{position:sticky;top:0;z-index:60;background:var(--panel);
     padding-bottom:4px;border-bottom:1px solid var(--line)}
-  #rangeStatusLine{display:flex;align-items:center;gap:6px;margin-top:3px;min-height:15px}
+  #rangeStatusLine{display:flex;align-items:center;gap:6px;margin-top:3px;height:32px;
+    flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #rangeStatusLine::-webkit-scrollbar{display:none}
+  #rangeStatusLine>*{flex:0 0 auto}
   #rangeStatusLine .small{font-size:11px}
   /* 編集クラスタの畳み：畳んだときはステータス行（細いバー＋開くボタン）だけ残す */
   #editCollapseBtn{flex:0 0 auto}
@@ -41,7 +44,14 @@
   #rangeStatusLine .chip{font-size:11px;padding:1px 8px;line-height:1.6}
   .chip.warn{background:rgba(255,167,38,.16);border-color:#a97a2f;color:#ffcc80}
   /* 範囲選択中のコンテキストバー */
-  #rangeBar{display:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;margin-top:4px}
+  #rangeBar{display:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;
+    height:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px}
+  /* 文脈行：単音/未選択=編集パレット、範囲=範囲バー、装飾音/入力=ヒント。どれも同じ高さで入れ替わる */
+  #contextRow{height:44px;margin-top:5px}
+  #contextRow>.palette{margin-top:0;height:100%;box-sizing:border-box}
+  #contextHint{display:none;align-items:center;height:100%;box-sizing:border-box;color:var(--sub);
+    font-size:12px;padding:0 10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    white-space:nowrap;overflow:hidden}
   #rangeBar::-webkit-scrollbar{display:none}
   #rangeBar>*{flex:0 0 auto}
   #rangeInfoText{font-size:12.5px;font-weight:600;color:#fff;min-width:14em}
@@ -55,8 +65,10 @@
   header.appbar{background:#1d2127;border-bottom:1px solid var(--line);
     box-shadow:0 2px 12px rgba(0,0,0,.5);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
   /* 五線譜の直上にある細いタップバー（固定せず通常配置） */
-  #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#23272f;border-bottom:1px solid var(--line);
+  #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;background:#23272f;border-bottom:1px solid var(--line);
     box-shadow:0 3px 10px rgba(0,0,0,.4);padding:6px 14px}
+  #tapBar::-webkit-scrollbar{display:none}
+  #tapBar>*{flex:0 0 auto}
   #tapBar.live{border-bottom-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 3px 10px rgba(0,0,0,.4)}
   #tapBar.startflash{background:#7a3b12;transition:background .1s}
   #tbRecBtn.armed{background:#b03a30;border-color:#d35a4e;color:#fff;font-weight:700}
@@ -165,9 +177,11 @@
   #kbHandle:active .kb-grip{background:var(--accent)}
   .measure-hl{position:absolute;top:0;height:126px;background:rgba(79,156,249,.16);pointer-events:none;z-index:0}
   /* 音価パレット */
-  .palette{display:flex;flex-wrap:wrap;gap:5px 7px;align-items:center;background:var(--panel2);
+  .palette{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px 7px;align-items:center;background:var(--panel2);
     border:1px solid var(--line);border-radius:8px;padding:4px 7px;margin-top:5px}
-  .pal-group{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+  .palette::-webkit-scrollbar{display:none}
+  .palette>*{flex:0 0 auto}
+  .pal-group{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
   /* 「＋ 音を追加」の音価選択ポップアップ（noteOpsGroup を基準にボタンの下へ出す） */
   #noteOpsGroup{position:relative}
   #addNotePop{position:absolute;top:calc(100% + 6px);left:0;z-index:80;background:var(--panel);
@@ -191,7 +205,7 @@
   #graceAddBtn{gap:4px}
   #graceAddBtn svg{width:14px;height:21px}
   /* 選択中情報バー（パレットの下の1行表示＋装飾音チップ） */
-  #selBar{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;margin-top:4px}
+  #selBar{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;margin-top:5px;height:30px}
   #selBar::-webkit-scrollbar{display:none}
   #selBar>*{flex:0 0 auto}
   #selMsg{font-size:12.5px;font-weight:700;color:#ffb74d}
@@ -225,7 +239,9 @@
   .rec-badge.st-rec{background:rgba(198,40,40,.28);border-color:#a3504a;color:#ffab9e;animation:recpulse 1.2s ease-in-out infinite}
   @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.5}}
   .rec-guide{margin:6px 10px;font-size:12.5px;color:var(--ink);background:rgba(198,40,40,.12);border:1px solid #a3504a;border-radius:8px;padding:6px 10px}
-  .trip-suggest{margin:8px 0;padding:8px 10px;border:1px solid #c9a227;border-radius:8px;background:rgba(255,202,40,.13);display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--ink)}
+  .trip-suggest{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:120;
+    width:max-content;max-width:min(94vw,760px);padding:8px 12px;border:1px solid #c9a227;border-radius:10px;
+    background:#2e2a1a;box-shadow:0 10px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--ink)}
   .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#ffe0b2;color:#e65100;border:1px solid #ffcc80}
   .badge.blue{background:#e3f2fd;color:#1565c0;border-color:#90caf9}
   /* analysis */
@@ -438,6 +454,7 @@
       <span style="flex:1"></span>
       <button id="scaleLockBtn2" title="ONにすると ↑↓キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります">🔒 調性ロック</button>
     </div>
+    <div id="contextRow">
     <div class="palette" id="editPalette">
       <div class="pal-group" id="measureGroup">
         <button id="measureModeBtn" title="小節選択モード：ONのときだけ、五線譜の余白クリックで小節を選択できます">小節選択</button>
@@ -460,29 +477,13 @@
         <button id="toRestBtn">休符にする</button>
         <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
         <button id="selectAllBtn" title="全ての音を選択（Ctrl+A）。範囲選択の操作（コピー／休符化／削除など）がそのまま使えます">全選択</button>
-        <div id="addNotePop" style="display:none" role="group" aria-label="追加する音の音価">
-          <div class="anp-row" id="addNoteDurRow"></div>
-          <div class="anp-row">
-            <button id="addNoteDotBtn" type="button" title="付点">付点</button>
-            <button id="addNoteTupBtn" type="button" title="三連符">三連符</button>
-            <span id="addNotePreview"></span>
-          </div>
-        </div>
         <button id="barlineBtn" title="選択中の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
         <button id="splitBtn" title="選択中の音の位置で小節を区切り、その小節を短くする（休符で埋めない）。先頭の小節では弱起小節になる">ここで区切る</button>
         <button id="unsplitBtn" title="小節の先頭の音を選んで押すと、その手前の区切り（短い小節／弱起）を消す">区切りを消す</button>
         <button id="delBtn" class="danger">削除</button>
       </div>
     </div>
-    <div id="selBar">
-      <span id="selInfo">音符をクリックで選択</span>
-      <span id="selMsg" role="status"></span>
-      <span id="altSlot"></span>
-      <button id="graceDelBtn" class="danger" style="display:none">装飾音を削除</button>
-      <div id="graceChips"></div>
-    </div>
     <div id="rangeBar">
-      <span id="rangeInfoText"></span>
       <button id="rangeCopyBtn" title="選択範囲をコピー（Ctrl+C）">コピー</button>
       <button id="rangePasteBtn" title="コピーした音を選択位置に貼り付け（Ctrl+V）">ペースト</button>
       <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
@@ -494,6 +495,16 @@
       <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       <button id="splitBtn2" title="範囲の先頭の音の位置で小節を区切り、その小節を短くする（休符で埋めない）">ここで区切る</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
+    </div>
+    <div id="contextHint"></div>
+    </div>
+    <div id="selBar">
+      <span id="rangeInfoText" style="display:none"></span>
+      <span id="selInfo">音符をクリックで選択</span>
+      <span id="selMsg" role="status"></span>
+      <span id="altSlot"></span>
+      <button id="graceDelBtn" class="danger" style="display:none">装飾音を削除</button>
+      <div id="graceChips"></div>
     </div>
     <div id="modPop" style="display:none" role="group" aria-label="ここから変更">
       <div class="anp-row"><span id="modPopTitle" style="font-weight:700"></span><span class="small">から変更</span></div>
@@ -527,6 +538,14 @@
         <button id="modCloseBtn">閉じる</button>
       </div>
     </div>
+        <div id="addNotePop" style="display:none" role="group" aria-label="追加する音の音価">
+          <div class="anp-row" id="addNoteDurRow"></div>
+          <div class="anp-row">
+            <button id="addNoteDotBtn" type="button" title="付点">付点</button>
+            <button id="addNoteTupBtn" type="button" title="三連符">三連符</button>
+            <span id="addNotePreview"></span>
+          </div>
+        </div>
     </div>
     <div id="tripSuggest" class="trip-suggest" style="display:none">
       <span id="tripSuggestText"></span>
@@ -697,7 +716,7 @@
         <tr><td>弱起（アウフタクト）</td><td>タップ録音のカウントイン中にタップし始めると、その分が先頭の弱起小節として取り込まれます（叩き始めた位置に応じて先頭に休符が入ります）</td></tr>
         <tr><td><kbd>Space</kbd></td><td>選択中の音から再生／停止（未選択なら頭から。録音中は TAP＝音で、英字・数字キーでも代わりに叩けます）</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td>頭から再生</td></tr>
-        <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする（入力モード中は休符を入力／録音中は無効）</td></tr>
+        <tr><td><kbd>R</kbd></td><td>選択中の音を休符にする／休符を音符に戻す（元の音程を復元。入力モード中は休符を入力／録音中は無効）。休符を選んで <kbd>A</kbd>〜<kbd>G</kbd> を押すと、その音名の音符にもできます</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>録音中は最後のタップを取り消し／通常時は選択中の音を休符にする</td></tr>
         <tr><td><kbd>Delete</kbd></td><td>選択中の音を休符にする（録音中は最後のタップを取り消し）</td></tr>
         <tr><td><kbd>T</kbd></td><td>タイ（次の同じ高さの音と結ぶ／もう一度押すと解除）。長い音符が小節をまたいで自動でタイ分割されている場合は、その分かれ目で2つの音に分けます（譜面上のタイは分解タイも含めてクリックで選べて、<kbd>Delete</kbd> で外せます）。テンポ取りは「テンポ取り」ボタンから</td></tr>
@@ -2174,9 +2193,24 @@ function transposeSelection(d) {
 }
 function restSelection() {
   const r = selRangeIdx(); if (!r) return;
-  if (!S.notes.slice(r[0], r[1] + 1).some(n => n.p !== null)) return;
+  const sel = S.notes.slice(r[0], r[1] + 1);
   pushUndo();
-  for (let i = r[0]; i <= r[1]; i++) S.notes[i].p = null;
+  if (sel.every(n => n.p === null)) {
+    /* 全部休符なら音符に戻す（休符化前の音程を覚えていればそれを復元） */
+    for (let i = r[0]; i <= r[1]; i++) {
+      const n = S.notes[i];
+      n.p = (n.prevP !== undefined && n.prevP !== null) ? n.prevP : provisionalPitch();
+      delete n.prevP;
+    }
+  } else {
+    for (let i = r[0]; i <= r[1]; i++) {
+      const n = S.notes[i];
+      if (n.p !== null) { n.prevP = n.p; n.p = null; }
+      if (n.tie) delete n.tie;
+    }
+    const before = S.notes[r[0] - 1];
+    if (before && before.tie) delete before.tie;
+  }
   renderAll();
 }
 let clipNotes = null;
@@ -3377,7 +3411,16 @@ function updateContextBar() {
   const mg = $('measureGroup'), ng = $('noteOpsGroup'), gdb = $('graceDelBtn');
   const sep = ep.querySelector('.pal-sep');
   rb.style.display = (st === 'range') ? 'flex' : 'none';
-  sb.style.display = (st === 'range') ? 'none' : 'flex';
+  sb.style.display = 'flex';
+  const ri = $('rangeInfoText'), si = $('selInfo'), hint = $('contextHint');
+  if (ri) ri.style.display = (st === 'range') ? '' : 'none';
+  if (si) si.style.display = (st === 'range') ? 'none' : '';
+  if (hint) {
+    hint.style.display = (st === 'grace' || st === 'input') ? 'flex' : 'none';
+    hint.textContent = st === 'grace'
+      ? '装飾音を選択中：上のパレットで長さを変更、ドラッグで音程変更'
+      : '入力モード中：上のパレットで音価を選んで入力';
+  }
   if (gdb) gdb.style.display = (st === 'grace') ? '' : 'none';
   if (st === 'range' || st === 'grace' || st === 'input') {
     ep.style.display = 'none';
@@ -3420,6 +3463,8 @@ function updateDetail() {
   const info = $('selInfo'), chips = $('graceChips'), alt = $('altSlot');
   if (!info || !chips || !alt) return;
   const tb = $('tieBtn');
+  const rb2 = $('toRestBtn');
+  if (rb2) rb2.textContent = (S.sel >= 0 && S.notes[S.sel] && S.notes[S.sel].p === null) ? '音符に戻す' : '休符にする';
   updateRepeatBtns();
   const idx = playingIdx >= 0 ? playingIdx : S.sel;
   if (idx < 0 || !S.notes[idx]) {
@@ -3563,9 +3608,28 @@ function toggleTup() {
   }
   applyDurToggle('tup');
 }
+/* Rキー／「休符にする」ボタンはトグル：休符でもう一度押すと音符に戻る。
+   休符化前の音程を prevP に覚えておき、戻すときに復元する（無ければ近くの音の高さ） */
 function toRest() {
-  const n = selNote(); if (!n || n.p === null) return;
-  pushUndo(); n.p = null; renderAll();
+  const n = selNote(); if (!n) return;
+  pushUndo();
+  if (n.p === null) {
+    let p = (n.prevP !== undefined && n.prevP !== null) ? n.prevP : null;
+    if (p === null) {
+      for (let i = S.sel - 1; i >= 0 && p === null; i--) if (S.notes[i].p !== null) p = S.notes[i].p;
+      for (let i = S.sel + 1; i < S.notes.length && p === null; i++) if (S.notes[i].p !== null) p = S.notes[i].p;
+    }
+    n.p = (p !== null) ? p : provisionalPitch();
+    delete n.prevP;
+    playTone(n.p, 0.3);
+  } else {
+    n.prevP = n.p;
+    n.p = null;
+    if (n.tie) delete n.tie;
+    const before = S.notes[S.sel - 1];
+    if (before && before.tie) delete before.tie;
+  }
+  renderAll();
 }
 function delNote() {
   if (!selNote()) return;
@@ -3630,8 +3694,11 @@ function openAddPop() {
   const st = paletteShownState();
   addPop.dur = st.base; addPop.dot = st.dot; addPop.tup = st.tup;
   refreshAddPop();
-  const btn = $('addAfterBtn');
-  if (btn) pop.style.left = btn.offsetLeft + 'px';
+  const btn = $('addAfterBtn'), host = $('stickyEdit');
+  if (btn && host) {
+    const br = btn.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    pop.style.left = Math.max(4, Math.min(br.left - hr.left, Math.max(4, hr.width - 280))) + 'px';
+  }
   pop.style.display = '';
 }
 function closeAddPop() {
