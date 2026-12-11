@@ -96,7 +96,7 @@
   .ok{color:var(--ok)}
   /* 五線譜＝白い紙。紙の見た目はページ（シート）側が持ち、#staffWrap は
      横スクロール用の入れ物にする。シートは段のまとまりごとに分かれる */
-  #staffWrap{overflow-x:auto;margin-top:10px;padding:2px}
+  #staffWrap{overflow-x:auto;margin-top:10px;padding:2px;user-select:none;-webkit-user-select:none}
   .sheet{background:var(--paper);color:#263238;border-radius:6px;
     box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 0 0 1px #d7dde2;padding:16px 14px 10px;margin-bottom:18px}
   .sheet:last-child{margin-bottom:0}
@@ -2284,6 +2284,26 @@ function notePointerDown(ev, pr, staffDiv, graceHits) {
   window.addEventListener('pointermove', onNoteDragMove);
   window.addEventListener('pointerup', onNoteDragEnd, { once: true });
 }
+/* ドラッグ選択中の軽量ハイライト：全再描画（renderStaff）や詳細バー更新（updateDetail）を
+   ドラッグ中に行うと、パレットの高さ変化で譜面が上下に跳ねたり再描画でガクガクする。
+   ドラッグ中は既存要素の色だけを差分で塗り替え、確定（pointerup）時に1回だけ正式描画する */
+let dragSelPainted = null;
+function paintDragSelection(lo, hi) {
+  if (!dragSelPainted) {
+    Object.keys(pieceElsByFlat).forEach(k => (pieceElsByFlat[k] || []).forEach(el => setElFill(el, '')));
+    dragSelPainted = new Set();
+  }
+  const cur = new Set();
+  for (let i = lo; i <= hi; i++) cur.add(i);
+  dragSelPainted.forEach(f => {
+    if (!cur.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, ''));
+  });
+  cur.forEach(f => {
+    if (!dragSelPainted.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, '#1565c0'));
+  });
+  dragSelPainted = cur;
+}
+function endDragSelectionPaint() { dragSelPainted = null; }
 /* 画面座標から、その段の近くにある音符（flat）を返す。ドラッグ範囲選択の終端判定用 */
 function flatAtPoint(cx, cy) {
   let best = null, bestDx = 1e9;
@@ -2309,12 +2329,15 @@ function onNoteDragMove(ev) {
     dragNote.moved = true; suppressClick = true;
     if (dragNote.mode === 'range') {
       S.sel = dragNote.flat; S.selTo = dragNote.flat;
-      renderStaff(); updateDetail();
+      paintDragSelection(S.sel, S.sel);
     }
   }
   if (dragNote.mode === 'range') {
     const f = flatAtPoint(ev.clientX, ev.clientY);
-    if (f !== null && f !== S.selTo) { S.selTo = f; renderStaff(); updateDetail(); }
+    if (f !== null && f !== S.selTo) {
+      S.selTo = f;
+      paintDragSelection(Math.min(S.sel, S.selTo), Math.max(S.sel, S.selTo));
+    }
     return;
   }
   if (dragNote.startPitch === null) return;
@@ -2335,6 +2358,7 @@ function onNoteDragMove(ev) {
 function onNoteDragEnd() {
   window.removeEventListener('pointermove', onNoteDragMove);
   hideDragTip();
+  endDragSelectionPaint();
   if (dragNote && dragNote.moved) {
     renderAll();
     /* ドラッグ直後の click が音符以外に飛ぶと suppressClick が残り、次のクリックが食われる。
@@ -6389,12 +6413,14 @@ function wireEvents() {
       lastKey = key;
       S.sel = lo; S.selTo = hi === lo ? null : hi;
       S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
-      renderStaff(); updateDetail(); refreshKeyboard();
+      paintDragSelection(lo, hi);
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       box.remove();
       document.body.style.cursor = '';
+      endDragSelectionPaint();
+      renderStaff(); updateDetail(); refreshKeyboard();
       suppressClick = true;
       setTimeout(() => { suppressClick = false; }, 50);
     };
