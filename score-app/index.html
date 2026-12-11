@@ -56,6 +56,7 @@
   #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#23272f;border-bottom:1px solid var(--line);
     box-shadow:0 3px 10px rgba(0,0,0,.4);padding:6px 14px}
   #tapBar.live{border-bottom-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 3px 10px rgba(0,0,0,.4)}
+  #tapBar.startflash{background:#7a3b12;transition:background .1s}
   #tbRecBtn.armed{background:#b03a30;border-color:#d35a4e;color:#fff;font-weight:700}
   #tbTapBtn{font-size:19px;font-weight:800;padding:9px 38px;background:var(--accent);border:2px solid var(--accent);color:#fff;border-radius:11px}
   #tbTapBtn:active{background:var(--accent-d)}
@@ -4465,12 +4466,14 @@ function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
 /* タップ時刻列→音符列への純粋な換算。
    tapTimes/base/stopT は AudioContext 時刻（秒）、spb は4分音符の秒数、
    latency は出力遅延（秒）で、聞こえたクリックに合わせて打った分を差し引く */
-function tapsToNotes(tapTimes, base, spb, snapTicks, stopT, provPitch, latency) {
+function tapsToNotes(tapTimes, base, spb, snapTicks, stopT, provPitch, latency, offsetBeats) {
   const snapBeats = snapTicks / TPB;
   const lat = latency || 0;
-  const events = tapTimes.map(t => ({
-    onset: Math.max(0, Math.round(((t - lat - base) / spb) / snapBeats) * snapBeats),
-  })).sort((a, b) => a.onset - b.onset);
+  const off = offsetBeats || 0;
+  const events = tapTimes.map(t => {
+    const raw = (t - lat - base) / spb - off;
+    return { raw, onset: Math.max(0, Math.round(raw / snapBeats) * snapBeats) };
+  }).sort((a, b) => a.onset - b.onset);
   const uniq = [];
   events.forEach(ev => { if (!uniq.length || ev.onset > uniq[uniq.length - 1].onset) uniq.push(ev); });
   const notes = [];
@@ -4478,6 +4481,12 @@ function tapsToNotes(tapTimes, base, spb, snapTicks, stopT, provPitch, latency) 
   if (!uniq.length) {
     /* タップ前：録音開始からの経過がスナップ単位に乗ったら、伸びていく先頭休符として見せる */
     return endBeat > 0 ? [{ p: null, t: Math.round(endBeat * TPB) }] : notes;
+  }
+  /* 最初の音だけ判定を甘くする：開始の瞬間に合わせたつもりでも入力遅延や反応で
+     少し遅れるのが普通なので、スナップ1つ分遅れて量子化されても頭（0）に吸着させる。
+     意図した16分休符（raw がちょうど1スナップ）は吸着しない */
+  if (uniq.length && Math.abs(uniq[0].onset - snapBeats) < 1e-9 && uniq[0].raw < snapBeats * 0.85) {
+    uniq[0] = { raw: uniq[0].raw, onset: 0 };
   }
   if (uniq[0].onset > 0) notes.push({ p: null, t: Math.round(uniq[0].onset * TPB) });
   uniq.forEach((ev, i) => {
@@ -4554,10 +4563,26 @@ function recBuildNotes(nowT) {
   let base = rec.start;
   rec.pickupActive = false;
   if (rec.taps.length) {
-    const firstOnset = Math.round(((rec.taps[0].t - (rec.latency || 0) - rec.countStart) / rec.spb) / snapBeats) * snapBeats;
-    if (firstOnset < measureBeats - snapBeats / 2) { base = rec.countStart; rec.pickupActive = true; }
+    const firstRaw = (rec.taps[0].t - (rec.latency || 0) - rec.countStart) / rec.spb;
+    /* 開始より0.4拍以上前から叩き始めた場合だけ弱起とみなす。
+       開始直前に少し早めに当たっただけのタップを弱起にしない */
+    if (firstRaw < measureBeats - 0.4) { base = rec.countStart; rec.pickupActive = true; }
   }
-  return tapsToNotes(rec.taps.map(x => x.t), base, rec.spb, snapTicks, nowT, provisionalPitch(), rec.latency);
+  /* 全体的なタイミングのずれ（入力遅延の残り・癖）を、拍頭に近いタップから推定して差し引く */
+  let offsetBeats = 0;
+  if (rec.taps.length >= 3) {
+    const errs = rec.taps
+      .map(x => (x.t - (rec.latency || 0) - base) / rec.spb)
+      .map(o => o - Math.round(o))
+      .filter(e => Math.abs(e) < 0.15)
+      .sort((a, b) => a - b);
+    if (errs.length >= 3) {
+      const med = errs[Math.floor(errs.length / 2)];
+      offsetBeats = Math.max(-0.12, Math.min(0.12, med));
+    }
+  }
+  rec.offsetBeats = offsetBeats;
+  return tapsToNotes(rec.taps.map(x => x.t), base, rec.spb, snapTicks, nowT, provisionalPitch(), rec.latency, offsetBeats);
 }
 /* 録音中のリアルタイム譜面化：タップ済み部分を S.notes の末尾にその都度反映する */
 function recRefresh(nowT, force) {
@@ -4624,6 +4649,14 @@ function startRecording() {
       st.textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
       st.classList.add('recording');
       setRecUI('rec');
+      if (!rec.flashDone) {
+        rec.flashDone = true;
+        const tb = $('tapBar');
+        if (tb) {
+          tb.classList.add('startflash');
+          setTimeout(() => tb.classList.remove('startflash'), 450);
+        }
+      }
     }
     updateBeatDots();
   }, 40);
@@ -4690,7 +4723,7 @@ function stopRecording() {
     if (snapTicksRec !== 16 && snapTicksRec !== 8) {
       const base = rec.pickupActive ? rec.countStart : rec.start;
       const groups = detectTriplets(rec.taps.map(x => x.t), {
-        base, spb: rec.spb, latency: rec.latency, snapTicks: snapTicksRec, tpb: TPB,
+        base: base + (rec.offsetBeats || 0) * rec.spb, spb: rec.spb, latency: rec.latency, snapTicks: snapTicksRec, tpb: TPB,
       });
       groups.forEach(g => {
         const plan = tripletApplyPlan(S.notes, notesStart, g, snapTicksRec, TPB);
