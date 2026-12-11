@@ -41,8 +41,10 @@
   #rangeStatusLine .chip{font-size:11px;padding:1px 8px;line-height:1.6}
   .chip.warn{background:rgba(255,167,38,.16);border-color:#a97a2f;color:#ffcc80}
   /* 範囲選択中のコンテキストバー */
-  #rangeBar{display:none;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px}
-  #rangeInfoText{font-size:12.5px;font-weight:600;color:#fff}
+  #rangeBar{display:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;margin-top:4px}
+  #rangeBar::-webkit-scrollbar{display:none}
+  #rangeBar>*{flex:0 0 auto}
+  #rangeInfoText{font-size:12.5px;font-weight:600;color:#fff;min-width:14em}
   #rangeBar .hint{font-size:11px;padding:1px 8px;line-height:1.6;color:var(--sub)}
   /* 五線譜カードの見出し行と「表示」グループ */
   .card-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:9px}
@@ -189,7 +191,9 @@
   #graceAddBtn{gap:4px}
   #graceAddBtn svg{width:14px;height:21px}
   /* 選択中情報バー（パレットの下の1行表示＋装飾音チップ） */
-  #selBar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:4px}
+  #selBar{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;margin-top:4px}
+  #selBar::-webkit-scrollbar{display:none}
+  #selBar>*{flex:0 0 auto}
   #selMsg{font-size:12.5px;font-weight:700;color:#ffb74d}
   #selInfo{font-size:12.5px;font-weight:600;color:#fff;min-height:16px}
   #graceChips{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
