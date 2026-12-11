@@ -714,7 +714,7 @@
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>JSONで保存</td></tr>
-        <tr><td>ドラッグ</td><td>音符を上下にドラッグすると音程が変わります（離すと確定）。音符を左右にドラッグすると、ドラッグした範囲の音符が範囲選択されます。どちらの動作になるかは、動かした量の大きい方向で決まります</td></tr>
+        <tr><td>ドラッグ</td><td>音符を上下にドラッグすると音程が変わります（離すと確定）。音符を左右にドラッグすると、ドラッグした範囲の音符が範囲選択されます。どちらの動作になるかは、動かした量の大きい方向で決まります。<kbd>Ctrl</kbd>（Macは<kbd>⌘</kbd>）を押しながらドラッグすると四角選択になり、四角に触れた音符が段をまたいで範囲選択されます</td></tr>
         <tr><td><kbd>N</kbd></td><td>音符入力モードの オン／オフ</td></tr>
         <tr><td>入力モード中</td><td><kbd>A</kbd>〜<kbd>G</kbd>で音を入力、<kbd>R</kbd>で休符、<kbd>1</kbd>〜<kbd>6</kbd>で音価、<kbd>.</kbd>で付点、<kbd>↑</kbd><kbd>↓</kbd>で直前の音を調整。五線譜をクリックした位置にも入力できます</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd>・<kbd>Shift</kbd>+クリック・左右ドラッグ</td><td>範囲選択（マウスでは音符を横方向へドラッグしても範囲選択できます）</td></tr>
@@ -4437,31 +4437,46 @@ function tripletApplyPlan(notes, fromIdx, group, snapTicks, tpb) {
   let acc = 0;
   for (let i = fromIdx; i < notes.length; i++) { starts.push(acc); acc += notes[i].t; }
   const qTick = o => Math.round(o * T / snapTicks) * snapTicks;
-  /* 最初の音の開始位置だけを厳密に合わせ、続く2音は「連続した3音」で判定する
-     （途中の音の量子化位置まで一致を求めると、実タップではほぼ通らないため） */
   const startQt = qTick(group.onsets[0]);
-  /* 検出側は遅延補正済みの時刻、音符列は生タップの量子化なので、開始位置はスナップ1つ分までずれてよい */
-  let i0 = -1, bestDiff = Infinity;
+  /* 開始位置の候補（スナップ1つ分までのずれを許容）。手前の音を選ぶと変換が1音前に
+     ずれるので手前候補にペナルティを付け、スコア順に「区間をきれいに覆える候補」を探す */
+  const cands = [];
   for (let k = 0; k < starts.length; k++) {
-    const d = Math.abs(starts[k] - startQt);
-    if (d <= snapTicks && d < bestDiff) { bestDiff = d; i0 = fromIdx + k; }
+    const d = starts[k] - startQt;
+    if (Math.abs(d) > snapTicks) continue;
+    cands.push({ i0: fromIdx + k, d, score: Math.abs(d) + (d < 0 ? snapTicks * 0.5 : 0) });
   }
-  if (i0 < 0) return null;
-  /* 区間 [開始, 開始+span) を覆う音符列を探す。スナップが粗いと三連符の3音が
-     1〜2音に合体して量子化されるので、音の個数は問わず区間全体を3音に置き換える */
-  const idxs = [];
-  let combined = 0;
-  for (let ix = i0; ix < notes.length && combined < spanTicks; ix++) {
-    if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) return null;
-    idxs.push(ix);
-    combined += notes[ix].t;
+  cands.sort((a, b) => a.score - b.score);
+  for (const cand of cands) {
+    const { i0, d } = cand;
+    /* 区間 [開始, 開始+span) を覆う音符列。スナップが粗いと三連符の3音が1〜2音に
+       合体して量子化されるので、音の個数は問わず区間全体を3音に置き換える。
+       開始が遅れて量子化された分（d>0）は手前の音を切り詰めて吸収し、
+       次の音を巻き込まない（巻き込むと変換が1音後ろにずれる） */
+    const idxs = [];
+    let combined = 0, ok = true;
+    for (let ix = i0; ix < notes.length && d + combined < spanTicks; ix++) {
+      if (!notes[ix] || notes[ix].p === null || notes[ix].p === undefined) { ok = false; break; }
+      idxs.push(ix);
+      combined += notes[ix].t;
+    }
+    if (!ok || d + combined < spanTicks) continue;
+    let prevTrim = 0, prevRemove = false;
+    if (d > 0) {
+      const prev = notes[i0 - 1];
+      if (!prev || i0 - 1 < fromIdx) continue;
+      if (prev.t > d) prevTrim = d;
+      else if (prev.t === d && (prev.p === null || prev.p === undefined)) prevRemove = true;
+      else continue;
+    }
+    const pitches = idxs.length === 3
+      ? idxs.map(ix => notes[ix].p)
+      : [notes[i0].p, notes[i0].p, notes[i0].p];
+    /* 区間の後ろに休符が続いていた／最後の音が伸びていた分は、三連符の後ろに休符として残して総拍数を保つ */
+    return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], pitches,
+             restAfter: d + combined - spanTicks, prevTrim, prevRemove };
   }
-  if (combined < spanTicks) return null;
-  const pitches = idxs.length === 3
-    ? idxs.map(ix => notes[ix].p)
-    : [notes[i0].p, notes[i0].p, notes[i0].p];
-  /* 区間の後ろに休符が続いていた／最後の音が伸びていた分は、三連符の後ろに休符として残して総拍数を保つ */
-  return { indices: idxs, ticks: [unitTicks, unitTicks, unitTicks], pitches, restAfter: combined - spanTicks };
+  return null;
 }
 /* タップ時刻列→音符列への純粋な換算。
    tapTimes/base/stopT は AudioContext 時刻（秒）、spb は4分音符の秒数、
@@ -4805,7 +4820,15 @@ function applyCurrentTriplet() {
     adjustSlursDelete(first, last);
     S.notes.splice(first, last - first + 1, ...inserted);
     adjustSlursInsert(first, inserted.length);
-    S.sel = first; S.selTo = first + 2;
+    /* 開始が遅れて量子化された分は手前の音を切り詰めて吸収する（総拍数を保つ） */
+    let selFirst = first;
+    if (plan.prevTrim > 0 && S.notes[first - 1]) S.notes[first - 1].t -= plan.prevTrim;
+    if (plan.prevRemove && first > 0) {
+      adjustSlursDelete(first - 1, first - 1);
+      S.notes.splice(first - 1, 1);
+      selFirst = first - 1;
+    }
+    S.sel = selFirst; S.selTo = selFirst + 2;
     saveLocal();
   }
   tripQueue.shift();
@@ -6277,6 +6300,48 @@ function wireEvents() {
   $('staffWrap').addEventListener('wheel', e => {
     if (e.ctrlKey) { e.preventDefault(); setZoom((S.zoom || 1) + (e.deltaY < 0 ? 0.1 : -0.1)); }
   }, { passive: false });
+  /* Ctrl（Macは⌘）+ドラッグで四角選択：四角に触れた音符を範囲選択する（段をまたいでもよい） */
+  $('staffWrap').addEventListener('pointerdown', ev => {
+    if (!(ev.ctrlKey || ev.metaKey) || (ev.button !== undefined && ev.button > 0) || S.inputMode) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const x0 = ev.clientX, y0 = ev.clientY;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;z-index:9999;border:1.5px solid #1565c0;background:rgba(21,101,192,.14);pointer-events:none';
+    document.body.appendChild(box);
+    document.body.style.cursor = 'crosshair';
+    let lastKey = '';
+    const onMove = mv => {
+      const x1 = Math.min(x0, mv.clientX), x2 = Math.max(x0, mv.clientX);
+      const y1 = Math.min(y0, mv.clientY), y2 = Math.max(y0, mv.clientY);
+      box.style.left = x1 + 'px'; box.style.top = y1 + 'px';
+      box.style.width = (x2 - x1) + 'px'; box.style.height = (y2 - y1) + 'px';
+      const flats = [];
+      Object.keys(pieceElsByFlat).forEach(k => {
+        const hit = (pieceElsByFlat[k] || []).some(el => {
+          const r = el.getBoundingClientRect();
+          return r.width && r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
+        });
+        if (hit) flats.push(+k);
+      });
+      if (!flats.length) return;
+      const lo = Math.min(...flats), hi = Math.max(...flats);
+      const key = lo + '-' + hi;
+      if (key === lastKey) return;
+      lastKey = key;
+      S.sel = lo; S.selTo = hi === lo ? null : hi;
+      S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
+      renderStaff(); updateDetail(); refreshKeyboard();
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      box.remove();
+      document.body.style.cursor = '';
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 50);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once: true });
+  }, true);
   $('clearBtn').addEventListener('click', () => {
     if (!S.notes.length) return;
     pushUndo();
