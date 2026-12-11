@@ -353,6 +353,10 @@
     <option value="8">16分三連符</option>
   </select>
   <label class="chk"><input type="checkbox" id="metroChk" checked> メトロノーム</label>
+  <span class="lab" title="拍ドットの色が音より早い場合は＋、遅い場合は−で微調整します">色ずれ補正</span>
+  <button id="visOffMinus" title="色を10ms早くする">−</button>
+  <span id="visOffVal" class="small">0ms</span>
+  <button id="visOffPlus" title="色を10ms遅らせる">＋</button>
   <button id="tapTempoBtn">テンポ取り</button>
   <span id="tapTempoInfo" class="small"></span>
   <span style="flex:1"></span>
@@ -4721,6 +4725,21 @@ function updateRecChipCount() {
 }
 { const b = $('recChipStop'); if (b) b.addEventListener('click', () => { if (rec) stopRecording(); }); }
 /* タップバーの拍ドット：録音中は現在の拍を光らせる。待機中は拍数だけ並べて暗くする */
+let visOffsetMs = 0;
+try { visOffsetMs = Math.max(-300, Math.min(300, +localStorage.getItem('scoreapp.visOffsetMs') || 0)); } catch (e) {}
+function heardNow(ctx) {
+  let t = null;
+  if (ctx.getOutputTimestamp) {
+    const ts = ctx.getOutputTimestamp();
+    if (ts && ts.contextTime > 0) t = ts.contextTime;
+  }
+  if (t === null) t = ctx.currentTime - ((rec && rec.latency) || ctx.outputLatency || ctx.baseLatency || 0);
+  return t - visOffsetMs / 1000;
+}
+function syncVisOffsetUI() {
+  const el = $('visOffVal');
+  if (el) el.textContent = (visOffsetMs > 0 ? '+' : '') + visOffsetMs + 'ms';
+}
 function updateBeatDots() {
   const box = $('tbBeats');
   if (!box) return;
@@ -4735,8 +4754,8 @@ function updateBeatDots() {
   }
   let cur = -1;
   if (rec && typeof AC !== 'undefined' && AC) {
-    /* クリック音は出力遅延の分だけ遅れて聞こえるので、色もその分遅らせて音と揃える */
-    const heard = AC.currentTime - (rec.latency || 0);
+    /* クリック音は出力遅延の分だけ遅れて聞こえるので、色も「聞こえている音」の時刻に揃える */
+    const heard = heardNow(AC);
     const idx = Math.floor((heard - (rec.start - rec.countBeats * rec.beatSec)) / rec.beatSec);
     if (idx >= 0) cur = idx % rec.countBeats;
   }
@@ -4838,7 +4857,7 @@ function startRecording() {
      聞こえる時刻（出力遅延補正後）に合わせて音と色を同期させる */
   const recVisual = () => {
     if (!rec) return;
-    const heard = ctx.currentTime - (rec.latency || 0);
+    const heard = heardNow(ctx);
     const st = $('recStatus');
     let txt, state;
     if (heard < rec.start) {
@@ -6605,6 +6624,14 @@ function wireEvents() {
   $('tunerInsertBtn').addEventListener('click', tunerInsert);
   /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
   $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
+  syncVisOffsetUI();
+  const visOffStep = d => {
+    visOffsetMs = Math.max(-300, Math.min(300, visOffsetMs + d));
+    try { localStorage.setItem('scoreapp.visOffsetMs', String(visOffsetMs)); } catch (e) {}
+    syncVisOffsetUI();
+  };
+  if ($('visOffMinus')) $('visOffMinus').addEventListener('click', e => { visOffStep(-10); e.currentTarget.blur(); });
+  if ($('visOffPlus')) $('visOffPlus').addEventListener('click', e => { visOffStep(10); e.currentTarget.blur(); });
   $('tbRecBtn').addEventListener('click', e => { if (rec) stopRecording(); else startRecording(); e.currentTarget.blur(); });
   $('tbTapBtn').addEventListener('pointerdown', e => { e.preventDefault(); doTap(); e.currentTarget.blur(); });
   document.addEventListener('keydown', onKeyDown);
