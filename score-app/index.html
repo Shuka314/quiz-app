@@ -47,8 +47,17 @@
   #rangeBar{display:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;
     height:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px}
   /* 文脈行：単音/未選択=編集パレット、範囲=範囲バー、装飾音/入力=ヒント。どれも同じ高さで入れ替わる */
-  #contextRow{height:44px;margin-top:5px}
+  #contextRow{height:88px;margin-top:5px}
   #contextRow>.palette{margin-top:0;height:100%;box-sizing:border-box}
+  #editPalette{flex-direction:column;align-items:stretch;justify-content:center;gap:6px;overflow:visible}
+  #editPalette .pal-sep{display:none}
+  #editPalette .pal-group{overflow-x:auto;scrollbar-width:none}
+  #editPalette .pal-group::-webkit-scrollbar{display:none}
+  #editPalette .pal-group>*{flex:0 0 auto}
+  #rangeBar{flex-direction:column;align-items:stretch;justify-content:center;gap:6px;overflow:visible}
+  .ctx-row{display:flex;gap:4px 8px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .ctx-row::-webkit-scrollbar{display:none}
+  .ctx-row>*{flex:0 0 auto}
   #contextHint{display:none;align-items:center;height:100%;box-sizing:border-box;color:var(--sub);
     font-size:12px;padding:0 10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
     white-space:nowrap;overflow:hidden}
@@ -484,17 +493,21 @@
       </div>
     </div>
     <div id="rangeBar">
+      <div class="ctx-row">
       <button id="rangeCopyBtn" title="選択範囲をコピー（Ctrl+C）">コピー</button>
       <button id="rangePasteBtn" title="コピーした音を選択位置に貼り付け（Ctrl+V）">ペースト</button>
       <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
       <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
       <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
+      </div>
+      <div class="ctx-row">
       <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
       <button id="repStartBtn2" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
       <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       <button id="splitBtn2" title="範囲の先頭の音の位置で小節を区切り、その小節を短くする（休符で埋めない）">ここで区切る</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
+      </div>
     </div>
     <div id="contextHint"></div>
     </div>
@@ -3442,24 +3455,9 @@ function updateContextBar() {
       : '入力モード中：上のパレットで音価を選んで入力';
   }
   if (gdb) gdb.style.display = (st === 'grace') ? '' : 'none';
-  if (st === 'range' || st === 'grace' || st === 'input') {
-    ep.style.display = 'none';
-  } else if (st === 'none') {
-    ep.style.display = '';
-    if (mg) mg.style.display = 'none';
-    if (sep) sep.style.display = 'none';
-    if (ng) ng.style.display = '';
-    ['tieBtn', 'toRestBtn', 'delBtn', 'barlineBtn', 'splitBtn', 'unsplitBtn'].forEach(id => { const b = $(id); if (b) b.style.display = 'none'; });
-    const dg0 = $('dynGroup'); if (dg0) dg0.style.display = 'none';
-    const ab = $('addAfterBtn'); if (ab) ab.style.display = '';
-  } else { /* single */
-    ep.style.display = '';
-    if (mg) mg.style.display = '';
-    if (sep) sep.style.display = '';
-    if (ng) ng.style.display = '';
-    ['tieBtn', 'toRestBtn', 'delBtn', 'addAfterBtn', 'barlineBtn', 'splitBtn', 'unsplitBtn'].forEach(id => { const b = $(id); if (b) b.style.display = ''; });
-    const dg1 = $('dynGroup'); if (dg1) dg1.style.display = '';
-  }
+  /* 編集パレットは未選択でも全行・全ボタンを常時表示して行構成を固定する
+     （未選択時に押しても各ハンドラが無効動作する） */
+  ep.style.display = (st === 'range' || st === 'grace' || st === 'input') ? 'none' : '';
   if (st === 'range') {
     const r = selRangeIdx();
     const cnt = r ? (r[1] - r[0] + 1) : 0;
