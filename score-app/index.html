@@ -334,6 +334,8 @@
       <option value="3/4">3/4</option>
       <option value="4/4" selected>4/4</option>
       <option value="6/8">6/8</option>
+      <option value="9/8">9/8</option>
+      <option value="12/8">12/8</option>
     </select>
     <label class="lab" for="tempoInput">テンポ</label>
     <input type="number" id="tempoInput" value="100" min="30" max="240">
@@ -482,6 +484,7 @@
         <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
         <button id="modChangeBtn" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
         <button id="fracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます">拍子…</button>
+        <button id="meterConvBtn" title="曲全体の拍子の読み替え（4/4三連符⇔12/8、2拍3連⇔3/4）をボタン一つで試す">拍子変換…</button>
         <button id="repStartBtn" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
         <button id="repEndBtn" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       </div>
@@ -725,6 +728,16 @@
       </div>
       <div class="small" style="margin-top:6px">選んだ小節の長さをこの拍子にします（その小節だけ。後ろの音は流れます）。</div>
       <div id="fracBody" class="keygrid" style="grid-template-columns:repeat(auto-fill,minmax(76px,1fr));margin-top:12px"></div>
+    </div>
+  </div>
+  <div id="meterModal" class="modal-backdrop" style="display:none">
+    <div class="modal" role="dialog" aria-label="拍子の読み替え変換" style="max-width:560px">
+      <div class="row" style="justify-content:space-between">
+        <h2>拍子の読み替え変換</h2>
+        <button id="meterClose">閉じる</button>
+      </div>
+      <div class="small" style="margin-top:6px">曲全体の音の長さを一斉に伸縮して、拍子の読み替えを試します。実際の速さは変わりません。Ctrl+Zで戻せます。</div>
+      <div id="meterBody" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div>
     </div>
   </div>
   <div id="helpModal" class="modal-backdrop" style="display:none">
@@ -3873,6 +3886,48 @@ function openFracPicker() {
 }
 function closeFracPicker() { $('fracModal').style.display = 'none'; }
 function fracPickerOpen() { const m = $('fracModal'); return m && m.style.display !== 'none'; }
+/* ---- 拍子の読み替え変換（曲全体） ---- */
+function convertMeter(ratio, newSig, label) {
+  pushUndo();
+  const sc = t => Math.max(4, Math.round(t * ratio));
+  S.notes.forEach(n => {
+    n.t = sc(n.t);
+    if (n.grace) n.grace.forEach(g => { g.t = sc(g.t); });
+  });
+  if (S.pickupTicks) S.pickupTicks = sc(S.pickupTicks);
+  Object.values(S.mods || {}).forEach(m => {
+    if (m.cap) m.cap = sc(m.cap);
+    if (m.ts) delete m.ts;
+    if (m.bpm) m.bpm = Math.round(m.bpm * ratio);
+  });
+  S.timeSig = newSig;
+  S.tempo = Math.max(30, Math.min(300, Math.round(S.tempo * ratio)));
+  const tsEl = $('timeSigSelect'); if (tsEl) tsEl.value = newSig;
+  const tpEl = $('tempoInput'); if (tpEl) tpEl.value = S.tempo;
+  closeMeterPicker();
+  renderAll();
+  setStatus(label + ' に変換しました（Ctrl+Zで戻せます）');
+}
+const METER_CONVS = [
+  { label: '4/4（三連符）→ 12/8 複合拍子', desc: '8分三連符が普通の8分音符になります', ratio: 1.5, sig: '12/8' },
+  { label: '12/8 → 4/4（三連符）', desc: '8分音符が8分三連符になります', ratio: 2 / 3, sig: '4/4' },
+  { label: '2拍3連 → 3/4 三拍子', desc: '4分三連符が普通の4分音符になります', ratio: 1.5, sig: '3/4' },
+  { label: '3/4 → 4/4（2拍3連）', desc: '4分音符が4分三連符になります', ratio: 2 / 3, sig: '4/4' },
+];
+function openMeterPicker() {
+  const body = $('meterBody');
+  body.innerHTML = '';
+  METER_CONVS.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'cand keycell';
+    b.innerHTML = '<div class="kname">' + c.label + '</div><div class="kfit">' + c.desc + '（いま ' + S.timeSig + '）</div>';
+    b.addEventListener('click', () => convertMeter(c.ratio, c.sig, c.label));
+    body.appendChild(b);
+  });
+  $('meterModal').style.display = 'flex';
+}
+function closeMeterPicker() { $('meterModal').style.display = 'none'; }
+function meterPickerOpen() { const m = $('meterModal'); return m && m.style.display !== 'none'; }
 function applyFrac(fr) {
   const targets = fracTargetMeasures();
   if (!targets.length) { closeFracPicker(); return; }
@@ -6366,6 +6421,7 @@ function onKeyDown(e) {
   if (e.key === 'Escape' && helpOpen()) { closeHelp(); return; }
   if (e.key === 'Escape' && keyPickerOpen()) { closeKeyPicker(); return; }
   if (e.key === 'Escape' && fracPickerOpen()) { closeFracPicker(); return; }
+  if (e.key === 'Escape' && meterPickerOpen()) { closeMeterPicker(); return; }
   /* 録音の停止だけは、入力欄などにフォーカスが残っていても必ず効かせる */
   if (rec && (e.key === 'Escape' || e.key === 'Enter')) {
     e.preventDefault();
@@ -6870,6 +6926,9 @@ function wireEvents() {
   if ($('fracBtn')) $('fracBtn').addEventListener('click', openFracPicker);
   if ($('fracClose')) $('fracClose').addEventListener('click', closeFracPicker);
   if ($('fracModal')) $('fracModal').addEventListener('click', e => { if (e.target === $('fracModal')) closeFracPicker(); });
+  if ($('meterConvBtn')) $('meterConvBtn').addEventListener('click', openMeterPicker);
+  if ($('meterClose')) $('meterClose').addEventListener('click', closeMeterPicker);
+  if ($('meterModal')) $('meterModal').addEventListener('click', e => { if (e.target === $('meterModal')) closeMeterPicker(); });
   /* 入出力 */
   $('jsonSaveBtn').addEventListener('click', () => {
     download(safeName() + '.json', new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' }));
