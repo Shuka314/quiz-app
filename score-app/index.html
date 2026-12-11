@@ -3235,6 +3235,26 @@ function changeDurSmart(idx, targetT) {
     renderAll();
     return;
   }
+  /* 休符を長くする：後ろの音の時間を食べて伸ばす（部分的に食われた音は残りを残す）。
+     休符は「無音の時間」なので、伸ばす＝後ろを削るのが自然な操作 */
+  if (n.p === null) {
+    pushUndo();
+    let need = targetT - n.t;
+    let removeCount = 0;
+    while (need > 0 && idx + 1 + removeCount < S.notes.length) {
+      const nx = S.notes[idx + 1 + removeCount];
+      if (nx.t <= need) { need -= nx.t; removeCount++; }
+      else { nx.t -= need; need = 0; }
+    }
+    if (removeCount > 0) {
+      adjustSlursDelete(idx + 1, idx + removeCount);
+      S.notes.splice(idx + 1, removeCount);
+    }
+    n.t = targetT; /* 末尾で食う相手がいない分は総拍数が伸びる */
+    S.sel = idx; S.selTo = null;
+    renderAll();
+    return;
+  }
   /* 長くする：後ろを吸収（ぶつかれば、届いた長さまでで止める） */
   const rs = measureRanges();
   const mi = measureOfFlat(idx);
@@ -6238,7 +6258,7 @@ function onKeyDown(e) {
   const k = e.key || '';
   if (!e.shiftKey && DUR_KEYMAP[k]) {
     if (S.inputMode) { S.inputDur = DUR_KEYMAP[k]; updateInputInfo(); }
-    else setDur(DUR_KEYMAP[k]);
+    else paletteSetDur(DUR_KEYMAP[k]);
     return;
   }
   const lk = k.toLowerCase();
