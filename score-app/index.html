@@ -1181,6 +1181,17 @@ function voiceBeatsAt(mi) {
   const ts = prevailingAt(mi).ts;
   return ts[0] * 4 / ts[1];
 }
+/* 短い小節（「ここで区切る」／弱起）の長さの分数表記。普通の小節は null。
+   例：2拍→'2/4'、1.5拍→'3/8'、8分→'1/8' */
+function capFracAt(mi) {
+  const full = tsTicksOf(prevailingAt(mi).ts);
+  const cap = measureTicksAt(mi);
+  if (cap >= full) return null;
+  let num = cap, den = TPB * 4;
+  let a = num, b = den;
+  while (b) { const t = a % b; a = b; b = t; }
+  return (num / a) + '/' + (den / a);
+}
 function modHasKey(mi) { const m = (S.mods || {})[mi]; return !!(m && m.keyTonic !== undefined && m.keyTonic !== null); }
 function modHasTs(mi) { const m = (S.mods || {})[mi]; return !!(m && Array.isArray(m.ts)); }
 function modHasBpm(mi) { const m = (S.mods || {})[mi]; return !!(m && m.bpm); }
@@ -1695,7 +1706,8 @@ function renderStaff() {
   const mws = measures.map((segs, mi) => {
     const base = Math.min(fxWide ? 1500 : 440,
       Math.max(170, 120 + segs.reduce((a, sg) => a + decompose(sg.t).length, 0) * perPiece));
-    return base + ((mi > 0 && (modHasKey(mi) || modHasTs(mi))) ? 48 : 0);
+    const fracExtra = (mi > 0 && (capFracAt(mi) || (capFracAt(mi - 1) && !modHasTs(mi)))) ? 38 : 0;
+    return base + ((mi > 0 && (modHasKey(mi) || modHasTs(mi))) ? 48 : 0) + fracExtra;
   });
   let systems;
   if (measuresPerLine > 0) {
@@ -1792,8 +1804,11 @@ function renderStaff() {
         stave.addClef('treble');
         /* 段の先頭には、その小節の実効調の調号を出す（転調後なら転調先の調号） */
         if (mkey.spec) { try { stave.addKeySignature(mkey.spec); } catch (e) {} }
-        /* 拍子記号は曲頭と、拍子が変わる小節の頭にだけ出す */
+        /* 拍子記号は曲頭と、拍子が変わる小節の頭にだけ出す。
+           短い小節（区切り）はその長さの分数を、直後の普通の小節では本来の拍子を再表示する */
         if (sysIdx === 0 || modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
+        else if (capFracAt(mi)) { try { stave.addTimeSignature(capFracAt(mi)); } catch (e) {} }
+        else if (mi > 0 && capFracAt(mi - 1)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
       } else {
         /* 段の途中で転調する小節：頭に新しい調号を描く。前の調に臨時記号が
            あった場合は、取消しのナチュラルも付ける（VexFlow の cancelKey） */
@@ -1806,6 +1821,8 @@ function renderStaff() {
           } catch (e) { try { stave.addKeySignature(mkey.spec); } catch (e2) {} }
         }
         if (modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
+        else if (capFracAt(mi)) { try { stave.addTimeSignature(capFracAt(mi)); } catch (e) {} }
+        else if (mi > 0 && capFracAt(mi - 1)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
       }
       /* 反復記号（|: / :|）：その小節の小節線タイプとして描く */
       const rp = (S.repeats || {})[mi];
