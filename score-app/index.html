@@ -750,7 +750,7 @@
         <tr><td>調性ロック</td><td>鍵盤のボタンと、五線譜の上の編集バーの右端のボタンの2か所にあります（どちらを押しても連動します）。ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
         <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）のダイアトニック三和音（7thなし）から、メロディに合うコードを小節ごとに自動で選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンは小節に1回（小節の頭で低音＋和音を1回だけ、既定）／ブロック（拍ごとに低音＋和音）／アルペジオ（ルート→3度→5度→3度）から選べます。「伴奏を消す」でコードを全部消せます。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
         <tr><td>鍵盤の「下に固定」</td><td>鍵盤を画面下部の中央に固定表示します（譜面をスクロールしても常に押せます）。横スクロールは選択中の音が中央に来る位置から始まります。固定中は鍵盤上端のハンドルを上下にドラッグすると、鍵盤全体が下へスライドして隠れます（一番下まで下げてもハンドルの帯だけは残るので、引き上げて戻せます）。スライド位置は保存されます</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>録音を止める（録音中）／この一覧を閉じる</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>選択を解除する／録音を止める（録音中）／入力モードを終わる／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>JSONで保存</td></tr>
@@ -6193,8 +6193,16 @@ function onKeyDown(e) {
   }
   if (e.altKey) return;
   if (e.key === 'Escape') {
-    if (rec) { e.preventDefault(); stopRecording(); }
-    else if (S.inputMode) { e.preventDefault(); toggleInputMode(false); }
+    e.preventDefault();
+    if (rec) stopRecording();
+    else if (S.inputMode) toggleInputMode(false);
+    else {
+      /* 選択解除 */
+      S.sel = -1; S.selTo = null;
+      S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
+      closeTripletSuggests();
+      renderAll();
+    }
     return;
   }
   if (e.key === '?') { e.preventDefault(); if (helpOpen()) closeHelp(); else openHelp(); return; }
@@ -6518,6 +6526,26 @@ function wireEvents() {
           return r.width && r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1;
         });
         if (hit) flats.push(+k);
+      });
+      /* タイ・スラーも四角選択の対象：触れたら、その両端の音まで選択範囲に含める */
+      const hitPaths = [];
+      document.querySelectorAll('#staffWrap [data-tie], #staffWrap [data-slur]').forEach(pth => {
+        const r = pth.getBoundingClientRect();
+        if (!r.width || r.left >= x2 || r.right <= x1 || r.top >= y2 || r.bottom <= y1) return;
+        hitPaths.push(pth);
+        if (pth.hasAttribute('data-tie')) {
+          const v = pth.getAttribute('data-tie');
+          const f = parseInt(v, 10);
+          if (!isNaN(f)) { flats.push(f); if (!v.includes(':')) flats.push(f + 1); }
+        } else {
+          const sl = S.slurs[+pth.getAttribute('data-slur')];
+          if (sl) { flats.push(sl.from); flats.push(sl.to); }
+        }
+      });
+      document.querySelectorAll('#staffWrap [data-tie], #staffWrap [data-slur]').forEach(pth => {
+        const on = hitPaths.includes(pth);
+        pth.style.fill = on ? '#1565c0' : '';
+        pth.style.stroke = on ? '#1565c0' : '';
       });
       if (!flats.length) return;
       const lo = Math.min(...flats), hi = Math.max(...flats);
