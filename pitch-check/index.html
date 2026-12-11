@@ -47,6 +47,7 @@
   <div id="drop">タップして動画・音声ファイルを選ぶ<br><small>（ドラッグ＆ドロップでもOK。ファイルはこの端末の中だけで処理されます）</small></div>
   <input type="file" id="file" accept="video/*,audio/*" hidden>
   <div id="fname"></div>
+  <audio id="mediaEl" preload="metadata"></audio>
   <input type="range" id="seek" min="0" max="1000" value="0" step="1">
   <div id="times"><span id="tcur">0:00.0</span><span id="tdur">0:00.0</span></div>
   <div id="controls">
@@ -82,7 +83,7 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const seek = $('seek');
+const seek = $('seek'), mediaEl = $('mediaEl');
 
 /* ---------- ピッチ検出（正規化自己相関） ---------- */
 function detectPitch(buf, sampleRate) {
@@ -130,10 +131,16 @@ function freqToNote(f) {
            doremi: DOREMI[((midi % 12) + 12) % 12] };
 }
 
-/* ---------- 音声エンジン（動画要素を使わず、音だけをデコードして再生） ---------- */
-let actx = null, analyser = null, buffer = null;
-let source = null, playing = false, rate = 1;
+/* ---------- 再生エンジン ----------
+   方式A: 音声をデコードして再生（mp3/m4a/wav等）
+   方式B: デコードできない形式（iPhoneのmov等）は<audio>要素で音だけ再生し、
+          その出力を解析に回す。どちらも映像なし＝フルスクリーンにならない */
+let actx = null, analyser = null;
+let engine = null;            // 'buffer' | 'element'
+let buffer = null, source = null, elSource = null;
+let playing = false, rate = 1;
 let startOffset = 0, startedAt = 0;
+let objectUrl = null;
 const history = [], recent = [];
 
 function ensureCtx() {
@@ -145,66 +152,104 @@ function ensureCtx() {
   }
   if (actx.state === 'suspended') actx.resume();
 }
+function duration() {
+  if (engine === 'buffer') return buffer.duration;
+  if (engine === 'element') return isFinite(mediaEl.duration) ? mediaEl.duration : 0;
+  return 0;
+}
 function position() {
-  if (!buffer) return 0;
-  const p = playing ? startOffset + (actx.currentTime - startedAt) * rate : startOffset;
-  return Math.min(p, buffer.duration);
+  if (engine === 'buffer') {
+    const p = playing ? startOffset + (actx.currentTime - startedAt) * rate : startOffset;
+    return Math.min(p, buffer.duration);
+  }
+  if (engine === 'element') return mediaEl.currentTime || 0;
+  return 0;
 }
 function stopSource() {
   if (source) { source.onended = null; try { source.stop(); } catch (e) {} source.disconnect(); source = null; }
 }
+function setPlayingUI() { $('play').textContent = playing ? '⏸ 一時停止' : '▶ 再生'; }
 function play(from) {
-  if (!buffer) return;
+  if (!engine) return;
   ensureCtx();
-  stopSource();
-  startOffset = Math.max(0, Math.min(from, buffer.duration - 0.01));
-  source = actx.createBufferSource();
-  source.buffer = buffer;
-  source.playbackRate.value = rate;
-  source.connect(analyser);
-  source.onended = () => {
-    if (playing && position() >= buffer.duration - 0.05) {
-      playing = false; startOffset = 0;
-      $('play').textContent = '▶ 再生';
+  if (engine === 'buffer') {
+    stopSource();
+    startOffset = Math.max(0, Math.min(from, buffer.duration - 0.01));
+    source = actx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(analyser);
+    source.onended = () => {
+      if (playing && position() >= buffer.duration - 0.05) {
+        playing = false; startOffset = 0; setPlayingUI();
+      }
+    };
+    startedAt = actx.currentTime;
+    source.start(0, startOffset);
+    playing = true;
+  } else {
+    if (!elSource) {
+      elSource = actx.createMediaElementSource(mediaEl);
+      elSource.connect(analyser);
     }
-  };
-  startedAt = actx.currentTime;
-  source.start(0, startOffset);
-  playing = true;
-  $('play').textContent = '⏸ 一時停止';
+    if (Math.abs(mediaEl.currentTime - from) > 0.05) mediaEl.currentTime = from;
+    mediaEl.playbackRate = rate;
+    mediaEl.play();
+    playing = true;
+  }
+  setPlayingUI();
 }
 function pause() {
-  startOffset = position();
-  stopSource();
+  if (engine === 'buffer') { startOffset = position(); stopSource(); }
+  if (engine === 'element') mediaEl.pause();
   playing = false;
-  $('play').textContent = '▶ 再生';
+  setPlayingUI();
 }
 function seekTo(t) {
-  t = Math.max(0, Math.min(t, buffer ? buffer.duration : 0));
+  t = Math.max(0, Math.min(t, duration()));
   history.length = 0; recent.length = 0;
-  if (playing) play(t); else startOffset = t;
+  if (playing) play(t);
+  else if (engine === 'buffer') startOffset = t;
+  else if (engine === 'element') mediaEl.currentTime = t;
 }
+mediaEl.addEventListener('ended', () => { playing = false; setPlayingUI(); });
 
 /* ---------- ファイル読み込み ---------- */
 async function loadFile(file) {
   if (!file) return;
   ensureCtx();
   pause();
-  buffer = null;
+  engine = null; buffer = null;
   $('play').disabled = true;
   $('fname').textContent = file.name + '（読み込み中…）';
+  history.length = 0; recent.length = 0;
   try {
     const ab = await file.arrayBuffer();
     buffer = await actx.decodeAudioData(ab);
+    engine = 'buffer';
     startOffset = 0;
-    $('fname').textContent = file.name;
-    $('tdur').textContent = fmt(buffer.duration);
-    $('play').disabled = false;
-    $('hz').textContent = '再生すると音程を表示します';
   } catch (e) {
-    $('fname').textContent = file.name + '（この形式は読み込めませんでした）';
+    // mov等、デコードできない形式は<audio>要素で音だけ再生する方式に切り替える
+    try {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      await new Promise((resolve, reject) => {
+        const to = setTimeout(() => reject(new Error('timeout')), 15000);
+        mediaEl.onloadedmetadata = () => { clearTimeout(to); resolve(); };
+        mediaEl.onerror = () => { clearTimeout(to); reject(new Error('media error')); };
+        mediaEl.src = objectUrl;
+      });
+      engine = 'element';
+      mediaEl.currentTime = 0;
+    } catch (e2) {
+      $('fname').textContent = file.name + '（この形式は読み込めませんでした）';
+      return;
+    }
   }
-  history.length = 0; recent.length = 0;
+  $('fname').textContent = file.name;
+  $('tdur').textContent = fmt(duration());
+  $('play').disabled = false;
+  $('hz').textContent = '再生すると音程を表示します';
 }
 $('drop').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', e => loadFile(e.target.files[0]));
@@ -222,7 +267,12 @@ document.querySelectorAll('.spd').forEach(b => b.addEventListener('click', () =>
   const pos = position();
   rate = parseFloat(b.dataset.r);
   document.querySelectorAll('.spd').forEach(x => x.classList.toggle('on', x === b));
-  if (playing) play(pos);
+  if (engine === 'element') {
+    // 速度を変えても音程が変わらない設定（対応していれば表示補正は不要）
+    try { mediaEl.preservesPitch = true; } catch (e) {}
+    try { mediaEl.webkitPreservesPitch = true; } catch (e) {}
+    mediaEl.playbackRate = rate;
+  } else if (playing) play(pos);
 }));
 function fmt(t) {
   if (!isFinite(t)) return '0:00.0';
@@ -232,10 +282,10 @@ function fmt(t) {
 let scrubbing = false;
 seek.addEventListener('input', () => {
   scrubbing = true;
-  if (buffer) $('tcur').textContent = fmt(buffer.duration * seek.value / 1000);
+  if (engine) $('tcur').textContent = fmt(duration() * seek.value / 1000);
 });
 seek.addEventListener('change', () => {
-  if (buffer) seekTo(buffer.duration * seek.value / 1000);
+  if (engine) seekTo(duration() * seek.value / 1000);
   scrubbing = false;
 });
 
@@ -278,14 +328,17 @@ function drawHistory(now) {
 function loop() {
   requestAnimationFrame(loop);
   const now = performance.now();
-  if (buffer && !scrubbing) seek.value = Math.round(position() / buffer.duration * 1000);
+  if (engine && !scrubbing && duration() > 0)
+    seek.value = Math.round(position() / duration() * 1000);
   if (!scrubbing) $('tcur').textContent = fmt(position());
   frame++;
   if (analyser && playing && frame % 2 === 0) {
     analyser.getFloatTimeDomainData(buf);
     for (let i = 0; i < 2048; i++) down[i] = (buf[2 * i] + buf[2 * i + 1]) / 2;
     const raw = detectPitch(down, actx.sampleRate / 2);
-    const f = raw ? raw / rate : null;  // スロー再生で下がった分を元の高さに戻す
+    // buffer方式はスローで音程が下がるので補正。element方式は音程維持が効いていれば補正不要
+    const pitchKept = engine === 'element' && (mediaEl.preservesPitch || mediaEl.webkitPreservesPitch);
+    const f = raw ? (pitchKept ? raw : raw / rate) : null;
     if (f) {
       recent.push(f); if (recent.length > 5) recent.shift();
       const sorted = [...recent].sort((x, y) => x - y);
