@@ -4784,7 +4784,7 @@ function recRefresh(nowT, force) {
   if (notes.length) S.sel = rec.notesStart + notes.length - 1;
   S.selTo = null;
   renderAll();
-  scrollSelIntoView();
+  /* 録音中は画面を動かさない（自動スクロールしない） */
 }
 function undoLastTap() {
   if (!rec || !rec.taps.length) return;
@@ -4801,10 +4801,8 @@ function startRecording() {
   /* 録音中はキー操作をすべて録音に使うため、入力欄などのフォーカスを外す
      （フォーカスが残っていると Esc/Enter での停止やタップキーが効かなくなる） */
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  /* 録音中は編集クラスタを一番細い形に畳んで譜面の表示領域を最大化する。
-     元の開閉状態は rec に覚えておき、停止時に復元する（保存はしない） */
-  const prevEditCollapsed = editCollapsed;
-  applyEditCollapsed(true, false);
+  /* 録音開始・録音中・停止のいずれでも画面レイアウトを動かさない
+     （編集クラスタの自動開閉もしない） */
   const ctx = audio();
   const spb = 60 / S.tempo;
   const metro = $('metroChk').checked;
@@ -4815,7 +4813,7 @@ function startRecording() {
     latency: (ctx.outputLatency || ctx.baseLatency || 0),
     nextClick: tStart - countBeats * beatSec, clickIdx: 0, timer: null, growTimer: null,
     notesStart: S.notes.length, undoSnapshot: JSON.stringify(S.notes), lastKey: null,
-    pickupActive: false, pickupSnapshot: S.pickupTicks, editPrevCollapsed: prevEditCollapsed };
+    pickupActive: false, pickupSnapshot: S.pickupTicks };
   $('tempoInput').disabled = true;
   $('timeSigSelect').disabled = true;
   rec.timer = setInterval(() => {
@@ -4854,22 +4852,7 @@ function startRecording() {
   $('recStatus').textContent = metro ? 'カウントイン中…' : '● 録音中（タップ 0 回）';
   $('recStatus').classList.toggle('recording', !metro);
   setRecUI(metro ? 'count' : 'rec');
-  /* 録音開始時：タップバー（通常配置のまま）と譜面の入力位置（末尾）が
-     両方見えるようスクロールする。まずタップバーを画面上端へ寄せ、
-     次に入力位置を「見える帯」の中へ入れる。以後は recRefresh →
-     scrollSelIntoView が段替えにも追随する */
-  const tb = $('tapBar');
-  if (tb) { const tr = tb.getBoundingClientRect(); if (tr.top < -1 || tr.top > 90) window.scrollBy(0, tr.top - 2); }
-  if (S.notes.length) {
-    const els = pieceElsByFlat[S.notes.length - 1];
-    if (els && els.length) ensurePieceVisible(els[0]);
-  } else {
-    const wrap = $('staffWrap');
-    if (wrap) {
-      const wr = wrap.getBoundingClientRect(), band = visibleBand();
-      if (wr.top < band[0] || wr.top > band[1] - 80) window.scrollBy(0, wr.top - band[0]);
-    }
-  }
+  /* 録音開始時もスクロールしない（画面位置はユーザーのまま） */
 }
 function doTap() {
   if (!rec) return;
@@ -4888,7 +4871,6 @@ function doTap() {
 }
 function stopRecording() {
   if (!rec) return;
-  const prevEditCollapsed = rec.editPrevCollapsed;
   clearInterval(rec.timer);
   clearInterval(rec.growTimer);
   const stopT = audio().currentTime;
@@ -4921,8 +4903,6 @@ function stopRecording() {
     }
   }
   rec = null;
-  /* 録音中に一時的に畳んだ編集クラスタを、録音前の開閉状態に戻す */
-  if (prevEditCollapsed !== undefined) applyEditCollapsed(prevEditCollapsed, false);
   $('tempoInput').disabled = false;
   $('timeSigSelect').disabled = false;
   const st = $('recStatus');
