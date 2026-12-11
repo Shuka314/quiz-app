@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>録音ピッチチェック</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; background:#101418; color:#e8edf2; }
+  main { max-width:640px; margin:0 auto; padding:16px 14px 32px; }
+  h1 { font-size:18px; margin:4px 0 12px; }
+  #drop { border:2px dashed #3a4653; border-radius:12px; padding:22px 12px; text-align:center; color:#9fb0c0; cursor:pointer; }
+  #drop.over { border-color:#4da3ff; color:#cfe6ff; }
+  #fname { margin:10px 2px 0; font-size:13px; color:#9fb0c0; word-break:break-all; }
+  video { width:100%; max-height:38vh; background:#000; border-radius:10px; margin-top:12px; }
+  video.audioOnly { max-height:0; margin-top:0; }
+  #seek { width:100%; margin:14px 0 2px; height:28px; accent-color:#4da3ff; }
+  #times { display:flex; justify-content:space-between; font-size:13px; color:#9fb0c0; font-variant-numeric:tabular-nums; }
+  #controls { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  button { background:#1c242e; color:#e8edf2; border:1px solid #33404e; border-radius:9px; padding:9px 14px; font-size:15px; cursor:pointer; }
+  button.on { background:#14508f; border-color:#4da3ff; }
+  #play { font-size:17px; padding:10px 22px; }
+  #tuner { margin-top:18px; background:#161d25; border:1px solid #26313d; border-radius:14px; padding:16px 14px 12px; text-align:center; }
+  #note { font-size:56px; font-weight:700; line-height:1.05; font-variant-numeric:tabular-nums; }
+  #note small { font-size:22px; font-weight:500; color:#9fb0c0; }
+  #hz { font-size:15px; color:#9fb0c0; margin-top:2px; font-variant-numeric:tabular-nums; }
+  #meter { position:relative; height:26px; margin:14px 6px 2px; background:#0d1116; border-radius:8px; overflow:hidden; }
+  #meter .zone { position:absolute; top:0; bottom:0; left:40%; width:20%; background:rgba(64,200,120,.22); }
+  #meter .center { position:absolute; top:0; bottom:0; left:50%; width:2px; margin-left:-1px; background:#5b6b7a; }
+  #needle { position:absolute; top:2px; bottom:2px; width:4px; margin-left:-2px; border-radius:2px; background:#8a97a5; left:50%; transition:left .05s linear; }
+  #cents { font-size:15px; font-variant-numeric:tabular-nums; }
+  #scale { display:flex; justify-content:space-between; font-size:11px; color:#67788a; margin:2px 6px 0; }
+  #hist { width:100%; height:150px; display:block; margin-top:14px; background:#0d1116; border-radius:10px; }
+  .hint { font-size:12px; color:#67788a; margin-top:10px; line-height:1.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>録音ピッチチェック</h1>
+  <div id="drop">タップして動画・音声ファイルを選ぶ<br><small>（ドラッグ＆ドロップでもOK。ファイルはこの端末の中だけで処理されます）</small></div>
+  <input type="file" id="file" accept="video/*,audio/*" hidden>
+  <div id="fname"></div>
+  <video id="media" playsinline preload="metadata"></video>
+  <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+  <div id="times"><span id="tcur">0:00.0</span><span id="tdur">0:00.0</span></div>
+  <div id="controls">
+    <button id="back5">−5秒</button>
+    <button id="play">▶ 再生</button>
+    <button id="fwd5">+5秒</button>
+    <span style="flex:1"></span>
+    <button class="spd" data-r="0.5">0.5×</button>
+    <button class="spd" data-r="0.75">0.75×</button>
+    <button class="spd on" data-r="1">1×</button>
+  </div>
+  <div id="tuner">
+    <div id="note">—</div>
+    <div id="hz">再生すると音程を表示します</div>
+    <div id="meter"><div class="zone"></div><div class="center"></div><div id="needle"></div></div>
+    <div id="scale"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50 セント</span></div>
+    <div id="cents"></div>
+    <canvas id="hist"></canvas>
+    <div class="hint">下のグラフは直近8秒の音程の動き（横線1本＝半音）。遅く再生しても音程は変わらないので、装飾音や速い部分の確認にも使えます。</div>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const media = $('media'), seek = $('seek');
+
+/* ---------- ピッチ検出（正規化自己相関） ---------- */
+function detectPitch(buf, sampleRate) {
+  const N = buf.length;
+  let rms = 0;
+  for (let i = 0; i < N; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / N);
+  if (rms < 0.008) return null;
+  const minPeriod = Math.max(2, Math.floor(sampleRate / 2000));
+  const maxPeriod = Math.min(Math.floor(sampleRate / 50), N - 2);
+  if (maxPeriod <= minPeriod) return null;
+  // 累積二乗和（エネルギー項を高速に求める）
+  const sq = new Float64Array(N + 1);
+  for (let i = 0; i < N; i++) sq[i + 1] = sq[i] + buf[i] * buf[i];
+  const r = new Float64Array(maxPeriod + 2);
+  let rMax = 0;
+  for (let o = minPeriod; o <= maxPeriod; o++) {
+    let cross = 0;
+    const lim = N - o;
+    for (let i = 0; i < lim; i++) cross += buf[i] * buf[i + o];
+    const e1 = sq[lim], e2 = sq[N] - sq[o];
+    const v = (e1 > 0 && e2 > 0) ? cross / Math.sqrt(e1 * e2) : 0;
+    r[o] = v;
+    if (v > rMax) rMax = v;
+  }
+  if (rMax < 0.85) return null;
+  // 倍音・サブハーモニックを避け、最大値の9割以上ある最初のピークを選ぶ
+  let best = -1;
+  for (let o = minPeriod; o <= maxPeriod; o++) {
+    if (r[o] >= 0.9 * rMax && r[o] >= r[o - 1] && r[o] >= r[o + 1]) { best = o; break; }
+  }
+  if (best < 0) return null;
+  // 放物線補間で周期を細かく求める
+  const a = r[best - 1], b = r[best], c = r[best + 1];
+  const denom = a - 2 * b + c;
+  const shift = denom !== 0 ? 0.5 * (a - c) / denom : 0;
+  return sampleRate / (best + shift);
+}
+
+/* ---------- 音名 ---------- */
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const DOREMI = ['ド','ド#','レ','レ#','ミ','ファ','ファ#','ソ','ソ#','ラ','ラ#','シ'];
+function freqToNote(f) {
+  const midiFloat = 69 + 12 * Math.log2(f / 440);
+  const midi = Math.round(midiFloat);
+  return { midi, cents: Math.round((midiFloat - midi) * 100),
+           name: NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1),
+           doremi: DOREMI[((midi % 12) + 12) % 12] };
+}
+
+/* ---------- ファイル読み込み ---------- */
+let objectUrl = null;
+function loadFile(file) {
+  if (!file) return;
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = URL.createObjectURL(file);
+  media.src = objectUrl;
+  media.classList.toggle('audioOnly', file.type.startsWith('audio'));
+  $('fname').textContent = file.name;
+  history.length = 0; recent.length = 0;
+}
+$('drop').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => loadFile(e.target.files[0]));
+['dragover','dragleave','drop'].forEach(ev => document.addEventListener(ev, e => {
+  e.preventDefault();
+  $('drop').classList.toggle('over', ev === 'dragover');
+  if (ev === 'drop' && e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+}));
+
+/* ---------- 再生まわり ---------- */
+let actx = null, analyser = null;
+function ensureAudio() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = actx.createMediaElementSource(media);
+    analyser = actx.createAnalyser();
+    analyser.fftSize = 4096;
+    src.connect(analyser);
+    analyser.connect(actx.destination);
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+$('play').addEventListener('click', () => {
+  ensureAudio();
+  if (media.paused) media.play(); else media.pause();
+});
+media.addEventListener('play', () => $('play').textContent = '⏸ 一時停止');
+media.addEventListener('pause', () => $('play').textContent = '▶ 再生');
+$('back5').addEventListener('click', () => { media.currentTime = Math.max(0, media.currentTime - 5); });
+$('fwd5').addEventListener('click', () => { media.currentTime = Math.min(media.duration || 0, media.currentTime + 5); });
+document.querySelectorAll('.spd').forEach(b => b.addEventListener('click', () => {
+  media.playbackRate = parseFloat(b.dataset.r);
+  document.querySelectorAll('.spd').forEach(x => x.classList.toggle('on', x === b));
+}));
+function fmt(t) {
+  if (!isFinite(t)) return '0:00.0';
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+media.addEventListener('loadedmetadata', () => { $('tdur').textContent = fmt(media.duration); });
+let scrubbing = false;
+seek.addEventListener('input', () => {
+  scrubbing = true;
+  if (isFinite(media.duration)) $('tcur').textContent = fmt(media.duration * seek.value / 1000);
+});
+seek.addEventListener('change', () => {
+  if (isFinite(media.duration)) media.currentTime = media.duration * seek.value / 1000;
+  scrubbing = false;
+  history.length = 0; recent.length = 0;
+});
+
+/* ---------- 解析ループと表示 ---------- */
+const history = [];   // {t, midi}
+const recent = [];    // 直近の周波数（中央値で平滑化）
+let lastValidAt = 0, frame = 0;
+const buf = new Float32Array(4096);
+const down = new Float32Array(2048);
+const hist = $('hist'), hctx = hist.getContext('2d');
+let histCenter = 69;
+
+function drawHistory(now) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = hist.clientWidth, H = hist.clientHeight;
+  if (hist.width !== W * dpr) { hist.width = W * dpr; hist.height = H * dpr; }
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.clearRect(0, 0, W, H);
+  while (history.length && now - history[0].t > 8000) history.shift();
+  if (history.length > 4) {
+    const ms = history.map(p => p.midi).sort((x, y) => x - y);
+    const med = ms[Math.floor(ms.length / 2)];
+    histCenter += (Math.round(med) - histCenter) * 0.05;
+  }
+  const span = 7; // 中心±7半音
+  const y = m => H / 2 - (m - histCenter) * (H / (2 * span));
+  hctx.font = '10px sans-serif';
+  for (let m = Math.ceil(histCenter - span); m <= histCenter + span; m++) {
+    const yy = y(m);
+    const isC = ((m % 12) + 12) % 12 === 0;
+    hctx.strokeStyle = isC ? '#33465c' : '#1b2530';
+    hctx.beginPath(); hctx.moveTo(0, yy); hctx.lineTo(W, yy); hctx.stroke();
+    if (isC) { hctx.fillStyle = '#67788a'; hctx.fillText('C' + (Math.floor(m / 12) - 1), 4, yy - 3); }
+  }
+  hctx.fillStyle = '#4da3ff';
+  for (const p of history) {
+    const x = W - (now - p.t) / 8000 * W;
+    hctx.fillRect(x - 1.5, y(p.midi) - 1.5, 3, 3);
+  }
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  if (!scrubbing && isFinite(media.duration) && media.duration > 0)
+    seek.value = Math.round(media.currentTime / media.duration * 1000);
+  $('tcur').textContent = fmt(media.currentTime);
+  frame++;
+  if (analyser && !media.paused && frame % 2 === 0) {
+    analyser.getFloatTimeDomainData(buf);
+    for (let i = 0; i < 2048; i++) down[i] = (buf[2 * i] + buf[2 * i + 1]) / 2;
+    const f = detectPitch(down, actx.sampleRate / 2);
+    if (f) {
+      recent.push(f); if (recent.length > 5) recent.shift();
+      const sorted = [...recent].sort((x, y) => x - y);
+      const med = sorted[Math.floor(sorted.length / 2)];
+      const n = freqToNote(med);
+      lastValidAt = now;
+      $('note').innerHTML = n.name + ' <small>' + n.doremi + '</small>';
+      $('hz').textContent = med.toFixed(1) + ' Hz';
+      const c = Math.max(-50, Math.min(50, n.cents));
+      const needle = $('needle');
+      needle.style.left = (50 + c) + '%';
+      needle.style.background = Math.abs(n.cents) <= 10 ? '#40c878' : Math.abs(n.cents) <= 25 ? '#e8b93e' : '#e05a4e';
+      $('cents').textContent = (n.cents > 0 ? '+' : '') + n.cents + ' セント' +
+        (Math.abs(n.cents) <= 10 ? '（ほぼ合ってる）' : n.cents > 0 ? '（高め）' : '（低め）');
+      history.push({ t: now, midi: 69 + 12 * Math.log2(med / 440) });
+    }
+  }
+  if (now - lastValidAt > 400 && lastValidAt !== 0) {
+    $('note').textContent = '—';
+    $('hz').textContent = media.paused ? '一時停止中' : '音程を検出できません';
+    $('cents').textContent = '';
+    $('needle').style.background = '#8a97a5';
+    recent.length = 0;
+  }
+  drawHistory(now);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
