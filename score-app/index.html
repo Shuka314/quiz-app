@@ -4728,7 +4728,9 @@ function updateBeatDots() {
   }
   let cur = -1;
   if (rec && typeof AC !== 'undefined' && AC) {
-    const idx = Math.floor((AC.currentTime - (rec.start - rec.countBeats * rec.beatSec)) / rec.beatSec);
+    /* クリック音は出力遅延の分だけ遅れて聞こえるので、色もその分遅らせて音と揃える */
+    const heard = AC.currentTime - (rec.latency || 0);
+    const idx = Math.floor((heard - (rec.start - rec.countBeats * rec.beatSec)) / rec.beatSec);
     if (idx >= 0) cur = idx % rec.countBeats;
   }
   for (let i = 0; i < box.children.length; i++) {
@@ -4824,18 +4826,22 @@ function startRecording() {
       rec.clickIdx++;
       rec.nextClick += rec.beatSec;
     }
-    const now = ctx.currentTime;
+  }, 40);
+  /* 視覚（拍ドット・カウント表示・開始フラッシュ）は rAF で毎フレーム更新し、
+     聞こえる時刻（出力遅延補正後）に合わせて音と色を同期させる */
+  const recVisual = () => {
+    if (!rec) return;
+    const heard = ctx.currentTime - (rec.latency || 0);
     const st = $('recStatus');
-    if (now < rec.start) {
-      st.textContent = rec.pickupActive
-        ? 'アウフタクトとして取り込み中… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.beatSec)) + ' 拍'
-        : 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - now) / rec.beatSec)) + ' 拍';
-      st.classList.remove('recording');
-      setRecUI('count');
+    let txt, state;
+    if (heard < rec.start) {
+      txt = rec.pickupActive
+        ? 'アウフタクトとして取り込み中… あと ' + Math.max(1, Math.ceil((rec.start - heard) / rec.beatSec)) + ' 拍'
+        : 'カウントイン… あと ' + Math.max(1, Math.ceil((rec.start - heard) / rec.beatSec)) + ' 拍';
+      state = 'count';
     } else {
-      st.textContent = '● 録音中（タップ ' + rec.taps.length + ' 回）';
-      st.classList.add('recording');
-      setRecUI('rec');
+      txt = '● 録音中（タップ ' + rec.taps.length + ' 回）';
+      state = 'rec';
       if (!rec.flashDone) {
         rec.flashDone = true;
         const tb = $('tapBar');
@@ -4845,8 +4851,16 @@ function startRecording() {
         }
       }
     }
+    if (txt !== rec.lastStatusTxt) { rec.lastStatusTxt = txt; st.textContent = txt; }
+    if (state !== rec.lastStatusState) {
+      rec.lastStatusState = state;
+      st.classList.toggle('recording', state === 'rec');
+      setRecUI(state);
+    }
     updateBeatDots();
-  }, 40);
+    rec.rafId = requestAnimationFrame(recVisual);
+  };
+  rec.rafId = requestAnimationFrame(recVisual);
   /* 最後の音の仮の長さを伸ばすための軽い再描画（録音中のみ・変化したときだけ描く） */
   rec.growTimer = setInterval(() => { if (rec) recRefresh(audio().currentTime); }, 110);
   $('recStatus').textContent = metro ? 'カウントイン中…' : '● 録音中（タップ 0 回）';
@@ -4873,6 +4887,7 @@ function stopRecording() {
   if (!rec) return;
   clearInterval(rec.timer);
   clearInterval(rec.growTimer);
+  if (rec.rafId) cancelAnimationFrame(rec.rafId);
   const stopT = audio().currentTime;
   const had = rec.taps.length > 0;
   const notesStart = rec.notesStart;
