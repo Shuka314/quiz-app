@@ -869,6 +869,14 @@ function spellRefFor(tonic, type) {
 function defaultSpellRef() {
   return S.scaleChoice ? spellRefFor(S.scaleChoice.tonic, S.scaleChoice.type) : activePreset();
 }
+/* ドレミ／簡譜の基準：アルトCオカリナとピアノは C＝ド の固定ド（ピアノと同じ）。
+   確定キーで主音が動いてもドレミは動かさない。♭系の調では綴りだけ♭側を優先する */
+function labelRef() {
+  if (S.instrument === 'ocarina' || S.instrument === 'piano') {
+    return Object.assign({}, activePreset(), { flatPref: currentKeySig().fifths < 0 });
+  }
+  return defaultSpellRef();
+}
 
 /* つづり（スペリング）を決める: 主音との度数関係が一番自然になる方を選ぶ */
 function spellPitch(midi, preset) {
@@ -895,12 +903,12 @@ function spellPitch(midi, preset) {
 }
 function nameOf(midi, preset) { const s = spellPitch(midi, preset); return s.name + s.octave; }
 function solfegeOf(midi, preset) {
-  const s = spellPitch(midi, preset);
+  const s = spellPitch(midi, preset || labelRef());
   return SOLFEGE[s.steps] + (s.diff > 0 ? '♯'.repeat(s.diff) : s.diff < 0 ? '♭'.repeat(-s.diff) : '');
 }
 /* 簡譜: {text: '♯5', dots: -1|0|1|2} */
 function jianpuOf(midi, preset) {
-  preset = preset || defaultSpellRef();
+  preset = preset || labelRef();
   const s = spellPitch(midi, preset);
   const D = s.octave * 7 + LETTER_IDX[s.letter];
   const dd = D - preset.refD;
@@ -2049,9 +2057,9 @@ function annoHTML(sg) {
   if (S.showSol || S.showJp) {
     let sl = '';
     if (sg.p !== null) {
-      if (S.showSol) sl += solfegeOf(sg.p, sg.spellRef);
+      if (S.showSol) sl += solfegeOf(sg.p);
       if (S.showSol && S.showJp) sl += ' ';
-      if (S.showJp) sl += jianpuHTML(sg.p, sg.spellRef);
+      if (S.showJp) sl += jianpuHTML(sg.p);
     }
     h += '<div class="sl">' + sl + '</div>';
   }
