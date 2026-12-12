@@ -1258,6 +1258,8 @@ function capFracAt(mi) {
   const full = tsTicksOf(prevailingAt(mi).ts);
   const cap = measureTicksAt(mi);
   if (cap === full) return null;
+  const m = (S.mods || {})[mi];
+  if (m && m.capFrac && tsTicksOf(tsArrayOf(m.capFrac)) === cap) return m.capFrac;
   let num = cap, den = TPB * 4;
   let a = num, b = den;
   while (b) { const t = a % b; a = b; b = t; }
@@ -4118,7 +4120,7 @@ function applyFrac(fr) {
   targets.forEach(mi => {
     if (fr === null) {
       if (mi === 0) S.pickupTicks = 0;
-      if (S.mods[mi]) { delete S.mods[mi].cap; if (!Object.keys(S.mods[mi]).length) delete S.mods[mi]; }
+      if (S.mods[mi]) { delete S.mods[mi].cap; delete S.mods[mi].capFrac; if (!Object.keys(S.mods[mi]).length) delete S.mods[mi]; }
       return;
     }
     const ticks = tsTicksOf(tsArrayOf(fr));
@@ -4126,9 +4128,11 @@ function applyFrac(fr) {
     S.mods[mi] = S.mods[mi] || {};
     if (ticks === tsTicksOf(prevailingAt(mi).ts)) {
       delete S.mods[mi].cap;
+      delete S.mods[mi].capFrac;
       if (!Object.keys(S.mods[mi]).length) delete S.mods[mi];
     } else {
       S.mods[mi].cap = ticks;
+      S.mods[mi].capFrac = fr;
     }
   });
   closeFracPicker();
