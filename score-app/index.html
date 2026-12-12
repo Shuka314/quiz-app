@@ -488,7 +488,7 @@
         <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
         <button id="modChangeBtn" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
         <button id="fracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます">拍子…</button>
-        <button id="meterConvBtn" title="曲全体の拍子の読み替え（4/4三連符⇔12/8、2拍3連⇔3/4）をボタン一つで試す">拍子変換…</button>
+        <button id="meterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
         <button id="repStartBtn" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
         <button id="repEndBtn" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
       </div>
@@ -502,11 +502,11 @@
           <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。もう一度押すと外す">f</button>
         </span>
         <span class="pal-group" id="exprGroup">
-          <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）。その音から約8拍かけてテンポを落とす。もう一度押すと外す">rit.</button>
-          <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）。その音から約8拍かけてテンポを上げる。もう一度押すと外す">accel.</button>
+          <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）。その音からだんだんテンポを落とす（範囲・強さは選択後に下のバーで調整可）。もう一度押すと外す">rit.</button>
+          <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）。その音からだんだんテンポを上げる（範囲・強さは選択後に下のバーで調整可）。もう一度押すと外す">accel.</button>
           <button class="ornbtn" data-expr="a tempo" title="a tempo（元の速さに戻る）。もう一度押すと外す">a tempo</button>
-          <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）。約8拍かけて音量を上げる。もう一度押すと外す">cresc.</button>
-          <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）。約8拍かけて音量を下げる。もう一度押すと外す">dim.</button>
+          <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）。だんだん音量を上げる（範囲は選択後に下のバーで調整可）。もう一度押すと外す">cresc.</button>
+          <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）。だんだん音量を下げる（範囲は選択後に下のバーで調整可）。もう一度押すと外す">dim.</button>
         </span>
         <button id="toRestBtn">休符にする</button>
         <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
@@ -529,6 +529,15 @@
       <button id="rangeMeterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
       <button id="rangeFracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます（音価は変えません）">拍子…</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
+      <span class="pal-group">
+        <button id="tieBtn2" title="タイ：範囲の先頭の音と次の同じ高さの音を結ぶ／解除（T）">タイ</button>
+        <button class="ornbtn dynbtn" data-dyn="p" title="強弱：ピアノ（弱く）。範囲の先頭の音に付く。もう一度押すと外す">p</button>
+        <button class="ornbtn dynbtn" data-dyn="mp" title="強弱：メゾピアノ。範囲の先頭の音に付く。もう一度押すと外す">mp</button>
+        <button class="ornbtn dynbtn" data-dyn="mf" title="強弱：メゾフォルテ。範囲の先頭の音に付く。もう一度押すと外す">mf</button>
+        <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。範囲の先頭の音に付く。もう一度押すと外す">f</button>
+      </span>
+      <button id="addAfterBtn2" title="音価を選ぶポップアップを開き、選択範囲の先頭の直前に音を挿入">＋ 音を追加</button>
+      <button id="selectAllBtn2" title="全ての音を選択（Ctrl+A）">全選択</button>
       </div>
       <div class="ctx-row">
       <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
@@ -542,6 +551,12 @@
         <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）を選択範囲全体にかける">cresc.</button>
         <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）を選択範囲全体にかける">dim.</button>
       </span>
+      <button id="measureModeBtn2" title="小節選択モード：ONのときだけ、五線譜の余白クリックで小節を選択できます">小節選択</button>
+      <button id="insMeasureBtn2" title="選択中の小節の前に空の小節を挿入（Insert）">＋ 前に挿入</button>
+      <button id="insMeasureAfterBtn2" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
+      <button id="delMeasureBtn2" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
+      <button id="barlineBtn2" title="範囲の先頭の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
+      <button id="unsplitBtn2" title="範囲の先頭が小節の先頭なら、その手前の区切り（短い小節／弱起）を消す">区切りを消す</button>
       <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
       </div>
     </div>
@@ -1517,12 +1532,13 @@ function serialize() {
     if (rp === 'start' || rp === 'end' || rp === 'both') mo.repeat = rp;
     /* 途中変更マーカー（転調・拍子・テンポ）は measures[].mod に持たせる（コードと同じ流儀） */
     const md = (S.mods || {})[mi];
-    if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm || md.cap)) {
+    if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm || md.cap || md.capFrac)) {
       mo.mod = {};
       if (md.keyTonic !== undefined && md.keyTonic !== null) { mo.mod.keyTonic = md.keyTonic; mo.mod.keyScale = md.keyScale || 'major'; }
       if (Array.isArray(md.ts)) mo.mod.ts = [md.ts[0], md.ts[1]];
       if (md.bpm) mo.mod.bpm = md.bpm;
       if (md.cap) mo.mod.cap = md.cap;
+      if (md.capFrac) mo.mod.capFrac = md.capFrac;
     }
     return mo;
   });
@@ -1575,6 +1591,7 @@ function deserialize(obj) {
       }
       if (typeof m.mod.bpm === 'number' && m.mod.bpm >= 20 && m.mod.bpm <= 400) md.bpm = Math.round(m.mod.bpm);
       if (typeof m.mod.cap === 'number' && m.mod.cap > 0) md.cap = Math.round(m.mod.cap);
+      if (typeof m.mod.capFrac === 'string' && /^\d+\/(2|4|8|16)$/.test(m.mod.capFrac)) md.capFrac = m.mod.capFrac;
       if (Object.keys(md).length) S.mods[mi] = md;
     }
   });
@@ -3762,11 +3779,15 @@ function updateContextBar() {
     const beats = ticks / TPB;
     const bt = Number.isInteger(beats) ? String(beats) : String(Math.round(beats * 100) / 100);
     $('rangeInfoText').textContent = (S.mSel ? '小節選択：' : '') + cnt + '音を選択中（合計 ' + bt + '拍）';
+    const rrb = $('rangeRestBtn');
+    if (rrb && r) rrb.textContent = S.notes.slice(r[0], r[1] + 1).every(n => n.p === null) ? '音符に戻す' : '休符化';
   }
 }
 function updateMeasureModeBtn() {
-  const b = $('measureModeBtn');
-  if (b) b.classList.toggle('on', measureMode);
+  ['measureModeBtn', 'measureModeBtn2'].forEach(id => {
+    const b = $(id);
+    if (b) b.classList.toggle('on', measureMode);
+  });
 }
 /* 選択中の音の情報は、パレット下の1行表示（#selInfo）＋装飾音チップ（#graceChips）に出す。
    大きな運指パネルは廃止し、運指は楽譜上の音符下の図だけにした */
@@ -3776,7 +3797,7 @@ function updateDetail() {
   updateMeasureModeBtn();
   const info = $('selInfo'), chips = $('graceChips'), alt = $('altSlot');
   if (!info || !chips || !alt) return;
-  const tb = $('tieBtn');
+  const tb = $('tieBtn'), tb2 = $('tieBtn2');
   const rb2 = $('toRestBtn');
   if (rb2) rb2.textContent = (S.sel >= 0 && S.notes[S.sel] && S.notes[S.sel].p === null) ? '音符に戻す' : '休符にする';
   updateRepeatBtns();
@@ -3785,6 +3806,7 @@ function updateDetail() {
     info.textContent = '音符をクリックで選択';
     chips.innerHTML = ''; alt.innerHTML = '';
     if (tb) tb.classList.remove('on');
+    if (tb2) tb2.classList.remove('on');
     document.querySelectorAll('[data-dyn]').forEach(b => b.classList.remove('on'));
     document.querySelectorAll('[data-expr]').forEach(b => b.classList.remove('on'));
     document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.remove('on'));
@@ -3794,6 +3816,7 @@ function updateDetail() {
   }
   const n = S.notes[idx];
   if (tb) tb.classList.toggle('on', !!n.tie);
+  if (tb2) tb2.classList.toggle('on', !!n.tie);
   document.querySelectorAll('[data-dyn]').forEach(b => b.classList.toggle('on', n.dyn === b.dataset.dyn));
   document.querySelectorAll('[data-expr]').forEach(b => b.classList.toggle('on', n.expr === b.dataset.expr));
   document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.toggle('on', n.dynExpr === b.dataset.dynexpr));
@@ -4032,12 +4055,12 @@ function refreshAddPop() {
   const tb = $('addNoteTupBtn'); if (tb) tb.classList.toggle('on', addPop.tup);
   const pv = $('addNotePreview'); if (pv) pv.textContent = durName(addPopTicks());
 }
-function openAddPop() {
+function openAddPop(anchorBtn) {
   const pop = $('addNotePop'); if (!pop) return;
   const st = paletteShownState();
   addPop.dur = st.base; addPop.dot = st.dot; addPop.tup = st.tup;
   refreshAddPop();
-  const btn = $('addAfterBtn'), host = $('stickyEdit');
+  const btn = anchorBtn || $('addAfterBtn'), host = $('stickyEdit');
   if (btn && host) {
     const br = btn.getBoundingClientRect(), hr = host.getBoundingClientRect();
     pop.style.left = Math.max(4, Math.min(br.left - hr.left, Math.max(4, hr.width - 280))) + 'px';
@@ -4048,7 +4071,7 @@ function closeAddPop() {
   const pop = $('addNotePop'); if (!pop) return;
   pop.style.display = 'none';
 }
-function toggleAddPop() { if (addPopOpen()) closeAddPop(); else openAddPop(); }
+function toggleAddPop(anchorBtn) { if (addPopOpen()) closeAddPop(); else openAddPop(anchorBtn); }
 
 /* ================= 「ここから変更」ポップオーバー（転調・拍子・テンポ） =================
    対象小節は、小節選択があればその先頭小節、無ければ選択中の音の小節。
@@ -4115,7 +4138,7 @@ function convertMeter(ratio, newSig, label, scope, keepSpeed) {
   if (!range) {
     if (S.pickupTicks) S.pickupTicks = sc(S.pickupTicks);
     Object.values(S.mods || {}).forEach(m => {
-      if (m.cap) m.cap = sc(m.cap);
+      if (m.cap) { m.cap = sc(m.cap); delete m.capFrac; }
       if (m.ts) delete m.ts;
       if (m.bpm && keepSpeed) m.bpm = Math.round(m.bpm * ratio);
     });
@@ -4284,6 +4307,8 @@ function applyModPop() {
   if (!S.mods) S.mods = {};
   const keepCap = S.mods[mi] && S.mods[mi].cap;
   if (keepCap) md.cap = keepCap;
+  const keepCapFrac = S.mods[mi] && S.mods[mi].capFrac;
+  if (keepCapFrac) md.capFrac = keepCapFrac;
   if (Object.keys(md).length) S.mods[mi] = md; else delete S.mods[mi];
   closeModPop();
   renderAll();
@@ -4295,8 +4320,9 @@ function clearModPop() {
     pushUndo();
     /* 小節区切り（cap）は変更マーカーとは別物なので消さずに残す */
     const cap = S.mods[mi] && S.mods[mi].cap;
+    const capFrac = S.mods[mi] && S.mods[mi].capFrac;
     delete S.mods[mi];
-    if (cap) S.mods[mi] = { cap };
+    if (cap || capFrac) { S.mods[mi] = {}; if (cap) S.mods[mi].cap = cap; if (capFrac) S.mods[mi].capFrac = capFrac; }
   }
   closeModPop();
   renderAll();
@@ -4367,6 +4393,7 @@ function splitMeasureHere() {
   S.mods = S.mods || {};
   S.mods[miFound] = S.mods[miFound] || {};
   S.mods[miFound].cap = start;
+  delete S.mods[miFound].capFrac; /* 区切りで決めた長さは分数指定ではない */
   renderAll();
   setStatus(dispMeasureNo(miFound) + ' 小節目をここで区切りました（短い小節）');
 }
@@ -4393,6 +4420,7 @@ function unsplitMeasure() {
   if (prev >= 0 && S.mods && S.mods[prev] && S.mods[prev].cap) {
     pushUndo();
     delete S.mods[prev].cap;
+    delete S.mods[prev].capFrac;
     if (!Object.keys(S.mods[prev]).length) delete S.mods[prev];
     renderAll();
     setStatus('小節の区切りを消しました');
@@ -5670,6 +5698,7 @@ function generateChords() {
     });
     out[mi] = best.sym; prev = best.sym;
   });
+  pushUndo();
   S.chords = out;
   accOn = true; saveAccPrefs();
   renderStaff(); updateAccUI(); saveLocal();
@@ -5677,6 +5706,7 @@ function generateChords() {
 }
 function clearChords() {
   if (!S.chords || !Object.keys(S.chords).length) return;
+  pushUndo();
   S.chords = {};
   renderStaff(); updateAccUI(); saveLocal();
   setStatus('伴奏を消しました');
@@ -7002,13 +7032,17 @@ function wireEvents() {
   $('rangeDelBtn').addEventListener('click', e => { deleteSelection(); e.currentTarget.blur(); });
   if ($('graceDelBtn')) $('graceDelBtn').addEventListener('click', e => { deleteGrace(); e.currentTarget.blur(); });
   $('tieBtn').addEventListener('click', e => { toggleTie(); e.currentTarget.blur(); });
-  /* 小節選択モードのトグル */
-  $('measureModeBtn').addEventListener('click', e => {
-    measureMode = !measureMode;
-    try { localStorage.setItem('scoreapp.measureMode', measureMode ? '1' : '0'); } catch (err) {}
-    if (!measureMode) { S.mSel = null; renderAll(); } else updateMeasureModeBtn();
-    setStatus(measureMode ? '小節選択モード ON：五線譜の余白クリックで小節を選べます' : '小節選択モード OFF');
-    e.currentTarget.blur();
+  { const b = $('tieBtn2'); if (b) b.addEventListener('click', e => { toggleTie(); e.currentTarget.blur(); }); }
+  /* 小節選択モードのトグル（編集パレット側と範囲バー側の両方） */
+  ['measureModeBtn', 'measureModeBtn2'].forEach(id => {
+    const b = $(id); if (!b) return;
+    b.addEventListener('click', e => {
+      measureMode = !measureMode;
+      try { localStorage.setItem('scoreapp.measureMode', measureMode ? '1' : '0'); } catch (err) {}
+      if (!measureMode) { S.mSel = null; renderAll(); } else updateMeasureModeBtn();
+      setStatus(measureMode ? '小節選択モード ON：五線譜の余白クリックで小節を選べます' : '小節選択モード OFF');
+      e.currentTarget.blur();
+    });
   });
   updateMeasureModeBtn();
   /* 音色（ピアノ風／フルート風の2択） */
@@ -7084,6 +7118,9 @@ function wireEvents() {
   $('insMeasureBtn').addEventListener('click', () => insertMeasure(false));
   $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
   $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
+  { const b = $('insMeasureBtn2'); if (b) b.addEventListener('click', () => insertMeasure(false)); }
+  { const b = $('insMeasureAfterBtn2'); if (b) b.addEventListener('click', () => insertMeasure(true)); }
+  { const b = $('delMeasureBtn2'); if (b) b.addEventListener('click', deleteSelectedMeasures); }
   $('kbLockBtn').addEventListener('click', () => setKbLock(!$('kbCard').classList.contains('kb-fixed')));
   wireKbHandle();
   $('scaleLockBtn').addEventListener('click', toggleScaleLock);
@@ -7205,8 +7242,10 @@ function wireEvents() {
     b.addEventListener('click', () => setOrnament(b.dataset.orn)));
   $('toRestBtn').addEventListener('click', toRest);
   $('delBtn').addEventListener('click', delNote);
-  $('addAfterBtn').addEventListener('click', e => { toggleAddPop(); e.currentTarget.blur(); });
+  $('addAfterBtn').addEventListener('click', e => { toggleAddPop(e.currentTarget); e.currentTarget.blur(); });
+  { const b = $('addAfterBtn2'); if (b) b.addEventListener('click', e => { toggleAddPop(e.currentTarget); e.currentTarget.blur(); }); }
   $('selectAllBtn').addEventListener('click', e => { selectAllNotes(); e.currentTarget.blur(); });
+  { const b = $('selectAllBtn2'); if (b) b.addEventListener('click', e => { selectAllNotes(); e.currentTarget.blur(); }); }
   /* 「＋ 音を追加」ポップアップの配線：音価アイコンはパレットの durRow から複製して流用する */
   {
     const row = $('addNoteDurRow');
@@ -7229,9 +7268,12 @@ function wireEvents() {
     /* 外側を押したら閉じる（ポップアップ内と追加ボタン自身は除く） */
     document.addEventListener('pointerdown', e => {
       if (!addPopOpen()) return;
-      const pop = $('addNotePop'), btn = $('addAfterBtn');
+      const pop = $('addNotePop');
       if (pop && pop.contains(e.target)) return;
-      if (btn && (e.target === btn || btn.contains(e.target))) return;
+      for (const id of ['addAfterBtn', 'addAfterBtn2']) {
+        const btn = $(id);
+        if (btn && (e.target === btn || btn.contains(e.target))) return;
+      }
       closeAddPop();
     });
     /* Esc で閉じる（本体のキー処理より先に拾う） */
@@ -7272,6 +7314,8 @@ function wireEvents() {
     }, true);
   }
   $('barlineBtn').addEventListener('click', barlineHere);
+  { const b = $('barlineBtn2'); if (b) b.addEventListener('click', barlineHere); }
+  { const b = $('unsplitBtn2'); if (b) b.addEventListener('click', unsplitMeasure); }
   $('splitBtn').addEventListener('click', splitMeasureHere);
   $('unsplitBtn').addEventListener('click', unsplitMeasure);
   const sb2 = $('splitBtn2'); if (sb2) sb2.addEventListener('click', splitMeasureHere);
