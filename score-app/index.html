@@ -93,13 +93,20 @@
   .tb-sep{width:1px;align-self:stretch;background:var(--line);margin:2px 1px;flex:0 0 auto}
   header.appbar input[type=text]{font-size:15px;padding:5px 8px;min-width:200px}
   header.appbar .lab{color:var(--sub)}
-  main{max-width:1300px;margin:0 auto;padding:16px}
+  main{max-width:1440px;margin:0 auto;padding:16px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;
     box-shadow:0 3px 12px rgba(0,0,0,.35)}
   .card h2{font-size:13px;letter-spacing:.05em;margin:0 0 9px;color:#cfd6dd;border-bottom:1px solid var(--line);padding-bottom:6px}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
+  /* 下段レイアウト：左＝鍵盤／GitHubライブラリ（広く）、右＝チューナー・分析・保存入出力。
+     曲名が切れないようライブラリ側に幅を渡し、右列は420px確保する */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
   .layout .card:last-child{margin-bottom:0}
-  @media (max-width:980px){.layout{grid-template-columns:1fr}}
+  .col-main,.col-side{min-width:0}
+  @media (min-width:981px){.col-side{position:sticky;top:16px}}
+  .col-side .card{margin-bottom:16px}
+  .col-side .card:last-child{margin-bottom:0}
+  @media (max-width:1100px){.layout{grid-template-columns:minmax(0,1fr) 360px}}
+  @media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
   .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
   .row + .row{margin-top:8px}
   label.lab,.lab{font-size:12px;color:var(--sub);margin-right:2px}
@@ -273,12 +280,24 @@
   .chip.ok{background:rgba(46,125,50,.25);border-color:#4c9950;color:#a5d6a7}
   .chip.ng{background:rgba(198,40,40,.22);border-color:#a3504a;color:#ffab9e}
   ul.tight{margin:4px 0;padding-left:18px}
-  .ghlist button{display:block;margin:3px 0}
-  .ghlist{margin-top:6px}
-  .ghlist .ghrow{display:flex;gap:6px;align-items:stretch;margin:4px 0}
+  .ghlist{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+  .ghlist .ghrow{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap;
+    background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px}
   .ghlist .ghrow button{margin:0;white-space:nowrap}
-  .ghlist .ghrow button:first-child{flex:1 1 auto;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}
-  .ghlist .ghrow button.danger{flex:0 0 auto}
+  /* 曲名ボタンは省略せず折り返して全文見せる */
+  .ghlist .ghrow button:first-child{flex:1 1 240px;min-width:0;text-align:left;
+    white-space:normal;word-break:break-word;line-height:1.45;font-weight:600}
+  .ghlist .ghrow button:not(:first-child){flex:0 0 auto;align-self:center}
+  /* GitHub設定：ラベル列をそろえたグリッド */
+  .ghcfg{display:grid;grid-template-columns:52px minmax(0,1fr) 52px minmax(0,1fr);gap:8px;align-items:center;margin-top:10px}
+  .ghcfg .lab{text-align:right;margin:0}
+  .ghcfg input{width:100%;min-width:0}
+  .ghcfg-token{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}
+  .ghcfg-token .lab{text-align:right;margin:0}
+  .ghcfg-token input{width:100%;min-width:0}
+  @media (max-width:560px){
+    .ghcfg{grid-template-columns:52px minmax(0,1fr)}
+  }
   .fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:12px}
   .fxcell{background:#2a2f38;border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;cursor:pointer;color:inherit;font:inherit}
   .fxcell:hover{border-color:#5b8def}
@@ -304,8 +323,14 @@
   details.card>div.row:first-of-type{margin-top:10px}
   @media (max-width:760px){
     main{padding:8px}
+    .card{padding:12px}
     .anno{width:52px}
-    header.appbar input[type=text]{min-width:140px}
+    header.appbar input[type=text]{min-width:120px;flex:1 1 120px}
+    header.appbar .tb-group{flex-wrap:wrap}
+    select,input[type=text],input[type=password],input[type=number]{max-width:100%}
+    .keygrid{grid-template-columns:repeat(auto-fill,minmax(min(196px,100%),1fr))}
+    .fxgrid{grid-template-columns:repeat(auto-fill,minmax(min(118px,100%),1fr))}
+    .modal td:first-child{width:auto;white-space:normal}
   }
   /* 印刷：UIを隠し、シートがそのまま印刷ページになる */
   @media print{
@@ -681,6 +706,27 @@
   </section>
   <div id="kbSpacer" style="display:none"></div>
 
+  <!-- GitHub同期 -->
+  <details class="card" id="ghDetails">
+    <summary>GitHub</summary>
+    <div class="ghcfg">
+      <label class="lab" for="ghOwner">owner</label><input type="text" id="ghOwner" placeholder="Shuka314">
+      <label class="lab" for="ghRepo">repo</label><input type="text" id="ghRepo" value="app-data">
+    </div>
+    <div class="ghcfg-token">
+      <label class="lab" for="ghToken">token</label><input type="password" id="ghToken" placeholder="ghp_…" title="トークンはこのブラウザ内（localStorage）にだけ保存されます。保存先は score_app/ フォルダです。">
+      <button id="ghSaveCfg">設定保存</button>
+    </div>
+    <div class="row">
+      <button id="ghSaveBtn" title="いまの曲を score_app/曲名.json として保存します（同名があれば上書き）">↑ 保存</button>
+      <button id="ghListBtn" title="保存済みの曲の一覧を取り直します（開いたとき・保存後は自動で取得します）">↻ 一覧を更新</button>
+      <span id="ghStatus" class="small"></span>
+    </div>
+    <div class="row"><span class="small">保存先は score_app/ フォルダ。「読み込む」は新しいタブで開くので、現在の曲は上書きされません。</span></div>
+    <div class="ghlist" id="ghList"></div>
+  </details>
+
+
   </div>
   <aside class="col-side">
   <!-- チューナー -->
@@ -715,8 +761,8 @@
     </div>
   </details>
 
-  <!-- 分析 -->
-  <details class="card">
+  <!-- 分析（右列の主役として最初から開いておく） -->
+  <details class="card" id="analysisCard" open>
     <summary>分析</summary>
     <div class="row"><span class="small">同じ音の並びはグループにまとめています。中心の音の取り方で響きが変わります。</span></div>
     <div class="row"><span id="analysisScope" class="small" style="font-weight:600"></span></div>
@@ -754,26 +800,6 @@
       <button id="xmlSaveBtn">XML 書出</button>
     </div>
     <div class="row"><span id="ioStatus" class="small"></span></div>
-  </details>
-
-  <!-- GitHub同期 -->
-  <details class="card" id="ghDetails">
-    <summary>GitHub</summary>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">
-      <label class="lab">owner</label><input type="text" id="ghOwner" placeholder="Shuka314" style="width:110px">
-      <label class="lab">repo</label><input type="text" id="ghRepo" value="app-data" style="width:110px">
-    </div>
-    <div class="row" style="flex-wrap:wrap">
-      <label class="lab">token</label><input type="password" id="ghToken" placeholder="ghp_…" style="flex:1 1 180px;min-width:0" title="トークンはこのブラウザ内（localStorage）にだけ保存されます。保存先は score_app/ フォルダです。">
-      <button id="ghSaveCfg">設定保存</button>
-    </div>
-    <div class="row">
-      <button id="ghSaveBtn" title="いまの曲を score_app/曲名.json として保存します（同名があれば上書き）">↑ 保存</button>
-      <button id="ghListBtn" title="保存済みの曲の一覧を取り直します（開いたとき・保存後は自動で取得します）">↻ 一覧を更新</button>
-      <span id="ghStatus" class="small"></span>
-    </div>
-    <div class="row"><span class="small">保存先は score_app/ フォルダ。「読み込む」は新しいタブで開くので、現在の曲は上書きされません。</span></div>
-    <div class="ghlist" id="ghList"></div>
   </details>
 
   </aside>
