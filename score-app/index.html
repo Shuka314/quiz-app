@@ -425,6 +425,9 @@
       <button id="stopBtn" disabled>■ 停止</button>
       <button id="playStartBtn" title="曲の最初から再生します（Shift+Space）">⏮ 最初から</button>
       <button id="rhythmBtn" title="音程なしで、リズムだけを打撃音で再生します（拍の頭は強く、途中は弱く）">リズム再生</button>
+      <label class="lab" for="playSpeedRange" title="再生だけの速度（譜面のテンポ表示は変わりません）">再生速度</label>
+      <input type="range" id="playSpeedRange" min="40" max="160" step="5" value="100" style="width:90px;vertical-align:middle">
+      <span id="playSpeedVal" class="small" style="min-width:3.2em">100%</span>
       <span class="tb-sep"></span>
       <label class="lab" for="timbreSelect">音色</label>
       <select id="timbreSelect" title="再生・試聴の音色">
@@ -502,6 +505,8 @@
           <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）。その音から約8拍かけてテンポを落とす。もう一度押すと外す">rit.</button>
           <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）。その音から約8拍かけてテンポを上げる。もう一度押すと外す">accel.</button>
           <button class="ornbtn" data-expr="a tempo" title="a tempo（元の速さに戻る）。もう一度押すと外す">a tempo</button>
+          <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）。約8拍かけて音量を上げる。もう一度押すと外す">cresc.</button>
+          <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）。約8拍かけて音量を下げる。もう一度押すと外す">dim.</button>
         </span>
         <button id="toRestBtn">休符にする</button>
         <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
@@ -540,6 +545,18 @@
       <span id="selInfo">音符をクリックで選択</span>
       <span id="selMsg" role="status"></span>
       <span id="altSlot"></span>
+      <span id="exprCtl" style="display:none;align-items:center;gap:6px">
+        <span id="exprCtlName" style="font-style:italic;font-weight:700"></span>
+        <label class="small">範囲
+          <select id="exprSpanSel" title="何拍かけて変化させるか">
+            <option value="2">2拍</option><option value="4">4拍</option><option value="6">6拍</option>
+            <option value="8">8拍</option><option value="12">12拍</option><option value="16">16拍</option>
+          </select>
+        </label>
+        <label class="small" id="exprAmtWrap">到達
+          <input type="number" id="exprAmtInput" min="30" max="200" step="5" style="width:64px" title="変化後のテンポ（元の何%か）">%
+        </label>
+      </span>
       <button id="graceDelBtn" class="danger" style="display:none">装飾音を削除</button>
       <div id="graceChips"></div>
     </div>
@@ -1410,6 +1427,14 @@ function toggleExpr(v) {
   if (n.expr === v) delete n.expr; else n.expr = v;
   renderAll();
 }
+/* 強弱の段階変化（cresc. / dim.）の付け外し */
+function toggleDynExpr(v) {
+  const n = selNote(); if (!n) return;
+  pushUndo();
+  if (n.dynExpr === v) { delete n.dynExpr; delete n.dynExprSpan; }
+  else { n.dynExpr = v; if (!n.dynExprSpan) n.dynExprSpan = 8; }
+  renderAll();
+}
 /* フェルマータの付け外し */
 function toggleFermata() {
   const n = selNote(); if (!n || n.p === null) return;
@@ -1452,7 +1477,8 @@ function serialize() {
         if (srcN.grace && srcN.grace.length) o.grace = graceList(srcN.grace);
         if (srcN.ornament) o.ornament = srcN.ornament;
         if (srcN.dyn) o.dyn = srcN.dyn;
-        if (srcN.expr) o.expr = srcN.expr;
+        if (srcN.expr) { o.expr = srcN.expr; if (srcN.exprAmt) o.exprAmt = srcN.exprAmt; if (srcN.exprSpan) o.exprSpan = srcN.exprSpan; }
+        if (srcN.dynExpr) { o.dynExpr = srcN.dynExpr; if (srcN.dynExprSpan) o.dynExprSpan = srcN.dynExprSpan; }
         if (srcN.fermata) o.fermata = true;
       }
       return o;
@@ -1535,7 +1561,8 @@ function deserialize(obj) {
       }
       if (n.ornament === 'trill' || n.ornament === 'mordent' || n.ornament === 'turn') nn.ornament = n.ornament;
       if (n.dyn === 'p' || n.dyn === 'mp' || n.dyn === 'mf' || n.dyn === 'f') nn.dyn = n.dyn;
-      if (n.expr === 'rit.' || n.expr === 'accel.' || n.expr === 'a tempo') nn.expr = n.expr;
+      if (n.expr === 'rit.' || n.expr === 'accel.' || n.expr === 'a tempo') { nn.expr = n.expr; if (n.exprAmt) nn.exprAmt = n.exprAmt; if (n.exprSpan) nn.exprSpan = n.exprSpan; }
+      if (n.dynExpr === 'cresc.' || n.dynExpr === 'dim.') { nn.dynExpr = n.dynExpr; if (n.dynExprSpan) nn.dynExprSpan = n.dynExprSpan; }
       if (n.fermata) nn.fermata = true;
       S.notes.push(nn);
     }
@@ -2055,6 +2082,14 @@ function renderStaff() {
       d.innerHTML = annoHTML(sg);
       under.appendChild(d);
       const srcNote = S.notes[sg.flat];
+      if (srcNote && srcNote.dynExpr) {
+        const dm = document.createElement('div');
+        dm.className = 'expr-mark';
+        dm.style.left = (nx - 4) + 'px';
+        dm.style.top = (staveY + 86) + 'px';
+        dm.textContent = srcNote.dynExpr;
+        sysDiv.appendChild(dm);
+      }
       if (srcNote && srcNote.expr) {
         const em = document.createElement('div');
         em.className = 'expr-mark';
@@ -2377,7 +2412,8 @@ function copySelection() {
     if (n.grace && n.grace.length) o.grace = graceList(n.grace);
     if (n.ornament) o.ornament = n.ornament;
     if (n.dyn) o.dyn = n.dyn;
-    if (n.expr) o.expr = n.expr;
+    if (n.expr) { o.expr = n.expr; if (n.exprAmt) o.exprAmt = n.exprAmt; if (n.exprSpan) o.exprSpan = n.exprSpan; }
+    if (n.dynExpr) { o.dynExpr = n.dynExpr; if (n.dynExprSpan) o.dynExprSpan = n.dynExprSpan; }
     if (n.fermata) o.fermata = true;
     return o;
   });
@@ -3467,7 +3503,8 @@ function changeDurSmart(idx, targetT) {
         if (n.grace) o.grace = n.grace;
         if (n.ornament) o.ornament = n.ornament;
         if (n.dyn) o.dyn = n.dyn;
-    if (n.expr) o.expr = n.expr;
+    if (n.expr) { o.expr = n.expr; if (n.exprAmt) o.exprAmt = n.exprAmt; if (n.exprSpan) o.exprSpan = n.exprSpan; }
+    if (n.dynExpr) { o.dynExpr = n.dynExpr; if (n.dynExprSpan) o.dynExprSpan = n.dynExprSpan; }
         if (n.fermata) o.fermata = true;
       }
       return o;
@@ -3722,6 +3759,8 @@ function updateDetail() {
     if (tb) tb.classList.remove('on');
     document.querySelectorAll('[data-dyn]').forEach(b => b.classList.remove('on'));
     document.querySelectorAll('[data-expr]').forEach(b => b.classList.remove('on'));
+    document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.remove('on'));
+    { const ec = $('exprCtl'); if (ec) ec.style.display = 'none'; }
     const fb0 = $('fermataBtn'); if (fb0) fb0.classList.remove('on');
     return;
   }
@@ -3729,6 +3768,18 @@ function updateDetail() {
   if (tb) tb.classList.toggle('on', !!n.tie);
   document.querySelectorAll('[data-dyn]').forEach(b => b.classList.toggle('on', n.dyn === b.dataset.dyn));
   document.querySelectorAll('[data-expr]').forEach(b => b.classList.toggle('on', n.expr === b.dataset.expr));
+  document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.toggle('on', n.dynExpr === b.dataset.dynexpr));
+  { const ec = $('exprCtl');
+    if (ec) {
+      const show = !!(n.expr || n.dynExpr);
+      ec.style.display = show ? 'inline-flex' : 'none';
+      if (show) {
+        $('exprCtlName').textContent = n.expr || n.dynExpr;
+        $('exprSpanSel').value = String((n.expr ? n.exprSpan : n.dynExprSpan) || (n.expr === 'a tempo' ? 2 : 8));
+        $('exprAmtWrap').style.display = n.expr ? '' : 'none';
+        if (n.expr) $('exprAmtInput').value = n.exprAmt || (n.expr === 'rit.' ? 65 : n.expr === 'accel.' ? 130 : 100);
+      }
+    } }
   const fb = $('fermataBtn'); if (fb) fb.classList.toggle('on', !!n.fermata);
   const gr = (S.graceSel && S.graceSel.flat === idx && n.p !== null) ? graceRef() : null;
   if (gr && gr.n === n) {
@@ -5726,13 +5777,16 @@ function ornamentTones(n, at, dur, spb) {
    startSec[flat]＝その音の開始秒、durSec[flat]＝その音の長さ（秒。小節をまたぐ音は
    またぎ先の小節のテンポで残りを積む）、spbOf[flat]＝その音が始まる小節の
    4分音符の秒数（装飾音・装飾記号の展開に使う） */
+/* 再生だけの速度倍率（譜面のテンポ表示には影響しない） */
+let playSpeed = 1;
+try { const v = parseFloat(localStorage.getItem('scoreapp.playSpeed')); if (v >= 0.4 && v <= 1.6) playSpeed = v; } catch (e) {}
 /* テンポ表情（rit./accel./a tempo）の倍率関数：拍位置（4分音符単位）→テンポ倍率。
    rit. は約8拍かけて0.65倍へ、accel. は約8拍かけて1.3倍へ、a tempo は約2拍で1倍へ戻す */
 function exprFactorFn() {
   const events = [];
   let beat = 0;
   S.notes.forEach(n => {
-    if (n.expr) events.push({ beat, expr: n.expr });
+    if (n.expr) events.push({ beat, expr: n.expr, amt: n.exprAmt, span: n.exprSpan });
     beat += n.t / TPB;
   });
   if (!events.length) return () => 1;
@@ -5747,8 +5801,10 @@ function exprFactorFn() {
     return f;
   };
   events.forEach(e => {
-    const to = e.expr === 'rit.' ? 0.65 : e.expr === 'accel.' ? 1.3 : 1;
-    segs.push({ beat: e.beat, from: factorAt(e.beat), to, ramp: e.expr === 'a tempo' ? 2 : 8 });
+    const defAmt = e.expr === 'rit.' ? 65 : e.expr === 'accel.' ? 130 : 100;
+    const to = (e.amt || defAmt) / 100;
+    const ramp = e.span || (e.expr === 'a tempo' ? 2 : 8);
+    segs.push({ beat: e.beat, from: factorAt(e.beat), to, ramp });
   });
   return factorAt;
 }
@@ -5760,7 +5816,7 @@ function noteTimeMap() {
   const factorAt = exprFactorFn();
   let sec = 0, beatPos = 0;
   measures.forEach((segs, mi) => {
-    const baseSpb = 60 / prevailingAt(mi).bpm;
+    const baseSpb = (60 / prevailingAt(mi).bpm) / playSpeed;
     segs.forEach(sg => {
       const spb = baseSpb / factorAt(beatPos + (sg.t / TPB) / 2);
       const spt = spb / TPB;
@@ -5794,7 +5850,7 @@ function measureTimeSpans() {
   {
     let beatPos = 0;
     measures.forEach((segs, mi) => {
-      const baseSpb = 60 / prevailingAt(mi).bpm;
+      const baseSpb = (60 / prevailingAt(mi).bpm) / playSpeed;
       segs.forEach(sg => {
         const spt = (baseSpb / factorAt(beatPos + (sg.t / TPB) / 2)) / TPB;
         rawDur[sg.flat] += sg.t * spt;
@@ -5805,7 +5861,7 @@ function measureTimeSpans() {
   const spans = [];
   let sec = 0, beatPos = 0;
   measures.forEach((segs, mi) => {
-    const baseSpb = 60 / prevailingAt(mi).bpm;
+    const baseSpb = (60 / prevailingAt(mi).bpm) / playSpeed;
     const start = sec;
     segs.forEach(sg => {
       const spt = (baseSpb / factorAt(beatPos + (sg.t / TPB) / 2)) / TPB;
@@ -5837,9 +5893,33 @@ function buildPlayTones(startIdx) {
   for (let j = 0; j < startIdx && j < S.notes.length; j++) {
     if (S.notes[j].dyn && DYN_GAIN[S.notes[j].dyn]) curDyn = DYN_GAIN[S.notes[j].dyn];
   }
+  /* cresc./dim.：拍位置→音量倍率（cresc. は約1.6倍へ、dim. は約0.55倍へ。次の強弱記号で解除） */
+  const dynRampAt = (() => {
+    const segs = [];
+    let beat = 0, base = 1;
+    const at = b => {
+      let f = 1;
+      for (const s of segs) {
+        if (b < s.beat) break;
+        if (s.reset) { f = 1; continue; }
+        const k = Math.min(1, (b - s.beat) / s.ramp);
+        f = s.from + (s.to - s.from) * k;
+      }
+      return f;
+    };
+    S.notes.forEach(n => {
+      if (n.dyn && DYN_GAIN[n.dyn]) segs.push({ beat, reset: true });
+      if (n.dynExpr) segs.push({ beat, from: at(beat), to: n.dynExpr === 'cresc.' ? 1.6 : 0.55, ramp: n.dynExprSpan || 8 });
+      beat += n.t / TPB;
+    });
+    return at;
+  })();
+  const beatOf = [];
+  { let b = 0; S.notes.forEach(n => { beatOf.push(b); b += n.t / TPB; }); }
   S.notes.forEach((n, i) => {
     if (i < startIdx) return;
     if (n.dyn && DYN_GAIN[n.dyn]) curDyn = DYN_GAIN[n.dyn];
+    const gainNow = curDyn * dynRampAt(beatOf[i]);
     const at = tm.startSec[i], dur = tm.durSec[i], spb = tm.spbOf[i];
     if (n.p === null) { lastTone = null; sched.push({ i, start: at, dur }); return; }
     const tied = i > 0 && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && lastTone && lastTone.p === n.p;
@@ -5849,10 +5929,10 @@ function buildPlayTones(startIdx) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
       const total = durs.reduce((a, b) => a + b, 0);
       let gt = at - total; /* 主音の開始から逆算して直前に置く（前の音は短縮しない） */
-      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 * curDyn, grace: true }); gt += durs[gi]; });
+      n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 * gainNow, grace: true }); gt += durs[gi]; });
       if (at - total < minAt) minAt = at - total;
     }
-    ornamentTones(n, at, dur, spb).forEach(t => { t.g = curDyn; tones.push(t); });
+    ornamentTones(n, at, dur, spb).forEach(t => { t.g = gainNow; tones.push(t); });
     lastTone = tone;
     sched.push({ i, start: at, dur });
   });
@@ -6941,6 +7021,31 @@ function wireEvents() {
   { const fb = $('fermataBtn'); if (fb) fb.addEventListener('click', e => { toggleFermata(); e.currentTarget.blur(); }); }
   document.querySelectorAll('[data-expr]').forEach(b =>
     b.addEventListener('click', () => { toggleExpr(b.dataset.expr); b.blur(); }));
+  document.querySelectorAll('[data-dynexpr]').forEach(b =>
+    b.addEventListener('click', () => { toggleDynExpr(b.dataset.dynexpr); b.blur(); }));
+  { const ss = $('exprSpanSel'), ai = $('exprAmtInput');
+    if (ss) ss.addEventListener('change', () => {
+      const n = selNote(); if (!n) return;
+      pushUndo();
+      if (n.expr) n.exprSpan = +ss.value; else if (n.dynExpr) n.dynExprSpan = +ss.value;
+      renderAll();
+    });
+    if (ai) ai.addEventListener('change', () => {
+      const n = selNote(); if (!n || !n.expr) return;
+      pushUndo();
+      n.exprAmt = Math.max(30, Math.min(200, +ai.value || 100));
+      renderAll();
+    }); }
+  { const pr = $('playSpeedRange'), pv = $('playSpeedVal');
+    if (pr) {
+      pr.value = String(Math.round(playSpeed * 100));
+      if (pv) pv.textContent = Math.round(playSpeed * 100) + '%';
+      pr.addEventListener('input', () => {
+        playSpeed = (+pr.value) / 100;
+        if (pv) pv.textContent = pr.value + '%';
+        try { localStorage.setItem('scoreapp.playSpeed', String(playSpeed)); } catch (e) {}
+      });
+    } }
   $('insMeasureBtn').addEventListener('click', () => insertMeasure(false));
   $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
   $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
