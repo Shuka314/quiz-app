@@ -772,7 +772,7 @@
       <button id="ghListBtn" title="保存済みの曲の一覧を取り直します（開いたとき・保存後は自動で取得します）">↻ 一覧を更新</button>
       <span id="ghStatus" class="small"></span>
     </div>
-    <div class="row"><span class="small">保存先は score_app/ フォルダ。読み込むと現在のタブの曲が置き換わります（Ctrl+Zで戻せます）。</span></div>
+    <div class="row"><span class="small">保存先は score_app/ フォルダ。「読み込む」は新しいタブで開くので、現在の曲は上書きされません。</span></div>
     <div class="ghlist" id="ghList"></div>
   </details>
 
@@ -890,7 +890,7 @@
         <tr><td><kbd>Ctrl</kbd>+ホイール</td><td>五線譜のズーム（ツールバーのスライダーでも変更可）</td></tr>
         <tr><td><kbd>?</kbd></td><td>この一覧を開く／閉じる</td></tr>
         <tr><td>曲タブ</td><td>五線譜の上のタブで、最大8曲を同時に開いておけます。タブを切り替えても編集中の内容は消えず、アンドゥ履歴もタブごとに保持されます。「＋」で新規タブ、タブの「×」で閉じる（最後の1つは閉じられません）、タブ名のダブルクリックで曲名を変更できます。全タブは自動保存され、次回開いたときに復元されます</td></tr>
-        <tr><td>入出力の対象</td><td>GitHub同期・JSON保存／読込・MIDI／MusicXML の入出力は、すべて「現在開いているタブ」の曲が対象です（形式は従来どおり）</td></tr>
+        <tr><td>入出力の対象</td><td>GitHubへの保存と、JSON・MIDI・MusicXML の書き出しは「現在開いているタブ」の曲が対象です。GitHubとJSONの読み込みは新しいタブで開くので、現在の曲は上書きされません（同名タブが開いていれば切り替えて、読み直すか確認します）。タブ名の●はGitHub未保存の変更がある印です</td></tr>
       </table>
       <p class="small">曲名・テンポなどの入力欄にフォーカスしている間は、ショートカットは効きません。</p>
     </div>
@@ -3315,7 +3315,7 @@ function setStatus(msg) {
    GitHub同期・JSON・MIDI・MusicXML の入出力は「現在開いているタブ」が対象。 */
 const TAB_KEY = 'scoreapp.tabs.v1';
 const MAX_TABS = 8;
-let tabs = [];            /* [{id, state}] */
+let tabs = [];            /* [{id, state, savedSig}] savedSig=GitHubへ保存済み時点の署名 */
 let activeTabId = null;
 let tabSeq = 1;
 function newTabId() { return 't' + Date.now().toString(36) + (tabSeq++); }
@@ -3387,7 +3387,7 @@ function loadTabs() {
         tabs = obj.tabs
           .filter(t => t && t.state && Array.isArray(t.state.measures))
           .slice(0, MAX_TABS)
-          .map(t => ({ id: String(t.id || newTabId()), state: t.state }));
+          .map(t => ({ id: String(t.id || newTabId()), state: t.state, savedSig: t.savedSig || null }));
         if (tabs.length) activeTabId = tabs.some(t => t.id === obj.active) ? String(obj.active) : tabs[0].id;
       }
     }
@@ -3407,7 +3407,8 @@ function loadTabs() {
 let tabBarSig = '';
 function renderTabBar() {
   const bar = $('tabBar'); if (!bar) return;
-  const sig = tabs.map(t => t.id + ':' + (t.id === activeTabId ? (S.title || '無題') : (t.state.title || '無題'))).join('|')
+  const sig = tabs.map(t => t.id + ':' + (t.id === activeTabId ? (S.title || '無題') : (t.state.title || '無題'))
+      + (tabDirty(t) ? '*' : '')).join('|')
     + '#' + activeTabId + '#' + tabs.length;
   if (sig === tabBarSig && bar.childElementCount) return; /* 無駄な再構築を避ける（ダブルクリック判定の保護） */
   tabBarSig = sig;
@@ -3417,11 +3418,16 @@ function renderTabBar() {
     chip.className = 'tab-chip' + (t.id === activeTabId ? ' on' : '');
     const label = document.createElement('button');
     label.className = 'tab-label';
-    label.textContent = (t.id === activeTabId) ? (S.title || '無題') : (t.state.title || '無題');
-    label.title = 'クリックで切替／ダブルクリックで名前変更';
+    label.textContent = (tabDirty(t) ? '● ' : '') + ((t.id === activeTabId) ? (S.title || '無題') : (t.state.title || '無題'));
+    label.title = 'クリックで切替／ダブルクリックで名前変更' + (tabDirty(t) ? '（●＝GitHub未保存の変更あり）' : '');
     label.addEventListener('click', () => switchTab(t.id));
     label.addEventListener('dblclick', () => renameTab(t.id));
     chip.appendChild(label);
+    const dup = document.createElement('button');
+    dup.className = 'tab-close'; dup.textContent = '⧉'; dup.title = 'このタブを複製';
+    dup.style.fontSize = '12px';
+    dup.addEventListener('click', ev => { ev.stopPropagation(); duplicateTab(t.id); });
+    chip.appendChild(dup);
     if (tabs.length > 1) {
       const x = document.createElement('button');
       x.className = 'tab-close'; x.textContent = '×'; x.title = 'このタブを閉じる';
@@ -3431,7 +3437,7 @@ function renderTabBar() {
     bar.appendChild(chip);
   });
   const add = document.createElement('button');
-  add.className = 'tab-add'; add.textContent = '＋';
+  add.className = 'tab-add'; add.textContent = '＋ 新規';
   add.title = tabs.length >= MAX_TABS ? 'タブは最大 ' + MAX_TABS + ' 個までです' : '新しいタブ（曲）を追加';
   add.disabled = tabs.length >= MAX_TABS;
   add.addEventListener('click', addTab);
@@ -3480,7 +3486,8 @@ function closeTab(id) {
   if (tabs.length <= 1) return;  /* 最後の1つは閉じない */
   const idx = tabs.findIndex(x => x.id === id); if (idx < 0) return;
   const t = tabs[idx];
-  if (tabNoteCount(t) > 0 && !confirm('タブ「' + (t.state.title || '無題') + '」を閉じますか？\n（この曲の内容は削除されます）')) return;
+  if (tabNoteCount(t) > 0 && !confirm('タブ「' + (t.state.title || '無題') + '」を閉じますか？\n（この曲の内容は削除されます）'
+      + (tabDirty(t) ? '\n※ GitHubに保存されていない変更があります' : ''))) return;
   tabs.splice(idx, 1);
   if (id === activeTabId) {
     const next = tabs[Math.min(idx, tabs.length - 1)];
@@ -3509,6 +3516,72 @@ function renameTab(id) {
   tabBarSig = '';
   renderTabBar();
   saveTabs();
+}
+/* 曲データの署名（タブ固有の付加情報を除いた JSON）。未保存判定に使う */
+function songSig(data) {
+  if (!data) return '';
+  const o = {};
+  Object.keys(data).forEach(k => {
+    if (k !== 'presets' && k !== 'sel' && k !== 'undo' && k !== 'redo') o[k] = data[k];
+  });
+  return JSON.stringify(o);
+}
+function tabDirty(t) {
+  const sig = (t.id === activeTabId) ? songSig(serialize()) : songSig(t.state);
+  if (t.savedSig) return sig !== t.savedSig;
+  return tabNoteCount(t) > 0;   /* 一度もGitHubへ保存していない曲 */
+}
+/* 読み込んだ曲を「新しいタブ」で開く（現在のタブは上書きしない）。
+   同名タブが既にあれば切り替えて、読み直すか確認する。タブ満杯なら何もしない。 */
+function openSongInNewTab(data) {
+  const title = (data && data.title) || '無題';
+  const same = tabs.find(t => ((t.id === activeTabId ? S.title : t.state.title) || '無題') === title);
+  if (same) {
+    if (same.id !== activeTabId) switchTab(same.id);
+    if (!confirm('「' + title + '」は既にタブで開いています。\n読み込んだ内容で置き換えますか？（Ctrl+Zで戻せます）')) {
+      return { ok: true, msg: '既に開いているタブ「' + title + '」に切り替えました（内容はそのままです）' };
+    }
+    const before = snapState();
+    const st = Object.assign({}, data, {
+      presets: JSON.parse(JSON.stringify(S.preset)), sel: -1, undo: [before], redo: [],
+    });
+    const t = tabs.find(x => x.id === activeTabId);
+    t.state = st; t.savedSig = songSig(data);
+    applyState(st);
+    syncControlsFromState(); buildKeyboard(); renderAll();
+    tabBarSig = ''; renderTabBar(); saveTabs();
+    return { ok: true, msg: '「' + title + '」を読み直しました（Ctrl+Zで戻せます）' };
+  }
+  if (tabs.length >= MAX_TABS) {
+    return { ok: false, msg: 'タブが上限（' + MAX_TABS + '曲）に達しているため開けません。不要なタブを閉じてから読み込んでください（現在の曲はそのままです）' };
+  }
+  if (rec) stopRecording();
+  stopPlayback();
+  storeActiveTab();
+  const st = Object.assign({}, data, {
+    presets: JSON.parse(JSON.stringify(S.preset)), sel: -1, undo: [], redo: [],
+  });
+  const id = newTabId();
+  tabs.push({ id, state: st, savedSig: songSig(data) });
+  activeTabId = id;
+  applyState(st);
+  syncControlsFromState(); buildKeyboard(); renderAll();
+  tabBarSig = ''; renderTabBar(); saveTabs();
+  return { ok: true, msg: '新しいタブで開きました： ' + title };
+}
+function duplicateTab(id) {
+  if (tabs.length >= MAX_TABS) { setStatus('タブが上限（' + MAX_TABS + '曲）に達しています'); return; }
+  const t = tabs.find(x => x.id === id); if (!t) return;
+  storeActiveTab();
+  const st = JSON.parse(JSON.stringify(t.state));
+  st.title = (st.title || '無題') + ' のコピー';
+  st.undo = []; st.redo = [];
+  const nid = newTabId();
+  tabs.push({ id: nid, state: st, savedSig: null });
+  activeTabId = nid;
+  applyState(st);
+  syncControlsFromState();
+  tabBarSig = ''; renderTabBar(); renderAll(); saveTabs();
 }
 function renderAll() {
   renderStaff();
@@ -6685,9 +6758,13 @@ async function ghSave() {
     const r = await ghApi(path, { method: 'PUT', headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
     if (r.status === 404) throw new Error('保存できませんでした（404）。トークンに Contents の書き込み権限（Read and write）があるか確認してください');
     if (!r.ok) throw new Error('保存に失敗しました (' + r.status + ')');
-    st.textContent = '保存しました： ' + path;
+    const t = tabs.find(x => x.id === activeTabId);
+    if (t) t.savedSig = songSig(serialize());
+    tabBarSig = ''; renderTabBar(); saveTabs();
+    st.textContent = '保存しました： ' + path + (sha ? '（上書き）' : '（新規ファイル）');
     ghSetBusy(false);
     await ghList();
+    st.textContent = '保存しました： ' + path + (sha ? '（上書き）' : '（新規ファイル）');
   } catch (e) { st.textContent = 'エラー： ' + e.message; }
   finally { ghSetBusy(false); }
 }
@@ -6709,14 +6786,24 @@ async function ghList() {
       row.className = 'ghrow';
       const b = document.createElement('button');
       b.textContent = '読み込む： ' + i.name.replace(/\.json$/, '');
-      b.title = i.path;
+      b.title = i.path + '（新しいタブで開きます。現在の曲は上書きされません）';
       b.addEventListener('click', () => ghLoad(i.path, i.name));
+      const ren = document.createElement('button');
+      ren.textContent = '改名';
+      ren.title = i.path + ' の名前を変更します';
+      ren.addEventListener('click', () => ghRename(i.path, i.name));
+      const dup = document.createElement('button');
+      dup.textContent = '複製';
+      dup.title = i.path + ' をコピーして新しいファイルを作ります';
+      dup.addEventListener('click', () => ghDuplicate(i.path, i.name));
       const del = document.createElement('button');
       del.textContent = '削除';
       del.className = 'danger';
       del.title = i.path + ' をGitHubから削除します';
       del.addEventListener('click', () => ghDelete(i.path, i.name, i.sha));
       row.appendChild(b);
+      row.appendChild(ren);
+      row.appendChild(dup);
       row.appendChild(del);
       box.appendChild(row);
     });
@@ -6733,17 +6820,76 @@ async function ghLoad(path, name) {
     if (!r.ok) throw new Error('ファイルが見つかりません（一覧を取り直してください）');
     const j = await r.json();
     if (!j.content) throw new Error('ファイルが大きすぎて直接読めませんでした');
-    const before = snapState();
-    deserialize(JSON.parse(b64dec(j.content)));
-    undoStack = [before]; redoStack = [];
-    refreshUndoBtn();
-    syncControlsFromState();
-    buildKeyboard();
-    renderAll();
-    st.textContent = '読み込みました： ' + name + '（Ctrl+Zで元の曲に戻せます）';
+    const data = JSON.parse(b64dec(j.content));
+    if (!data.title) data.title = name.replace(/\.json$/, '');
+    const res = openSongInNewTab(data);
+    st.textContent = res.msg;
   } catch (e) { st.textContent = 'エラー： ' + e.message; }
   finally { ghSetBusy(false); }
 }
+function ghPathForTitle(title) {
+  return 'score_app/' + String(title || '無題').replace(/[\/:*?"<>|\\]/g, '_') + '.json';
+}
+/* 保存済み曲の名前変更／複製。rename=true なら旧ファイルを消す */
+async function ghCopyTo(path, name, rename) {
+  if (ghBusy) return;
+  const cur = name.replace(/\.json$/, '');
+  const input = prompt(rename ? '新しい名前を入力してください' : '複製先の名前を入力してください',
+    rename ? cur : cur + ' のコピー');
+  if (input === null) return;
+  const newTitle = input.trim();
+  if (!newTitle) { $('ghStatus').textContent = '名前が空のため中止しました'; return; }
+  const newPath = ghPathForTitle(newTitle);
+  if (newPath === path) { $('ghStatus').textContent = '同じ名前のため中止しました'; return; }
+  const st = $('ghStatus');
+  ghSetBusy(true);
+  st.textContent = rename ? '名前を変更中…' : '複製中…';
+  try {
+    const rExist = await ghApi(newPath);
+    if (rExist.ok) throw new Error('「' + newTitle + '」は既にあります。別の名前にしてください');
+    const r0 = await ghApi(path);
+    if (!r0.ok) throw new Error('元のファイルが見つかりません（一覧を取り直してください）');
+    const j = await r0.json();
+    if (!j.content) throw new Error('ファイルが大きすぎて直接読めませんでした');
+    let content = j.content.replace(/\s/g, '');
+    try {
+      const data = JSON.parse(b64dec(j.content));
+      data.title = newTitle;
+      content = b64enc(JSON.stringify(data, null, 1));
+    } catch (e) { /* JSONとして読めなければそのままコピー */ }
+    const rPut = await ghApi(newPath, {
+      method: 'PUT',
+      headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message: (rename ? 'Rename score: ' : 'Copy score: ') + cur + ' -> ' + newTitle, content }),
+    });
+    if (rPut.status === 404) throw new Error('書き込めませんでした（404）。トークンに Contents の書き込み権限（Read and write）があるか確認してください');
+    if (!rPut.ok) throw new Error('書き込みに失敗しました (' + rPut.status + ')');
+    if (rename) {
+      const rDel = await ghApi(path, {
+        method: 'DELETE',
+        headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ message: 'Rename score: delete old ' + name, sha: j.sha }),
+      });
+      if (!rDel.ok) throw new Error('新しい名前で保存しましたが、旧ファイルの削除に失敗しました (' + rDel.status + ')。一覧から旧ファイルを削除してください');
+      /* 開いている同名タブの曲名も追随させる */
+      tabs.forEach(t => {
+        const tt = (t.id === activeTabId) ? S.title : t.state.title;
+        if (tt === cur) {
+          if (t.id === activeTabId) { S.title = newTitle; $('titleInput').value = newTitle; storeActiveTab(); }
+          else t.state.title = newTitle;
+        }
+      });
+      tabBarSig = ''; renderTabBar(); saveTabs();
+    }
+    ghSetBusy(false);
+    await ghList();
+    st.textContent = rename ? ('名前を変更しました： ' + cur + ' → ' + newTitle)
+                            : ('複製しました： ' + cur + ' → ' + newTitle);
+  } catch (e) { st.textContent = 'エラー： ' + e.message; }
+  finally { ghSetBusy(false); }
+}
+function ghRename(path, name) { return ghCopyTo(path, name, true); }
+function ghDuplicate(path, name) { return ghCopyTo(path, name, false); }
 async function ghDelete(path, name, sha) {
   if (ghBusy) return;
   if (!confirm('「' + name.replace(/\.json$/, '') + '」をGitHubから削除しますか？')) return;
@@ -7695,12 +7841,10 @@ function wireEvents() {
     const r = new FileReader();
     r.onload = () => {
       try {
-        const before = snapState();
-        deserialize(JSON.parse(r.result));
-        undoStack = [before]; redoStack = [];
-        refreshUndoBtn();
-        syncControlsFromState(); buildKeyboard(); renderAll();
-        ioMsg('JSONを読み込みました（Ctrl+Zで元の曲に戻せます）');
+        const data = JSON.parse(r.result);
+        if (!data.title) data.title = f.name.replace(/\.json$/i, '');
+        const res = openSongInNewTab(data);
+        ioMsg(res.msg);
       } catch (err) { ioMsg('読み込みエラー： ' + err.message); }
     };
     r.readAsText(f);
