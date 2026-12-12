@@ -502,6 +502,7 @@
         <button id="selectAllBtn" title="全ての音を選択（Ctrl+A）。範囲選択の操作（コピー／休符化／削除など）がそのまま使えます">全選択</button>
         <button id="barlineBtn" title="選択中の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
         <button id="splitBtn" title="選択中の音の位置で小節を区切り、その小節を短くする（休符で埋めない）。先頭の小節では弱起小節になる">ここで区切る</button>
+        <button id="simplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる">単純化</button>
         <button id="unsplitBtn" title="小節の先頭の音を選んで押すと、その手前の区切り（短い小節／弱起）を消す">区切りを消す</button>
         <button id="delBtn" class="danger">削除</button>
       </div>
@@ -513,6 +514,7 @@
       <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
       <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
       <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
+      <button id="rangeSimplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる（小節・拍の区切りをまたぐものは残す）">単純化</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
       </div>
       <div class="ctx-row">
@@ -1724,7 +1726,17 @@ let pieceElsByFlat = {};
 /* プレイヘッド用：音符（flat）→開始位置 {sys, x}、段ごとのライン要素と終端X。
    renderStaff のたびに作り直す。x は段の SVG 座標系（＝段 div の座標系） */
 let noteHeads = {}, sysHeadEls = [], sysHeadEnds = [];
+/* 不正なタイ（休符に付いた／行き先が休符・別音程・無い）を外す。
+   取り込みデータや音程変更で残ったものが、休符に弧を描く原因になる */
+function sanitizeTies() {
+  S.notes.forEach((n, i) => {
+    if (!n.tie) return;
+    const nx = S.notes[i + 1];
+    if (n.p === null || !nx || nx.p !== n.p) delete n.tie;
+  });
+}
 function renderStaff() {
+  sanitizeTies();
   const wrap = $('staffWrap');
   /* 再描画で中身を作り直す瞬間にレイアウトが潰れ、ブラウザがスクロール位置を
      上端へ戻してしまう（音符やパレットをクリックすると画面が上まで飛ぶバグ）。
@@ -2381,6 +2393,88 @@ function pastePitchesOnly() {
   S.graceSel = null; S.tieSel = null; S.mSel = null;
   renderAll();
   setStatus(count + '音の音程を貼りました（リズムはそのまま）');
+}
+/* ---- 選択範囲の単純化（書き直し） ----
+   記譜の原則：タイは「小節線をまたぐ」「拍の区切りを見せる」「1つの音価で書けない」
+   ときに使う。逆に、同じ小節の中で合計が1つの音価（付点含む）になり、拍の区切りを
+   隠さないタイは、1つの音符にまとめるのが単純な書き方。
+   - タイで結ばれた同音の連続 → 合計が単一音価になる最大のまとまりで1音に
+   - 連続する休符 → 同じ条件で大きな休符に
+   - タイの無い同音の繰り返しは、発音し直す音なのでまとめない
+   - 小節をまたぐタイ、拍の頭を隠す形（例：裏拍の8分＋次の拍の8分→4分）は残す */
+const SIMPLE_TICKS = new Set([384, 288, 256, 192, 144, 128, 96, 72, 64, 48, 36, 32, 24, 18, 16, 12, 9, 8, 6, 4]);
+function simplifyRange() {
+  const r = selRangeIdx();
+  if (!r) { setStatus('範囲を選んでから押してください'); return; }
+  const [lo, hi] = r;
+  /* 各音の開始位置（小節番号と小節内オフセット）を求める */
+  const pos = [];
+  {
+    let mi = 0, cap = measureTicksAt(0), off = 0;
+    S.notes.forEach(n => {
+      pos.push({ mi, off });
+      off += n.t;
+      while (off >= cap) { off -= cap; mi++; cap = measureTicksAt(mi); }
+    });
+  }
+  const beatTicksOf = mi => {
+    const ts = prevailingAt(mi).ts;
+    return (ts[1] === 8 && ts[0] >= 6 && ts[0] % 3 === 0) ? TPB * 1.5 : TPB * 4 / ts[1];
+  };
+  const alignOK = (mi, off, total) => {
+    if (off % total === 0) return true;
+    const beat = beatTicksOf(mi);
+    if (total <= beat && Math.floor(off / beat) === Math.floor((off + total - 1) / beat)) return true;
+    if (total === beat * 1.5 && off % beat === 0) return true;
+    return false;
+  };
+  const out = [];
+  const oldToNew = new Map();
+  let merged = 0;
+  let i = lo;
+  while (i <= hi) {
+    const n = S.notes[i];
+    /* まとめる候補：同音（または休符同士）・同じ小節・タイ接続（休符は不要）・
+       途中の音に装飾音/強弱等が無い */
+    let bestEnd = i, bestTotal = n.t;
+    let total = n.t;
+    for (let j = i + 1; j <= hi; j++) {
+      const prev = S.notes[j - 1], cur = S.notes[j];
+      if (cur.p !== n.p) break;
+      if (pos[j].mi !== pos[i].mi) break;
+      if (n.p !== null && !prev.tie) break;
+      if (cur.grace || cur.ornament || cur.dyn || cur.fermata) break;
+      total += cur.t;
+      if (SIMPLE_TICKS.has(total) && alignOK(pos[i].mi, pos[i].off, total)) {
+        bestEnd = j; bestTotal = total;
+      }
+    }
+    const o = { ...n, t: bestTotal };
+    if (bestEnd > i) {
+      merged += bestEnd - i;
+      const last = S.notes[bestEnd];
+      if (last.tie && n.p !== null) o.tie = true; else delete o.tie;
+    }
+    oldToNew.set(i, lo + out.length);
+    for (let k = i + 1; k <= bestEnd; k++) oldToNew.set(k, lo + out.length);
+    out.push(o);
+    i = bestEnd + 1;
+  }
+  if (!merged) { setStatus('単純化できる場所はありませんでした'); return; }
+  pushUndo();
+  S.notes.splice(lo, hi - lo + 1, ...out);
+  /* スラーの位置を新しい番号へ付け替える（範囲外は差分でずらす） */
+  const shift = (hi - lo + 1) - out.length;
+  if (S.slurs) {
+    S.slurs = S.slurs.map(sl => ({
+      from: sl.from < lo ? sl.from : sl.from > hi ? sl.from - shift : oldToNew.get(sl.from),
+      to: sl.to < lo ? sl.to : sl.to > hi ? sl.to - shift : oldToNew.get(sl.to),
+    })).filter(sl => sl.to > sl.from);
+  }
+  S.sel = lo; S.selTo = lo + out.length - 1;
+  S.graceSel = null; S.tieSel = null; S.slurSel = null;
+  renderAll();
+  setStatus('単純化しました（' + merged + '音をまとめました）');
 }
 function toggleTie() {
   const n = selNote(); if (!n || n.p === null) return;
@@ -6929,6 +7023,8 @@ function wireEvents() {
   if ($('meterConvBtn')) $('meterConvBtn').addEventListener('click', openMeterPicker);
   if ($('meterClose')) $('meterClose').addEventListener('click', closeMeterPicker);
   if ($('meterModal')) $('meterModal').addEventListener('click', e => { if (e.target === $('meterModal')) closeMeterPicker(); });
+  if ($('simplifyBtn')) $('simplifyBtn').addEventListener('click', simplifyRange);
+  if ($('rangeSimplifyBtn')) $('rangeSimplifyBtn').addEventListener('click', simplifyRange);
   /* 入出力 */
   $('jsonSaveBtn').addEventListener('click', () => {
     download(safeName() + '.json', new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' }));
