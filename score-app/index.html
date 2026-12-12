@@ -274,6 +274,14 @@
   .chip.ng{background:rgba(198,40,40,.22);border-color:#a3504a;color:#ffab9e}
   ul.tight{margin:4px 0;padding-left:18px}
   .ghlist button{display:block;margin:3px 0}
+  .ghlist .ghrow{display:flex;gap:6px;align-items:center;margin:3px 0}
+  .ghlist .ghrow button{display:inline-block;margin:0}
+  .fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:12px}
+  .fxcell{background:#2a2f38;border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;cursor:pointer;color:inherit;font:inherit}
+  .fxcell:hover{border-color:#5b8def}
+  .fxcell .fxname{font-weight:700;font-size:15px}
+  .fxcell .fxsub{font-size:11px;opacity:.75}
+  .fxcell .fxdia{display:flex;justify-content:center;min-height:64px;align-items:center}
   details.card summary{cursor:pointer;font-size:14px;color:var(--ink);font-weight:600}
   /* ショートカット一覧モーダル */
   .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px}
@@ -337,6 +345,11 @@
       <option value="6/8">6/8</option>
       <option value="9/8">9/8</option>
       <option value="12/8">12/8</option>
+      <option value="3/8">3/8</option>
+      <option value="5/4">5/4</option>
+      <option value="7/8">7/8</option>
+      <option value="2/2">2/2</option>
+      <option value="3/2">3/2</option>
     </select>
     <label class="lab" for="tempoInput">テンポ</label>
     <input type="number" id="tempoInput" value="100" min="30" max="240">
@@ -391,6 +404,7 @@
         <label class="chk"><input type="checkbox" id="showFx" checked> 譜面の運指</label>
         <span class="tb-sep"></span>
         <button id="jianpuBtn" title="五線譜の内容を簡譜（中国の数字譜）で表示します">簡譜</button>
+        <button id="fxChartBtn" title="いまの楽器の全音の運指表を開きます（音をクリックすると鳴ります）">運指表</button>
         <span class="tb-sep"></span>
         <span class="lab">ズーム</span>
         <input type="range" id="zoomRange" min="50" max="200" step="5" value="100" style="width:110px">
@@ -733,7 +747,7 @@
       <input type="file" id="midiFile" accept=".mid,.midi,audio/midi" style="display:none">
       <button id="midiSaveBtn">MIDI 書出</button>
       <button id="xmlLoadBtn">XML 読込</button>
-      <input type="file" id="xmlFile" accept=".xml,.musicxml" style="display:none">
+      <input type="file" id="xmlFile" accept=".xml,.musicxml,.mxl" style="display:none">
       <button id="xmlSaveBtn">XML 書出</button>
     </div>
     <div class="row"><span id="ioStatus" class="small"></span></div>
@@ -749,10 +763,11 @@
       <button id="ghSaveCfg">設定保存</button>
     </div>
     <div class="row">
-      <button id="ghSaveBtn">↑ 保存</button>
-      <button id="ghListBtn">一覧</button>
+      <button id="ghSaveBtn" title="いまの曲を score_app/曲名.json として保存します（同名があれば上書き）">↑ 保存</button>
+      <button id="ghListBtn" title="保存済みの曲の一覧を取得します">一覧</button>
       <span id="ghStatus" class="small"></span>
     </div>
+    <div class="row"><span class="small">保存先は score_app/ フォルダ。読み込むと現在のタブの曲が置き換わります（Ctrl+Zで戻せます）。</span></div>
     <div class="ghlist" id="ghList"></div>
   </details>
 
@@ -767,6 +782,19 @@
       </div>
       <div class="small" style="margin-top:6px">図は主音から1オクターブの音の並び（青＝主音）。「曲の音ぜんぶ入る」は、いまの曲の音が全部そのスケールに収まる調です。クリックで確定します。</div>
       <div id="keyPickerBody"></div>
+    </div>
+  </div>
+  <div id="fxChartModal" class="modal-backdrop" style="display:none">
+    <div class="modal" role="dialog" aria-label="運指表" style="max-width:920px">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="fxChartTitle">運指表</h2>
+        <span>
+          <select id="fxChartInst" title="楽器を選ぶ"></select>
+          <button id="fxChartClose">閉じる</button>
+        </span>
+      </div>
+      <div class="small" style="margin-top:6px">●＝塞ぐ ○＝開ける ◐＝半分塞ぐ。音名は実音（書き譜と違う場合は括弧内）。セルをクリックするとその音が鳴ります。</div>
+      <div id="fxChartBody" class="fxgrid"></div>
     </div>
   </div>
   <div id="fracModal" class="modal-backdrop" style="display:none">
@@ -1711,6 +1739,55 @@ function miniFxHTML(pitch, flatIdx) {
   if (!e) return '<div class="notenai">出ない</div>';
   const useAlt = !!(flatIdx != null && S.useAlt[flatIdx] && e.a);
   return fxSVG(S.instrument, e, useAlt, false) + (e.e ? '<div style="font-size:9px;color:#e65100;line-height:9px">推定</div>' : '');
+}
+
+/* ================= 運指表モーダル ================= */
+function openFxChart() {
+  const sel = $('fxChartInst');
+  if (sel && !sel.options.length) {
+    Object.keys(INST_META).forEach(id => {
+      if (id === 'piano') return;
+      const o = document.createElement('option');
+      o.value = id; o.textContent = INST_META[id].name;
+      sel.appendChild(o);
+    });
+  }
+  if (sel) sel.value = (S.instrument === 'piano') ? 'ocarina' : S.instrument;
+  renderFxChart();
+  $('fxChartModal').style.display = 'flex';
+}
+function closeFxChart() { $('fxChartModal').style.display = 'none'; }
+function fxChartOpen() { const m = $('fxChartModal'); return m && m.style.display !== 'none'; }
+function renderFxChart() {
+  const instId = $('fxChartInst').value;
+  const body = $('fxChartBody');
+  $('fxChartTitle').textContent = '運指表：' + INST_META[instId].name;
+  body.innerHTML = '';
+  const notes = INST_DATA[instId].notes;
+  const pitches = Object.keys(notes).map(Number).sort((a, b) => a - b);
+  const oct = SOUND_OCTAVE[instId] || 0;
+  pitches.forEach(p => {
+    const e = notes[p];
+    const cell = document.createElement('button');
+    cell.className = 'fxcell';
+    cell.dataset.pitch = p;
+    const sounding = p + oct;
+    let sub = '';
+    if (oct) sub = '書き譜 ' + nameOf(p);
+    if (e.c) sub += (sub ? '・' : '') + '第' + e.c + '管';
+    if (e.e) sub += (sub ? '・' : '') + '推定';
+    cell.innerHTML = '<div class="fxname">' + nameOf(sounding).replace('#', '♯').replace(/([A-G])b/, '$1♭') + '</div>'
+      + (sub ? '<div class="fxsub">' + sub + '</div>' : '')
+      + '<div class="fxdia">' + fxSVG(instId, e, false, instId !== 'ocarina') + '</div>'
+      + (e.a ? '<div class="fxsub">替指</div><div class="fxdia">' + fxSVG(instId, e, true, instId !== 'ocarina') + '</div>' : '');
+    cell.title = 'クリックで試聴';
+    cell.addEventListener('click', () => {
+      const keep = S.instrument;
+      S.instrument = instId;
+      try { playTone(p, 0.9); } finally { S.instrument = keep; }
+    });
+    body.appendChild(cell);
+  });
 }
 
 /* ================= 五線譜描画 ================= */
@@ -6256,8 +6333,9 @@ function importMIDI(buf) {
   const ntrk = readU16();
   let division = readU16();
   pos += hlen - 6;
-  if (division & 0x8000) division = 480;
-  let tempoBpm = null;
+  const smpte = !!(division & 0x8000);
+  if (smpte) division = 480;
+  let tempoBpm = null, timeSig = null;
   const tracks = [];
   for (let ti = 0; ti < ntrk; ti++) {
     if (pos + 8 > dv.byteLength || readStr(4) !== 'MTrk') throw new Error('トラックが読めません');
@@ -6278,6 +6356,10 @@ function importMIDI(buf) {
           const us = (dv.getUint8(pos) << 16) | (dv.getUint8(pos + 1) << 8) | dv.getUint8(pos + 2);
           tempoBpm = Math.round(60000000 / us);
         }
+        if (type === 0x58 && len >= 2 && !timeSig) {
+          const num = dv.getUint8(pos), den = Math.pow(2, dv.getUint8(pos + 1));
+          if (num >= 1 && num <= 16 && [2, 4, 8, 16].includes(den)) timeSig = num + '/' + den;
+        }
         pos += len;
       } else if (status === 0xF0 || status === 0xF7) {
         pos += readVLQ();
@@ -6285,17 +6367,19 @@ function importMIDI(buf) {
         const pitch = dv.getUint8(pos++), vel = dv.getUint8(pos++);
         const key = ch * 128 + pitch;
         if (hi === 0x90 && vel > 0) { if (!(key in on)) on[key] = tick; }
-        else if (key in on) { notes.push({ p: pitch, s: on[key], e: tick }); delete on[key]; }
+        else if (key in on) { notes.push({ p: pitch, s: on[key], e: tick, drum: ch === 9 }); delete on[key]; }
       } else if (hi === 0xC0 || hi === 0xD0) pos += 1;
       else if (hi === 0xA0 || hi === 0xB0 || hi === 0xE0) pos += 2;
       else break;
     }
-    Object.keys(on).forEach(k => notes.push({ p: (+k) % 128, s: on[k], e: tick }));
+    Object.keys(on).forEach(k => notes.push({ p: (+k) % 128, s: on[k], e: tick, drum: Math.floor((+k) / 128) === 9 }));
     tracks.push(notes);
     pos = tend;
   }
-  const main = tracks.reduce((a, b) => (b.length > a.length ? b : a), []);
-  if (!main.length) throw new Error('音符が見つかりませんでした');
+  const melodic = tracks.map(t => t.filter(n => !n.drum));
+  const main = melodic.reduce((a, b) => (b.length > a.length ? b : a), []);
+  if (!main.length) throw new Error('音符が見つかりませんでした（ドラムトラックだけのファイルかもしれません）');
+  const usedTracks = melodic.filter(t => t.length).length;
   const q = t => Math.round((t / division) * 4) / 4;
   const evs = main.map(n => ({ p: n.p, s: q(n.s), e: Math.max(q(n.e), q(n.s) + 0.25) }))
     .sort((a, b) => a.s - b.s || b.p - a.p);
@@ -6309,7 +6393,15 @@ function importMIDI(buf) {
     cursor = ev.e;
   });
   if (!notes.length) throw new Error('音符が見つかりませんでした');
-  return { notes, tempo: (tempoBpm >= 20 && tempoBpm <= 400) ? tempoBpm : null };
+  const bits = [];
+  if (usedTracks > 1) bits.push(usedTracks + 'トラック中、音の多い1トラックを取り込みました');
+  if (smpte) bits.push('SMPTE形式のためリズムは近似です');
+  return {
+    notes,
+    tempo: (tempoBpm >= 20 && tempoBpm <= 400) ? tempoBpm : null,
+    timeSig,
+    report: bits.join('。'),
+  };
 }
 
 /* ================= MusicXML ================= */
@@ -6346,47 +6438,169 @@ function exportMusicXML() {
   return x + '</part></score-partwise>';
 }
 function importMusicXML(text) {
+  if (/^\s*PK\x03\x04/.test(text)) throw new Error('圧縮形式（.mxl）には未対応です。非圧縮の .musicxml / .xml で書き出してください');
   const doc = new DOMParser().parseFromString(text, 'text/xml');
   if (doc.querySelector('parsererror')) throw new Error('XMLとして読めませんでした');
-  const part = doc.querySelector('part');
-  if (!part) throw new Error('パートが見つかりません');
-  let divisions = 1, tempo = null;
-  const notes = [];
-  let prev = null;
-  part.querySelectorAll('measure').forEach(m => {
-    Array.from(m.childNodes).forEach(node => {
-      if (node.nodeName === 'attributes') {
-        const d = node.querySelector('divisions');
-        if (d) divisions = +d.textContent || 1;
-      } else if (node.nodeName === 'direction') {
-        const pm = node.querySelector('per-minute');
-        if (pm && !tempo) tempo = Math.round(+pm.textContent);
-      } else if (node.nodeName === 'note') {
-        if (node.querySelector('chord')) return;
-        const durEl = node.querySelector('duration');
-        const durBeats = durEl ? (+durEl.textContent) / divisions : 1;
-        const ties = Array.from(node.querySelectorAll('tie')).map(t => t.getAttribute('type'));
-        if (node.querySelector('rest')) { notes.push({ p: null, t: Math.max(4, Math.round(durBeats * TPB)) }); prev = null; return; }
-        const pitchEl = node.querySelector('pitch');
-        if (!pitchEl) return;
-        const step = pitchEl.querySelector('step').textContent;
-        const alterEl = pitchEl.querySelector('alter');
-        const alter = alterEl ? +alterEl.textContent : 0;
-        const oct = +pitchEl.querySelector('octave').textContent;
-        const midi = (oct + 1) * 12 + LETTER_SEMI[step] + alter;
-        if (ties.includes('stop') && prev && prev.p === midi) {
-          prev.t += Math.round(durBeats * TPB);
-          if (!ties.includes('start')) prev = null;
-          return;
+  const parts = Array.from(doc.querySelectorAll('part'));
+  if (!parts.length) throw new Error('パートが見つかりません');
+  const partNames = {};
+  doc.querySelectorAll('score-part').forEach(sp => {
+    const nm = sp.querySelector('part-name');
+    partNames[sp.getAttribute('id')] = nm ? nm.textContent.trim() : '';
+  });
+  let tempo = null, timeSig = null, keyFifths = null, keyMode = null;
+  const TYPE_BEATS = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25, '32nd': 0.125, '64th': 0.0625, breve: 8, long: 16 };
+  /* パートごとに全イベントを「拍位置つき」で集める。二段譜（staff 1/2）・複数声部
+     （voice）・和音（chord）・backup/forward を全部さばいてから、最後に
+     メロディらしい1本（先頭パート・上の段・音の多い声部）を選ぶ */
+  const groups = new Map(); /* key: part|staff|voice → events[] */
+  let chordExtra = 0, graceCount = 0;
+  parts.forEach((part, pi) => {
+    let divisions = 1;
+    let cursor = 0;          /* 拍単位の現在位置（パート通算） */
+    let measureStart = 0;
+    let lastStart = 0;       /* 直前の音の開始（chord用） */
+    let pendingGrace = [];
+    part.querySelectorAll('measure').forEach(m => {
+      measureStart = cursor;
+      Array.from(m.childNodes).forEach(node => {
+        if (node.nodeName === 'attributes') {
+          const d = node.querySelector('divisions');
+          if (d) divisions = +d.textContent || 1;
+          if (pi === 0) {
+            const t = node.querySelector('time');
+            if (t && !timeSig) {
+              const b = t.querySelector('beats'), bt = t.querySelector('beat-type');
+              if (b && bt) {
+                const bs = b.textContent.trim().split('+').reduce((a, x) => a + (+x || 0), 0);
+                if (bs && +bt.textContent) timeSig = bs + '/' + bt.textContent.trim();
+              }
+            }
+            const k = node.querySelector('key');
+            if (k && keyFifths === null) {
+              const f = k.querySelector('fifths');
+              if (f) keyFifths = +f.textContent;
+              const md = k.querySelector('mode');
+              if (md) keyMode = md.textContent.trim();
+            }
+          }
+        } else if (node.nodeName === 'direction') {
+          const pm = node.querySelector('per-minute');
+          const snd = node.querySelector('sound[tempo]');
+          if (!tempo && pm) tempo = Math.round(+pm.textContent);
+          if (!tempo && snd) tempo = Math.round(+snd.getAttribute('tempo'));
+        } else if (node.nodeName === 'backup') {
+          const d = node.querySelector('duration');
+          if (d) cursor = Math.max(measureStart, cursor - (+d.textContent) / divisions);
+        } else if (node.nodeName === 'forward') {
+          const d = node.querySelector('duration');
+          if (d) cursor += (+d.textContent) / divisions;
+        } else if (node.nodeName === 'note') {
+          const isChord = !!node.querySelector('chord');
+          const isGrace = !!node.querySelector('grace');
+          const isCue = !!node.querySelector('cue');
+          const durEl = node.querySelector('duration');
+          const durBeats = durEl ? (+durEl.textContent) / divisions : 0;
+          const staffEl = node.querySelector('staff');
+          const voiceEl = node.querySelector('voice');
+          const staff = staffEl ? +staffEl.textContent || 1 : 1;
+          const voice = voiceEl ? voiceEl.textContent.trim() : '1';
+          const start = isChord ? lastStart : cursor;
+          if (!isChord && !isGrace) { lastStart = cursor; cursor += durBeats; }
+          if (isCue) return;
+          const pitchEl = node.querySelector('pitch');
+          if (isGrace) {
+            if (pitchEl) {
+              const step = pitchEl.querySelector('step').textContent;
+              const alterEl = pitchEl.querySelector('alter');
+              const midi = (+pitchEl.querySelector('octave').textContent + 1) * 12
+                + LETTER_SEMI[step] + (alterEl ? +alterEl.textContent : 0);
+              const ty = node.querySelector('type');
+              const gt = ty && TYPE_BEATS[ty.textContent.trim()] ? TYPE_BEATS[ty.textContent.trim()] : 0.25;
+              pendingGrace.push({ p: midi, t: Math.max(4, Math.round(gt * TPB)) });
+              graceCount++;
+            }
+            return;
+          }
+          const key = pi + '|' + staff + '|' + voice;
+          if (!groups.has(key)) groups.set(key, { pi, staff, voice, events: [] });
+          const g = groups.get(key);
+          if (node.querySelector('rest') || !pitchEl) {
+            if (!isChord) g.events.push({ p: null, s: start, e: start + durBeats });
+            return;
+          }
+          const step = pitchEl.querySelector('step').textContent;
+          const alterEl = pitchEl.querySelector('alter');
+          const midi = (+pitchEl.querySelector('octave').textContent + 1) * 12
+            + LETTER_SEMI[step] + (alterEl ? +alterEl.textContent : 0);
+          const ties = Array.from(node.querySelectorAll('tie')).map(t => t.getAttribute('type'));
+          const ev = { p: midi, s: start, e: start + Math.max(durBeats, 1 / TPB), tieStop: ties.includes('stop'), tieStart: ties.includes('start') };
+          if (pendingGrace.length && !isChord) { ev.grace = pendingGrace; pendingGrace = []; }
+          g.events.push(ev);
         }
-        const nn = { p: midi, t: Math.max(4, Math.round(durBeats * TPB)) };
-        notes.push(nn);
-        prev = ties.includes('start') ? nn : null;
-      }
+      });
+      /* 小節の終わりで cursor を最長声部に合わせる（backup で戻ったままだと次小節がずれる） */
+      let maxEnd = cursor;
+      groups.forEach(g => {
+        if (g.pi !== pi) return;
+        g.events.forEach(ev => { if (ev.e > maxEnd && ev.s >= measureStart) maxEnd = ev.e; });
+      });
+      cursor = Math.max(cursor, maxEnd);
     });
   });
+  /* メロディの選択：先頭パート優先 → 上の段（staff小）優先 → その中で音の多い声部 */
+  const cand = Array.from(groups.values())
+    .map(g => Object.assign({}, g, { pitched: g.events.filter(e => e.p !== null).length }))
+    .filter(g => g.pitched > 0)
+    .sort((a, b) => a.pi - b.pi || a.staff - b.staff || b.pitched - a.pitched);
+  if (!cand.length) throw new Error('音符が見つかりませんでした');
+  const main = cand[0];
+  const skippedGroups = cand.length - 1;
+  /* 和音は同時刻で最高音だけ残す */
+  const byStart = new Map();
+  main.events.forEach(ev => {
+    const k = Math.round(ev.s * 96);
+    const cur = byStart.get(k);
+    if (!cur) { byStart.set(k, ev); return; }
+    if (ev.p !== null && (cur.p === null || ev.p > cur.p)) {
+      if (cur.p !== null) chordExtra++;
+      if (cur.grace && !ev.grace) ev.grace = cur.grace;
+      byStart.set(k, ev);
+    } else if (ev.p !== null) chordExtra++;
+  });
+  const evs = Array.from(byStart.values()).sort((a, b) => a.s - b.s);
+  const notes = [];
+  let cursor = 0;
+  evs.forEach(ev => {
+    const s = Math.round(ev.s * TPB), e = Math.round(ev.e * TPB);
+    if (e <= cursor) return;
+    const start = Math.max(s, cursor);
+    if (start > cursor) notes.push({ p: null, t: start - cursor });
+    const prev = notes[notes.length - 1];
+    if (ev.p !== null && ev.tieStop && prev && prev.p === ev.p && start === cursor && !ev.grace) {
+      prev.t += Math.max(4, e - start);
+    } else {
+      const nn = { p: ev.p, t: Math.max(4, e - start) };
+      if (ev.grace && ev.grace.length) nn.grace = ev.grace;
+      notes.push(nn);
+    }
+    cursor = Math.max(cursor, e);
+  });
   if (!notes.length) throw new Error('音符が見つかりませんでした');
-  return { notes, tempo: (tempo >= 20 && tempo <= 400) ? tempo : null };
+  const partLabel = partNames[parts[main.pi].getAttribute('id')] || ('パート' + (main.pi + 1));
+  const bits = [];
+  if (parts.length > 1 || main.staff > 1 || skippedGroups > 0) {
+    bits.push(partLabel + (main.staff > 1 ? '・下の段' : '') + 'のメロディを取り込みました');
+  }
+  if (chordExtra) bits.push('和音の' + chordExtra + '音は最高音だけ残しました');
+  if (graceCount) bits.push('装飾音' + graceCount + '個も取り込みました');
+  return {
+    notes,
+    tempo: (tempo >= 20 && tempo <= 400) ? tempo : null,
+    timeSig,
+    keyFifths, keyMode,
+    report: bits.join('。'),
+  };
 }
 
 /* ================= GitHub同期 ================= */
@@ -6410,9 +6624,18 @@ function b64dec(b64) {
 async function ghApi(path, opts) {
   const c = ghCfg();
   if (!c.owner || !c.repo || !c.token) throw new Error('GitHub設定（owner / repo / token）を先に保存してください');
-  const url = 'https://api.github.com/repos/' + c.owner + '/' + c.repo + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
-  const r = await fetch(url, Object.assign({ headers: ghHeaders() }, opts || {}));
+  const url = 'https://api.github.com/repos/' + encodeURIComponent(c.owner) + '/' + encodeURIComponent(c.repo)
+    + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
+  let r;
+  try {
+    r = await fetch(url, Object.assign({ headers: ghHeaders() }, opts || {}));
+  } catch (e) {
+    throw new Error('ネットワークに接続できませんでした');
+  }
   if (!r.ok && r.status !== 404) {
+    if (r.status === 401) throw new Error('トークンが無効です（401）。設定を確認してください');
+    if (r.status === 403) throw new Error('権限不足かレート制限です（403）。トークンの権限（Contents: Read and write）を確認してください');
+    if (r.status === 409 || r.status === 422) throw new Error('競合しました（' + r.status + '）。一覧を取り直してから、もう一度試してください');
     const t = await r.text().catch(() => '');
     throw new Error('GitHub API エラー ' + r.status + ' ' + t.slice(0, 100));
   }
@@ -6421,52 +6644,107 @@ async function ghApi(path, opts) {
 function ghFileName() {
   return 'score_app/' + (S.title || '無題').replace(/[\/:*?"<>|\\]/g, '_') + '.json';
 }
+let ghBusy = false;
+function ghSetBusy(b) {
+  ghBusy = b;
+  ['ghSaveBtn', 'ghListBtn'].forEach(id => { const el = $(id); if (el) el.disabled = b; });
+}
 async function ghSave() {
+  if (ghBusy) return;
   const st = $('ghStatus');
+  ghSetBusy(true);
   st.textContent = '保存中…';
   try {
     const path = ghFileName();
     let sha = null;
     const r0 = await ghApi(path);
-    if (r0.ok) { const j = await r0.json(); sha = j.sha; }
+    if (r0.ok) {
+      const j = await r0.json();
+      sha = j.sha;
+      if (!confirm('「' + (S.title || '無題') + '」は既に保存されています。上書きしますか？')) {
+        st.textContent = '保存をやめました';
+        return;
+      }
+    }
     const body = { message: 'Save score: ' + S.title, content: b64enc(JSON.stringify(serialize(), null, 1)) };
     if (sha) body.sha = sha;
     const r = await ghApi(path, { method: 'PUT', headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
     if (!r.ok) throw new Error('保存に失敗しました (' + r.status + ')');
     st.textContent = '保存しました： ' + path;
   } catch (e) { st.textContent = 'エラー： ' + e.message; }
+  finally { ghSetBusy(false); }
 }
 async function ghList() {
+  if (ghBusy) return;
   const st = $('ghStatus'), box = $('ghList');
+  ghSetBusy(true);
   st.textContent = '一覧を取得中…';
-  box.innerHTML = '';
   try {
     const r = await ghApi('score_app');
     if (!r.ok) throw new Error('score_app フォルダがまだありません（先に保存してください）');
-    const items = (await r.json()).filter(i => i.type === 'file' && i.name.endsWith('.json'));
+    const items = (await r.json()).filter(i => i.type === 'file' && i.name.endsWith('.json'))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+    box.innerHTML = '';
     if (!items.length) { st.textContent = '保存済みの曲がありません'; return; }
     st.textContent = items.length + ' 件の曲があります';
     items.forEach(i => {
+      const row = document.createElement('div');
+      row.className = 'ghrow';
       const b = document.createElement('button');
-      b.textContent = '読み込む： ' + i.name;
+      b.textContent = '読み込む： ' + i.name.replace(/\.json$/, '');
+      b.title = i.path;
       b.addEventListener('click', () => ghLoad(i.path, i.name));
-      box.appendChild(b);
+      const del = document.createElement('button');
+      del.textContent = '削除';
+      del.className = 'danger';
+      del.title = i.path + ' をGitHubから削除します';
+      del.addEventListener('click', () => ghDelete(i.path, i.name, i.sha));
+      row.appendChild(b);
+      row.appendChild(del);
+      box.appendChild(row);
     });
   } catch (e) { st.textContent = 'エラー： ' + e.message; }
+  finally { ghSetBusy(false); }
 }
 async function ghLoad(path, name) {
+  if (ghBusy) return;
   const st = $('ghStatus');
+  ghSetBusy(true);
   st.textContent = '読み込み中…';
   try {
     const r = await ghApi(path);
-    if (!r.ok) throw new Error('ファイルが見つかりません');
+    if (!r.ok) throw new Error('ファイルが見つかりません（一覧を取り直してください）');
     const j = await r.json();
+    if (!j.content) throw new Error('ファイルが大きすぎて直接読めませんでした');
+    const before = snapState();
     deserialize(JSON.parse(b64dec(j.content)));
+    undoStack = [before]; redoStack = [];
+    refreshUndoBtn();
     syncControlsFromState();
     buildKeyboard();
     renderAll();
-    st.textContent = '読み込みました： ' + name;
+    st.textContent = '読み込みました： ' + name + '（Ctrl+Zで元の曲に戻せます）';
   } catch (e) { st.textContent = 'エラー： ' + e.message; }
+  finally { ghSetBusy(false); }
+}
+async function ghDelete(path, name, sha) {
+  if (ghBusy) return;
+  if (!confirm('「' + name.replace(/\.json$/, '') + '」をGitHubから削除しますか？')) return;
+  const st = $('ghStatus');
+  ghSetBusy(true);
+  st.textContent = '削除中…';
+  try {
+    const r = await ghApi(path, {
+      method: 'DELETE',
+      headers: Object.assign(ghHeaders(), { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message: 'Delete score: ' + name, sha }),
+    });
+    if (!r.ok) throw new Error('削除に失敗しました (' + r.status + ')');
+    st.textContent = '削除しました： ' + name;
+    ghSetBusy(false);
+    await ghList();
+  } catch (e) { st.textContent = 'エラー： ' + e.message; }
+  finally { ghSetBusy(false); }
 }
 
 /* ================= 入出力ユーティリティ ================= */
@@ -6487,7 +6765,31 @@ function applyImportedNotes(res, nameForTitle) {
   /* 音符列が丸ごと入れ替わるので、小節に紐づく付け物（コード・変更マーカー・
      反復記号・スラー）は旧曲の位置のまま残すと壊れる。全て落とす */
   S.chords = {}; S.mods = {}; S.repeats = {}; S.slurs = [];
+  S.pickupTicks = 0;
   if (res.tempo) { S.tempo = res.tempo; $('tempoInput').value = res.tempo; }
+  if (res.timeSig && /^\d+\/(2|4|8|16)$/.test(res.timeSig)) {
+    S.timeSig = res.timeSig;
+    const tsEl = $('timeSigSelect');
+    if (tsEl) {
+      if (![...tsEl.options].some(o => o.value === res.timeSig)) {
+        const o = document.createElement('option');
+        o.value = res.timeSig; o.textContent = res.timeSig;
+        tsEl.appendChild(o);
+      }
+      tsEl.value = res.timeSig;
+    }
+  }
+  if (typeof res.keyFifths === 'number' && res.keyFifths >= -7 && res.keyFifths <= 7) {
+    /* fifths から主音を出す（長調基準）。mode が minor なら平行短調の主音へ */
+    let tonic = ((res.keyFifths * 7) % 12 + 12) % 12;
+    if (res.keyMode === 'minor') {
+      tonic = ((tonic + 9) % 12 + 12) % 12;
+      S.scaleChoice = { tonic, type: 'natminor' };
+    } else {
+      S.scaleChoice = { tonic, type: 'major' };
+    }
+    S.keyTonic = tonic;
+  }
   if (nameForTitle) { S.title = nameForTitle; $('titleInput').value = nameForTitle; }
   S.sel = S.notes.length ? 0 : -1;
   S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
@@ -6793,6 +7095,7 @@ function onKeyDown(e) {
   if (e.key === 'Escape' && keyPickerOpen()) { closeKeyPicker(); return; }
   if (e.key === 'Escape' && fracPickerOpen()) { closeFracPicker(); return; }
   if (e.key === 'Escape' && meterPickerOpen()) { closeMeterPicker(); return; }
+  if (e.key === 'Escape' && fxChartOpen()) { closeFxChart(); return; }
   /* 録音の停止だけは、入力欄などにフォーカスが残っていても必ず効かせる */
   if (rec && (e.key === 'Escape' || e.key === 'Enter')) {
     e.preventDefault();
@@ -7347,6 +7650,10 @@ function wireEvents() {
   if ($('meterConvBtn')) $('meterConvBtn').addEventListener('click', openMeterPicker);
   if ($('rangeMeterConvBtn')) $('rangeMeterConvBtn').addEventListener('click', openMeterPicker);
   if ($('meterClose')) $('meterClose').addEventListener('click', closeMeterPicker);
+  if ($('fxChartBtn')) $('fxChartBtn').addEventListener('click', openFxChart);
+  if ($('fxChartClose')) $('fxChartClose').addEventListener('click', closeFxChart);
+  if ($('fxChartModal')) $('fxChartModal').addEventListener('click', e => { if (e.target === $('fxChartModal')) closeFxChart(); });
+  if ($('fxChartInst')) $('fxChartInst').addEventListener('change', renderFxChart);
   if ($('meterModal')) $('meterModal').addEventListener('click', e => { if (e.target === $('meterModal')) closeMeterPicker(); });
   if ($('simplifyBtn')) $('simplifyBtn').addEventListener('click', simplifyRange);
   if ($('rangeSimplifyBtn')) $('rangeSimplifyBtn').addEventListener('click', simplifyRange);
@@ -7361,9 +7668,12 @@ function wireEvents() {
     const r = new FileReader();
     r.onload = () => {
       try {
+        const before = snapState();
         deserialize(JSON.parse(r.result));
+        undoStack = [before]; redoStack = [];
+        refreshUndoBtn();
         syncControlsFromState(); buildKeyboard(); renderAll();
-        ioMsg('JSONを読み込みました');
+        ioMsg('JSONを読み込みました（Ctrl+Zで元の曲に戻せます）');
       } catch (err) { ioMsg('読み込みエラー： ' + err.message); }
     };
     r.readAsText(f);
@@ -7377,7 +7687,7 @@ function wireEvents() {
       try {
         const res = importMIDI(r.result);
         applyImportedNotes(res, f.name.replace(/\.midi?$/i, ''));
-        ioMsg('MIDIを読み込みました（' + res.notes.length + ' 音・休符）');
+        ioMsg('MIDIを読み込みました（' + res.notes.length + ' 音・休符）' + (res.report ? '。' + res.report : ''));
       } catch (err) { ioMsg('MIDI読み込みエラー： ' + err.message); }
     };
     r.readAsArrayBuffer(f);
@@ -7395,7 +7705,7 @@ function wireEvents() {
       try {
         const res = importMusicXML(r.result);
         applyImportedNotes(res, f.name.replace(/\.musicxml$/i, '').replace(/\.xml$/i, ''));
-        ioMsg('MusicXMLを読み込みました（' + res.notes.length + ' 音・休符）');
+        ioMsg('MusicXMLを読み込みました（' + res.notes.length + ' 音・休符）' + (res.report ? '。' + res.report : ''));
       } catch (err) { ioMsg('MusicXML読み込みエラー： ' + err.message); }
     };
     r.readAsText(f);
