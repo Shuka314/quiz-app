@@ -1898,7 +1898,8 @@ function renderStaff() {
         if (mkey.spec) { try { stave.addKeySignature(mkey.spec); } catch (e) {} }
         /* 拍子記号は曲頭と、拍子が変わる小節の頭にだけ出す。
            短い小節（区切り）はその長さの分数を、直後の普通の小節では本来の拍子を再表示する */
-        if (sysIdx === 0 || modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
+        if (sysIdx === 0 && capFracAt(mi)) { try { stave.addTimeSignature(capFracAt(mi)); } catch (e) {} }
+        else if (sysIdx === 0 || modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
         else if (capFracAt(mi)) { try { stave.addTimeSignature(capFracAt(mi)); } catch (e) {} }
         else if (mi > 0 && capFracAt(mi - 1)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
       } else {
@@ -4124,7 +4125,7 @@ function applyFrac(fr) {
       return;
     }
     const ticks = tsTicksOf(tsArrayOf(fr));
-    if (mi === 0 && ticks < tsTicksOf(prevailingAt(0).ts)) { S.pickupTicks = ticks; return; }
+    if (mi === 0) S.pickupTicks = 0;
     S.mods[mi] = S.mods[mi] || {};
     if (ticks === tsTicksOf(prevailingAt(mi).ts)) {
       delete S.mods[mi].cap;
