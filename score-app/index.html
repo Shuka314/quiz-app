@@ -521,6 +521,7 @@
       <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
       <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
       <button id="rangeSimplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる（小節・拍の区切りをまたぐものは残す）">単純化</button>
+      <button id="rangeMeterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
       </div>
       <div class="ctx-row">
@@ -744,7 +745,7 @@
         <h2>拍子の読み替え変換</h2>
         <button id="meterClose">閉じる</button>
       </div>
-      <div class="small" style="margin-top:6px">曲全体の音の長さを一斉に伸縮して、拍子の読み替えを試します。実際の速さは変わりません。Ctrl+Zで戻せます。</div>
+      <div class="small" style="margin-top:6px">音の長さを伸縮して、拍子の読み替えを試します。上のプリセットは曲全体、下の自由設定は選択範囲だけにも使えます。Ctrl+Zで戻せます。</div>
       <div id="meterBody" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div>
     </div>
   </div>
@@ -4062,8 +4063,8 @@ function openMeterPicker() {
   const r = selRangeIdx();
   const scopeRow = document.createElement('div');
   scopeRow.className = 'row';
-  scopeRow.innerHTML = '<label class="chk"><input type="radio" name="meterScope" value="all" checked> 曲全体</label>'
-    + '<label class="chk"><input type="radio" name="meterScope" value="range"' + (r ? '' : ' disabled') + '> 選択範囲だけ'
+  scopeRow.innerHTML = '<label class="chk"><input type="radio" name="meterScope" value="all"' + (r ? '' : ' checked') + '> 曲全体</label>'
+    + '<label class="chk"><input type="radio" name="meterScope" value="range"' + (r ? ' checked' : ' disabled') + '> 選択範囲だけ'
     + (r ? '（' + (r[1] - r[0] + 1) + '音）' : '（範囲未選択）') + '</label>'
     + '<label class="chk" style="margin-left:12px"><input type="checkbox" id="meterKeepSpeed" checked> 実際の速さを保つ</label>';
   body.appendChild(scopeRow);
@@ -7153,6 +7154,7 @@ function wireEvents() {
   if ($('fracClose')) $('fracClose').addEventListener('click', closeFracPicker);
   if ($('fracModal')) $('fracModal').addEventListener('click', e => { if (e.target === $('fracModal')) closeFracPicker(); });
   if ($('meterConvBtn')) $('meterConvBtn').addEventListener('click', openMeterPicker);
+  if ($('rangeMeterConvBtn')) $('rangeMeterConvBtn').addEventListener('click', openMeterPicker);
   if ($('meterClose')) $('meterClose').addEventListener('click', closeMeterPicker);
   if ($('meterModal')) $('meterModal').addEventListener('click', e => { if (e.target === $('meterModal')) closeMeterPicker(); });
   if ($('simplifyBtn')) $('simplifyBtn').addEventListener('click', simplifyRange);
