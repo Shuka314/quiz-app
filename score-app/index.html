@@ -4009,23 +4009,30 @@ function openFracPicker() {
 function closeFracPicker() { $('fracModal').style.display = 'none'; }
 function fracPickerOpen() { const m = $('fracModal'); return m && m.style.display !== 'none'; }
 /* ---- 拍子の読み替え変換（曲全体） ---- */
-function convertMeter(ratio, newSig, label) {
+function convertMeter(ratio, newSig, label, scope, keepSpeed) {
+  const range = scope === 'range' ? selRangeIdx() : null;
+  if (scope === 'range' && !range) { setStatus('範囲を選んでから変換してください'); return; }
   pushUndo();
   const sc = t => Math.max(4, Math.round(t * ratio));
-  S.notes.forEach(n => {
+  const lo = range ? range[0] : 0;
+  const hi = range ? range[1] : S.notes.length - 1;
+  for (let i = lo; i <= hi; i++) {
+    const n = S.notes[i];
     n.t = sc(n.t);
     if (n.grace) n.grace.forEach(g => { g.t = sc(g.t); });
-  });
-  if (S.pickupTicks) S.pickupTicks = sc(S.pickupTicks);
-  Object.values(S.mods || {}).forEach(m => {
-    if (m.cap) m.cap = sc(m.cap);
-    if (m.ts) delete m.ts;
-    if (m.bpm) m.bpm = Math.round(m.bpm * ratio);
-  });
-  S.timeSig = newSig;
-  S.tempo = Math.max(30, Math.min(300, Math.round(S.tempo * ratio)));
-  const tsEl = $('timeSigSelect'); if (tsEl) tsEl.value = newSig;
-  const tpEl = $('tempoInput'); if (tpEl) tpEl.value = S.tempo;
+  }
+  if (!range) {
+    if (S.pickupTicks) S.pickupTicks = sc(S.pickupTicks);
+    Object.values(S.mods || {}).forEach(m => {
+      if (m.cap) m.cap = sc(m.cap);
+      if (m.ts) delete m.ts;
+      if (m.bpm && keepSpeed) m.bpm = Math.round(m.bpm * ratio);
+    });
+    if (newSig) S.timeSig = newSig;
+    if (keepSpeed) S.tempo = Math.max(30, Math.min(300, Math.round(S.tempo * ratio)));
+    const tsEl = $('timeSigSelect'); if (tsEl) tsEl.value = S.timeSig;
+    const tpEl = $('tempoInput'); if (tpEl) tpEl.value = S.tempo;
+  }
   closeMeterPicker();
   renderAll();
   setStatus(label + ' に変換しました（Ctrl+Zで戻せます）');
@@ -4036,6 +4043,7 @@ const METER_CONVS = [
   { label: '2拍3連 → 3/4 三拍子', desc: '4分三連符が普通の4分音符になります', ratio: 1.5, sig: '3/4' },
   { label: '3/4 → 4/4（2拍3連）', desc: '4分音符が4分三連符になります', ratio: 2 / 3, sig: '4/4' },
 ];
+let meterRatio = 1.5;
 function openMeterPicker() {
   const body = $('meterBody');
   body.innerHTML = '';
@@ -4043,9 +4051,59 @@ function openMeterPicker() {
     const b = document.createElement('button');
     b.className = 'cand keycell';
     b.innerHTML = '<div class="kname">' + c.label + '</div><div class="kfit">' + c.desc + '（いま ' + S.timeSig + '）</div>';
-    b.addEventListener('click', () => convertMeter(c.ratio, c.sig, c.label));
+    b.addEventListener('click', () => convertMeter(c.ratio, c.sig, c.label, 'all', true));
     body.appendChild(b);
   });
+  /* 自由設定：範囲・倍率・変換先拍子・速さ維持 */
+  const hr = document.createElement('div');
+  hr.style.cssText = 'border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:700;color:#fff';
+  hr.textContent = '自由設定';
+  body.appendChild(hr);
+  const r = selRangeIdx();
+  const scopeRow = document.createElement('div');
+  scopeRow.className = 'row';
+  scopeRow.innerHTML = '<label class="chk"><input type="radio" name="meterScope" value="all" checked> 曲全体</label>'
+    + '<label class="chk"><input type="radio" name="meterScope" value="range"' + (r ? '' : ' disabled') + '> 選択範囲だけ'
+    + (r ? '（' + (r[1] - r[0] + 1) + '音）' : '（範囲未選択）') + '</label>'
+    + '<label class="chk" style="margin-left:12px"><input type="checkbox" id="meterKeepSpeed" checked> 実際の速さを保つ</label>';
+  body.appendChild(scopeRow);
+  const ratioRow = document.createElement('div');
+  ratioRow.className = 'row';
+  ratioRow.innerHTML = '<span class="small" style="font-weight:600">音の長さ：</span>';
+  [['×1/2', 0.5], ['×2/3', 2 / 3], ['×3/4', 0.75], ['×4/3', 4 / 3], ['×3/2', 1.5], ['×2', 2]].forEach(([lab, v]) => {
+    const b = document.createElement('button');
+    b.textContent = lab;
+    b.className = 'meter-ratio' + (Math.abs(v - meterRatio) < 1e-9 ? ' on' : '');
+    b.addEventListener('click', () => {
+      meterRatio = v;
+      body.querySelectorAll('.meter-ratio').forEach(x => x.classList.toggle('on', x === b));
+    });
+    ratioRow.appendChild(b);
+  });
+  body.appendChild(ratioRow);
+  const sigRow = document.createElement('div');
+  sigRow.className = 'row';
+  const sigSel = document.createElement('select');
+  sigSel.id = 'meterSigSel';
+  ['変えない', '2/4', '3/4', '4/4', '5/4', '6/4', '3/8', '6/8', '7/8', '9/8', '12/8', '2/2', '3/2'].forEach(v => {
+    const o = document.createElement('option');
+    o.value = v === '変えない' ? '' : v;
+    o.textContent = v;
+    sigSel.appendChild(o);
+  });
+  sigRow.innerHTML = '<span class="small" style="font-weight:600">変換後の拍子（曲全体のとき）：</span>';
+  sigRow.appendChild(sigSel);
+  const apply = document.createElement('button');
+  apply.className = 'primary';
+  apply.textContent = 'この設定で変換';
+  apply.addEventListener('click', () => {
+    const scope = (body.querySelector('input[name="meterScope"]:checked') || {}).value || 'all';
+    const keep = $('meterKeepSpeed') ? $('meterKeepSpeed').checked : true;
+    const sig = sigSel.value || null;
+    convertMeter(meterRatio, sig, '自由設定（×' + Math.round(meterRatio * 100) / 100 + (sig ? '・' + sig : '') + '）', scope, keep);
+  });
+  sigRow.appendChild(apply);
+  body.appendChild(sigRow);
   $('meterModal').style.display = 'flex';
 }
 function closeMeterPicker() { $('meterModal').style.display = 'none'; }
