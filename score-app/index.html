@@ -130,6 +130,7 @@
   .anno{position:absolute;top:2px;transform:translateX(-50%);text-align:center;width:64px}
   .anno .nm{font-size:11px;font-weight:600;color:#455a64;height:15px;line-height:15px;white-space:nowrap}
   .anno .sl{font-size:11px;color:#6a1b9a;height:16px;line-height:16px;white-space:nowrap}
+  .expr-mark{position:absolute;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:14px;color:#37474f;white-space:nowrap;pointer-events:none;z-index:2}
   .anno .dyn{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:13px;color:#37474f;height:15px;line-height:15px;white-space:nowrap}
   .anno .fx{margin-top:1px}
   .anno .triphl{background:rgba(230,81,0,.20);border-radius:6px;box-shadow:0 0 0 2px rgba(230,81,0,.55)}
@@ -496,6 +497,11 @@
           <button class="ornbtn dynbtn" data-dyn="mp" title="強弱：メゾピアノ。もう一度押すと外す">mp</button>
           <button class="ornbtn dynbtn" data-dyn="mf" title="強弱：メゾフォルテ。もう一度押すと外す">mf</button>
           <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。もう一度押すと外す">f</button>
+        </span>
+        <span class="pal-group" id="exprGroup">
+          <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）。その音から約8拍かけてテンポを落とす。もう一度押すと外す">rit.</button>
+          <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）。その音から約8拍かけてテンポを上げる。もう一度押すと外す">accel.</button>
+          <button class="ornbtn" data-expr="a tempo" title="a tempo（元の速さに戻る）。もう一度押すと外す">a tempo</button>
         </span>
         <button id="toRestBtn">休符にする</button>
         <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
@@ -1393,6 +1399,13 @@ function toggleDyn(v) {
   if (n.dyn === v) delete n.dyn; else n.dyn = v;
   renderAll();
 }
+/* テンポ表情（rit. / accel. / a tempo）の付け外し */
+function toggleExpr(v) {
+  const n = selNote(); if (!n) return;
+  pushUndo();
+  if (n.expr === v) delete n.expr; else n.expr = v;
+  renderAll();
+}
 /* フェルマータの付け外し */
 function toggleFermata() {
   const n = selNote(); if (!n || n.p === null) return;
@@ -1435,6 +1448,7 @@ function serialize() {
         if (srcN.grace && srcN.grace.length) o.grace = graceList(srcN.grace);
         if (srcN.ornament) o.ornament = srcN.ornament;
         if (srcN.dyn) o.dyn = srcN.dyn;
+        if (srcN.expr) o.expr = srcN.expr;
         if (srcN.fermata) o.fermata = true;
       }
       return o;
@@ -1517,6 +1531,7 @@ function deserialize(obj) {
       }
       if (n.ornament === 'trill' || n.ornament === 'mordent' || n.ornament === 'turn') nn.ornament = n.ornament;
       if (n.dyn === 'p' || n.dyn === 'mp' || n.dyn === 'mf' || n.dyn === 'f') nn.dyn = n.dyn;
+      if (n.expr === 'rit.' || n.expr === 'accel.' || n.expr === 'a tempo') nn.expr = n.expr;
       if (n.fermata) nn.fermata = true;
       S.notes.push(nn);
     }
@@ -2034,6 +2049,15 @@ function renderStaff() {
       if (S.instrument === 'ocarina' && S.showFx) d.style.width = '104px';
       d.innerHTML = annoHTML(sg);
       under.appendChild(d);
+      const srcNote = S.notes[sg.flat];
+      if (srcNote && srcNote.expr) {
+        const em = document.createElement('div');
+        em.className = 'expr-mark';
+        em.style.left = (nx - 4) + 'px';
+        em.style.top = Math.max(0, staveY - 27) + 'px';
+        em.textContent = srcNote.expr;
+        sysDiv.appendChild(em);
+      }
       sysAnnos.push({ d, nx });
     });
     /* オカリナの図は幅94pxあるので、密集した段では縮小せず、図の置き場所を
@@ -2348,6 +2372,7 @@ function copySelection() {
     if (n.grace && n.grace.length) o.grace = graceList(n.grace);
     if (n.ornament) o.ornament = n.ornament;
     if (n.dyn) o.dyn = n.dyn;
+    if (n.expr) o.expr = n.expr;
     if (n.fermata) o.fermata = true;
     return o;
   });
@@ -3437,6 +3462,7 @@ function changeDurSmart(idx, targetT) {
         if (n.grace) o.grace = n.grace;
         if (n.ornament) o.ornament = n.ornament;
         if (n.dyn) o.dyn = n.dyn;
+    if (n.expr) o.expr = n.expr;
         if (n.fermata) o.fermata = true;
       }
       return o;
@@ -3690,12 +3716,14 @@ function updateDetail() {
     chips.innerHTML = ''; alt.innerHTML = '';
     if (tb) tb.classList.remove('on');
     document.querySelectorAll('[data-dyn]').forEach(b => b.classList.remove('on'));
+    document.querySelectorAll('[data-expr]').forEach(b => b.classList.remove('on'));
     const fb0 = $('fermataBtn'); if (fb0) fb0.classList.remove('on');
     return;
   }
   const n = S.notes[idx];
   if (tb) tb.classList.toggle('on', !!n.tie);
   document.querySelectorAll('[data-dyn]').forEach(b => b.classList.toggle('on', n.dyn === b.dataset.dyn));
+  document.querySelectorAll('[data-expr]').forEach(b => b.classList.toggle('on', n.expr === b.dataset.expr));
   const fb = $('fermataBtn'); if (fb) fb.classList.toggle('on', !!n.fermata);
   const gr = (S.graceSel && S.graceSel.flat === idx && n.p !== null) ? graceRef() : null;
   if (gr && gr.n === n) {
@@ -5633,19 +5661,48 @@ function ornamentTones(n, at, dur, spb) {
    startSec[flat]＝その音の開始秒、durSec[flat]＝その音の長さ（秒。小節をまたぐ音は
    またぎ先の小節のテンポで残りを積む）、spbOf[flat]＝その音が始まる小節の
    4分音符の秒数（装飾音・装飾記号の展開に使う） */
+/* テンポ表情（rit./accel./a tempo）の倍率関数：拍位置（4分音符単位）→テンポ倍率。
+   rit. は約8拍かけて0.65倍へ、accel. は約8拍かけて1.3倍へ、a tempo は約2拍で1倍へ戻す */
+function exprFactorFn() {
+  const events = [];
+  let beat = 0;
+  S.notes.forEach(n => {
+    if (n.expr) events.push({ beat, expr: n.expr });
+    beat += n.t / TPB;
+  });
+  if (!events.length) return () => 1;
+  const segs = [];
+  const factorAt = b => {
+    let f = 1;
+    for (const s of segs) {
+      if (b < s.beat) break;
+      const k = Math.min(1, (b - s.beat) / s.ramp);
+      f = s.from + (s.to - s.from) * k;
+    }
+    return f;
+  };
+  events.forEach(e => {
+    const to = e.expr === 'rit.' ? 0.65 : e.expr === 'accel.' ? 1.3 : 1;
+    segs.push({ beat: e.beat, from: factorAt(e.beat), to, ramp: e.expr === 'a tempo' ? 2 : 8 });
+  });
+  return factorAt;
+}
 function noteTimeMap() {
   const measures = buildMeasures();
   const startSec = new Array(S.notes.length).fill(0);
   const durSec = new Array(S.notes.length).fill(0);
   const spbOf = new Array(S.notes.length).fill(60 / S.tempo);
-  let sec = 0;
+  const factorAt = exprFactorFn();
+  let sec = 0, beatPos = 0;
   measures.forEach((segs, mi) => {
-    const spb = 60 / prevailingAt(mi).bpm;
-    const spt = spb / TPB;
+    const baseSpb = 60 / prevailingAt(mi).bpm;
     segs.forEach(sg => {
+      const spb = baseSpb / factorAt(beatPos + (sg.t / TPB) / 2);
+      const spt = spb / TPB;
       if (sg.first) { startSec[sg.flat] = sec; spbOf[sg.flat] = spb; }
       durSec[sg.flat] += sg.t * spt;
       sec += sg.t * spt;
+      beatPos += sg.t / TPB;
     });
   });
   /* フェルマータ：その音を約1.7倍に延ばし、後続の音の開始をその分ずらす。
@@ -5667,18 +5724,28 @@ function noteTimeMap() {
    伴奏の小節開始・反復区間の境界はこちらと一致する */
 function measureTimeSpans() {
   const measures = buildMeasures();
+  const factorAt = exprFactorFn();
   const rawDur = new Array(S.notes.length).fill(0);
-  measures.forEach((segs, mi) => {
-    const spt = (60 / prevailingAt(mi).bpm) / TPB;
-    segs.forEach(sg => { rawDur[sg.flat] += sg.t * spt; });
-  });
+  {
+    let beatPos = 0;
+    measures.forEach((segs, mi) => {
+      const baseSpb = 60 / prevailingAt(mi).bpm;
+      segs.forEach(sg => {
+        const spt = (baseSpb / factorAt(beatPos + (sg.t / TPB) / 2)) / TPB;
+        rawDur[sg.flat] += sg.t * spt;
+        beatPos += sg.t / TPB;
+      });
+    });
+  }
   const spans = [];
-  let sec = 0;
+  let sec = 0, beatPos = 0;
   measures.forEach((segs, mi) => {
-    const spt = (60 / prevailingAt(mi).bpm) / TPB;
+    const baseSpb = 60 / prevailingAt(mi).bpm;
     const start = sec;
     segs.forEach(sg => {
+      const spt = (baseSpb / factorAt(beatPos + (sg.t / TPB) / 2)) / TPB;
       sec += sg.t * spt;
+      beatPos += sg.t / TPB;
       const n = S.notes[sg.flat];
       if (sg.last && n && n.fermata && n.p !== null) sec += rawDur[sg.flat] * 0.7;
     });
@@ -6807,6 +6874,8 @@ function wireEvents() {
     b.addEventListener('click', () => { toggleDyn(b.dataset.dyn); b.blur(); }));
   /* フェルマータ */
   { const fb = $('fermataBtn'); if (fb) fb.addEventListener('click', e => { toggleFermata(); e.currentTarget.blur(); }); }
+  document.querySelectorAll('[data-expr]').forEach(b =>
+    b.addEventListener('click', () => { toggleExpr(b.dataset.expr); b.blur(); }));
   $('insMeasureBtn').addEventListener('click', () => insertMeasure(false));
   $('insMeasureAfterBtn').addEventListener('click', () => insertMeasure(true));
   $('delMeasureBtn').addEventListener('click', deleteSelectedMeasures);
