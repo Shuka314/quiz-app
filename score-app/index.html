@@ -7113,6 +7113,11 @@ function wireEvents() {
       if (pop && pop.contains(e.target)) return;
       if (b1 && b1.contains(e.target)) return;
       if (b2 && b2.contains(e.target)) return;
+      /* 譜面をクリックして小節・音を選び直すときは閉じず、対象小節を追随させる */
+      if (e.target.closest && e.target.closest('#staffWrap')) {
+        setTimeout(() => { if (modPopOpen()) openModPop(); }, 0);
+        return;
+      }
       closeModPop();
     });
     document.addEventListener('keydown', e => {
