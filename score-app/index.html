@@ -1422,18 +1422,39 @@ function toggleDyn(v) {
 }
 /* テンポ表情（rit. / accel. / a tempo）の付け外し */
 function toggleExpr(v) {
-  const n = selNote(); if (!n) return;
+  const r = selRangeIdx();
+  const n = (r && r[1] > r[0]) ? S.notes[r[0]] : selNote();
+  if (!n) return;
   pushUndo();
-  if (n.expr === v) delete n.expr; else n.expr = v;
+  if (n.expr === v && !(r && r[1] > r[0])) { delete n.expr; delete n.exprAmt; delete n.exprSpan; }
+  else {
+    n.expr = v;
+    if (r && r[1] > r[0]) {
+      let ticks = 0;
+      for (let i = r[0]; i <= r[1]; i++) ticks += S.notes[i].t;
+      n.exprSpan = Math.max(1, Math.round(ticks / TPB));
+    }
+  }
   renderAll();
+  if (r && r[1] > r[0]) setStatus(v + ' を選択範囲全体（' + n.exprSpan + '拍）にかかるように付けました');
 }
 /* 強弱の段階変化（cresc. / dim.）の付け外し */
 function toggleDynExpr(v) {
-  const n = selNote(); if (!n) return;
+  const r = selRangeIdx();
+  const n = (r && r[1] > r[0]) ? S.notes[r[0]] : selNote();
+  if (!n) return;
   pushUndo();
-  if (n.dynExpr === v) { delete n.dynExpr; delete n.dynExprSpan; }
-  else { n.dynExpr = v; if (!n.dynExprSpan) n.dynExprSpan = 8; }
+  if (n.dynExpr === v && !(r && r[1] > r[0])) { delete n.dynExpr; delete n.dynExprSpan; }
+  else {
+    n.dynExpr = v;
+    if (r && r[1] > r[0]) {
+      let ticks = 0;
+      for (let i = r[0]; i <= r[1]; i++) ticks += S.notes[i].t;
+      n.dynExprSpan = Math.max(1, Math.round(ticks / TPB));
+    } else if (!n.dynExprSpan) n.dynExprSpan = 8;
+  }
   renderAll();
+  if (r && r[1] > r[0]) setStatus(v + ' を選択範囲全体（' + n.dynExprSpan + '拍）にかかるように付けました');
 }
 /* フェルマータの付け外し */
 function toggleFermata() {
@@ -3775,7 +3796,14 @@ function updateDetail() {
       ec.style.display = show ? 'inline-flex' : 'none';
       if (show) {
         $('exprCtlName').textContent = n.expr || n.dynExpr;
-        $('exprSpanSel').value = String((n.expr ? n.exprSpan : n.dynExprSpan) || (n.expr === 'a tempo' ? 2 : 8));
+        { const sv = String((n.expr ? n.exprSpan : n.dynExprSpan) || (n.expr === 'a tempo' ? 2 : 8));
+          const sel = $('exprSpanSel');
+          if (![...sel.options].some(o => o.value === sv)) {
+            const o = document.createElement('option');
+            o.value = sv; o.textContent = sv + '拍';
+            sel.appendChild(o);
+          }
+          sel.value = sv; }
         $('exprAmtWrap').style.display = n.expr ? '' : 'none';
         if (n.expr) $('exprAmtInput').value = n.exprAmt || (n.expr === 'rit.' ? 65 : n.expr === 'accel.' ? 130 : 100);
       }
