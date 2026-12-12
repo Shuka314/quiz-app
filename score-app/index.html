@@ -522,6 +522,7 @@
       <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
       <button id="rangeSimplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる（小節・拍の区切りをまたぐものは残す）">単純化</button>
       <button id="rangeMeterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
+      <button id="rangeFracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます（音価は変えません）">拍子…</button>
       <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
       </div>
       <div class="ctx-row">
@@ -7151,6 +7152,7 @@ function wireEvents() {
   if ($('keyPickerClose')) $('keyPickerClose').addEventListener('click', closeKeyPicker);
   if ($('keyPickerModal')) $('keyPickerModal').addEventListener('click', e => { if (e.target === $('keyPickerModal')) closeKeyPicker(); });
   if ($('fracBtn')) $('fracBtn').addEventListener('click', openFracPicker);
+  if ($('rangeFracBtn')) $('rangeFracBtn').addEventListener('click', openFracPicker);
   if ($('fracClose')) $('fracClose').addEventListener('click', closeFracPicker);
   if ($('fracModal')) $('fracModal').addEventListener('click', e => { if (e.target === $('fracModal')) closeFracPicker(); });
   if ($('meterConvBtn')) $('meterConvBtn').addEventListener('click', openMeterPicker);
