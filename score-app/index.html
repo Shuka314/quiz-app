@@ -501,7 +501,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   <button id="visOffMinus" title="色を10ms早くする">−</button>
   <span id="visOffVal" class="small">0ms</span>
   <button id="visOffPlus" title="色を10ms遅らせる">＋</button>
-  <button id="tapTempoBtn">テンポ取り</button>
+  <button id="tapTempoBtn" style="touch-action:manipulation" title="拍に合わせて続けて押すとテンポを測ります（4回目から反映、止まると確定）">テンポ取り</button>
   <span id="tapTempoInfo" class="small"></span>
   <span style="flex:1"></span>
   <span id="recStatus"></span>
@@ -6302,32 +6302,102 @@ function keyPickerOpen() { const m = $('keyPickerModal'); return m && m.style.di
    メトロノーム・タップ換算・（停止後の）再生が同じ値を参照する。 */
 let rec = null;
 let tempoTaps = [];
+let tempoTapTimer = null;
+let tempoTapPointerAt = 0;
 /* 拍子の「1拍」の秒数とカウントイン/1小節のクリック数。6/8 は付点4分を1拍とする */
 function beatSecFor(timeSig, spb) { return timeSig === '6/8' ? spb * 1.5 : spb; }
 function countBeatsFor(timeSig) {
   if (timeSig === '6/8') return 2;
   return { '2/4': 2, '3/4': 3, '4/4': 4 }[timeSig] || 4;
 }
-function tapTempo() {
-  if (rec) return; /* 録音中はテンポ固定 */
-  const now = performance.now();
-  if (tempoTaps.length && now - tempoTaps[tempoTaps.length - 1] > 2000) tempoTaps = [];
-  tempoTaps.push(now);
-  if (tempoTaps.length > 6) tempoTaps.shift();
-  if (tempoTaps.length >= 2) {
-    const ivs = [];
-    for (let i = 1; i < tempoTaps.length; i++) ivs.push(tempoTaps[i] - tempoTaps[i - 1]);
-    const avg = ivs.reduce((a, b) => a + b, 0) / ivs.length;
-    const bpm = Math.round(60000 / avg);
-    if (bpm >= 30 && bpm <= 240) {
-      S.tempo = bpm;
-      $('tempoInput').value = bpm;
-      $('tapTempoInfo').textContent = 'テンポ ' + bpm + ' BPM に設定しました';
-      saveLocal();
+/* タップ列（ms）から1拍の長さを頑健に推定する純粋関数。
+   区間の中央値で外れ値（早すぎ/遅すぎた1打、ダブルタップ）を除き、
+   残ったタップ時刻へ拍番号に対する重み付き最小二乗（直近ほど重い）を当てはめる。
+   区間の単純平均より、1打ごとの時刻の揺れが相殺されて安定する。
+   1拍飛ばし（約2倍の区間）は拍番号を1つ進めて扱う。 */
+function estimateTapInterval(taps) {
+  if (!taps || taps.length < 2) return null;
+  const ivs = [];
+  for (let i = 1; i < taps.length; i++) ivs.push(taps[i] - taps[i - 1]);
+  const sorted = ivs.slice().sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const med = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  if (!(med > 0)) return null;
+  /* 各タップの拍番号は先頭からの経過で決める（1拍飛ばしでは1つ飛び、
+     ダブルタップは同じ拍番号になって後段のずれにならない） */
+  const beatIdx = taps.map(t => Math.round((t - taps[0]) / med));
+  /* 外れ値のタップを除く：短い区間の次が長い区間（合計≒2拍）なら間の1打がずれている */
+  const bad = new Set();
+  for (let i = 0; i < ivs.length; i++) {
+    const iv = ivs[i];
+    const k = Math.round(iv / med);
+    const isMissed = k >= 2 && Math.abs(iv - k * med) <= 0.25 * med;
+    if (isMissed || Math.abs(iv - med) <= 0.25 * med) continue;
+    if (i + 1 < ivs.length && Math.abs(iv + ivs[i + 1] - 2 * med) <= 0.3 * med) {
+      bad.add(i + 1);
+      i++; /* 次の区間も同じ1打のずれなので一緒に処理済みにする */
+    } else {
+      bad.add(i + 1);
     }
-  } else {
-    $('tapTempoInfo').textContent = 'テンポに合わせて続けてタップ…';
   }
+  const pts = [];
+  for (let i = 0; i < taps.length; i++) if (!bad.has(i)) pts.push({ x: beatIdx[i], y: taps[i], age: taps.length - 1 - i });
+  if (pts.length < 2) return med;
+  let sw = 0, mx = 0, my = 0;
+  pts.forEach(pt => { pt.w = Math.pow(0.92, pt.age); sw += pt.w; mx += pt.w * pt.x; my += pt.w * pt.y; });
+  mx /= sw; my /= sw;
+  let num = 0, den = 0;
+  pts.forEach(pt => { num += pt.w * (pt.x - mx) * (pt.y - my); den += pt.w * (pt.x - mx) * (pt.x - mx); });
+  if (!(den > 0)) return med;
+  const slope = num / den;
+  /* 推定が中央値から大きく離れたら中央値を信じる（初期の不安定な列対策） */
+  return (slope > 0 && Math.abs(slope - med) <= 0.25 * med) ? slope : med;
+}
+function applyTapTempo(final) {
+  const iv = estimateTapInterval(tempoTaps);
+  if (!iv) return null;
+  const bpmExact = 60000 / iv;
+  const bpm = Math.round(bpmExact);
+  if (bpm < 30 || bpm > 240) {
+    $('tapTempoInfo').textContent = 'タップ ' + tempoTaps.length + ' 回 ・ 約' + bpmExact.toFixed(1) + ' BPM（設定範囲 30〜240 の外）';
+    return null;
+  }
+  /* 3打目までは表示だけ。4打目以降は安定した推定をそのまま反映する */
+  if (final || tempoTaps.length >= 4) {
+    S.tempo = bpm;
+    $('tempoInput').value = bpm;
+    syncTapBar(); /* タップバーのBPM表示（＝録音メトロノームの基準）も揃える */
+    saveLocal();
+  }
+  $('tapTempoInfo').textContent = final
+    ? 'テンポ ' + bpm + ' BPM に設定しました（タップ ' + tempoTaps.length + ' 回）'
+    : 'タップ ' + tempoTaps.length + ' 回 ・ 約' + bpmExact.toFixed(1) + ' BPM';
+  return bpm;
+}
+function tapTempo(e) {
+  if (rec) return; /* 録音中はテンポ固定 */
+  /* 押した瞬間の時刻を使う（click は離した瞬間なので押し時間の揺れが混ざる）。
+     event.timeStamp が performance.now() と別基準の古い環境では現在時刻に落とす */
+  const now = performance.now();
+  let t = (e && typeof e.timeStamp === 'number' && Math.abs(now - e.timeStamp) < 5000) ? e.timeStamp : now;
+  if (tempoTaps.length) {
+    const lastIv = t - tempoTaps[tempoTaps.length - 1];
+    if (lastIv < 120) return; /* ダブルタップ／接点の跳ねは数えない（240BPMでも250ms） */
+    /* 約2秒空いたら新しい計測。ただし確立した拍の2.5倍までは1拍飛ばしとして続ける */
+    const ivEst = estimateTapInterval(tempoTaps);
+    if (lastIv > Math.max(2000, ivEst ? ivEst * 2.5 : 0)) tempoTaps = [];
+  }
+  tempoTaps.push(t);
+  if (tempoTaps.length > 12) tempoTaps.shift();
+  if (tempoTaps.length >= 2) applyTapTempo(false);
+  else $('tapTempoInfo').textContent = 'テンポに合わせて続けてタップ…（1回）';
+  /* 止まったら確定して次回に備える */
+  if (tempoTapTimer) clearTimeout(tempoTapTimer);
+  tempoTapTimer = setTimeout(() => {
+    tempoTapTimer = null;
+    if (tempoTaps.length >= 2) applyTapTempo(true);
+    tempoTaps = [];
+  }, 2500);
 }
 /* 三連符の自動検出（純粋関数）：生タップ時刻列（AudioContext秒）から、
    「三連符らしく並んだ3音」を厳しめの条件で検出する。
@@ -9214,7 +9284,7 @@ function wireEvents() {
   $('tempoInput').addEventListener('change', e => {
     if (rec) { e.target.value = S.tempo; return; } /* 録音中はテンポ固定 */
     const v = Math.max(30, Math.min(240, +e.target.value || 100));
-    S.tempo = v; e.target.value = v; saveLocal();
+    S.tempo = v; e.target.value = v; syncTapBar(); saveLocal();
   });
   $('showName').addEventListener('change', e => { S.showName = e.target.checked; renderStaff(); saveLocal(); });
   $('showSol').addEventListener('change', e => { S.showSol = e.target.checked; renderStaff(); saveLocal(); });
@@ -9594,7 +9664,19 @@ function wireEvents() {
   $('tunerBtn').addEventListener('click', toggleTuner);
   $('tunerInsertBtn').addEventListener('click', tunerInsert);
   /* タップ入力（クリック後はフォーカスを外し、Space/Enterの二重発火を防ぐ） */
-  $('tapTempoBtn').addEventListener('click', e => { tapTempo(); e.currentTarget.blur(); });
+  /* テンポ取りは押した瞬間（pointerdown）で計る。キーボード操作の click だけ拾い、
+     pointerdown の後に来る click は二重に数えない */
+  $('tapTempoBtn').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    tempoTapPointerAt = performance.now();
+    tapTempo(e);
+    e.currentTarget.blur();
+  });
+  $('tapTempoBtn').addEventListener('click', e => {
+    if (performance.now() - tempoTapPointerAt < 700) return;
+    tapTempo(e);
+    e.currentTarget.blur();
+  });
   syncVisOffsetUI();
   const visOffStep = d => {
     visOffsetMs = Math.max(-300, Math.min(300, visOffsetMs + d));
