@@ -647,7 +647,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <button id="repStartBtn" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
         <button id="repEndBtn" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
         <button id="end1Btn" title="選択した小節を1番括弧にする／外す（1回目だけ再生して、反復終了で戻る）">1番</button>
-        <button id="end2Btn" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ）">2番</button>
+        <button id="end2Btn" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ。3番括弧がある場合は2番括弧の最後にも「反復 :|」を付ける）">2番</button>
+        <button id="end3Btn" title="選択した小節を3番括弧にする／外す（3回目は1番・2番括弧を飛ばしてここへ飛ぶ）">3番</button>
       </div>
       </div>
       <div class="pal-row">
@@ -694,7 +695,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <button id="repStartBtn2" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
         <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
         <button id="end1Btn2" title="選択した小節を1番括弧にする／外す（1回目だけ再生して、反復終了で戻る）">1番</button>
-        <button id="end2Btn2" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ）">2番</button>
+        <button id="end2Btn2" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ。3番括弧がある場合は2番括弧の最後にも「反復 :|」を付ける）">2番</button>
+        <button id="end3Btn2" title="選択した小節を3番括弧にする／外す（3回目は1番・2番括弧を飛ばしてここへ飛ぶ）">3番</button>
       </div>
       </div>
       <div class="ctx-row">
@@ -1009,7 +1011,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>フェルマータ</td><td>パレットのフェルマータボタンで音に付け外し。五線の上に記号が出て、再生ではその音が約1.7倍に延び、後ろの音もその分ずれます</td></tr>
         <tr><td>強弱記号</td><td>音を選んで編集バーの p／mp／mf／f を押すと、その音に強弱記号が付き、五線の下に表示されます。再生の音量はその音から次の強弱記号まで変わります。もう一度押すと外れます</td></tr>
         <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
-        <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭、または直前の反復終了の次の小節から）。反復区間が複数あっても、入れ子になっていても、それぞれ繰り返します。1番括弧／2番括弧の組も区間ごとに付けられます<br>1番括弧／2番括弧：終わりの小節を選んで反復グループの「1番」、続く小節を選んで「2番」を押すと、五線の上に括弧が付きます。1番括弧の最後の小節に「反復 :|」を付けるのが通常の書き方です。再生では1回目に1番括弧を通って反復開始へ戻り、2回目は1番括弧を飛ばして2番括弧へ進みます。もう一度押すと外れます</td></tr>
+        <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭、または直前の反復終了の次の小節から）。反復区間が複数あっても、入れ子になっていても、それぞれ繰り返します。1番括弧／2番括弧／3番括弧の組も区間ごとに付けられます<br>1番括弧／2番括弧／3番括弧：終わりの小節を選んで反復グループの「1番」、続く小節を選んで「2番」を押すと、五線の上に括弧が付きます。1番括弧の最後の小節に「反復 :|」を付けるのが通常の書き方です。再生では1回目に1番括弧を通って反復開始へ戻り、2回目は1番括弧を飛ばして2番括弧へ進みます。3つ目のフレーズも書きたいときは、2番括弧の最後の小節にも「反復 :|」を付けて、続く小節を「3番」にすると、同じ反復開始へ2回戻って3回通ります（1回目＝1番括弧、2回目＝2番括弧、3回目＝3番括弧）。もう一度押すと外れます</td></tr>
         <tr><td>小節の区切り</td><td>音を選んで区切りグループの「区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切り解除」を押します</td></tr>
         <tr><td>音声チェック画面</td><td>上部の「楽譜／音声チェック」タブで画面を切り替えます。音声チェックでは、録音・動画ファイル（端末内だけで処理）を再生しながら音程（音名・ドレミ・Hz・セント）と直近8秒の動きを確認でき、0.5×／0.75×のスロー再生、±5秒移動、基準音（C〜B、オクターブ切替・持続）も使えます。感度スライダー（自動調整つき）は解析だけに効き、再生音量は変わりません。「検出した音を楽譜に入れる」で、その音を曲の末尾に追加して楽譜画面に戻れます。Space＝再生／一時停止、←→＝5秒移動（この画面では楽譜のショートカットは効きません）</td></tr>
         <tr><td>鍵盤クリック</td><td>音を1つ選んでいるときだけ、その音の音程が変わります（休符なら音符になります）。未選択時と範囲選択中は、音が鳴るだけで楽譜は変わりません。入力モード中は、押した音が次の音として入力されます</td></tr>
@@ -1442,7 +1444,7 @@ let S = {
   accomp: { show: false, pattern: 'once', notes: [] }, /* 伴奏の段：notes=[{mi,start(ticks),t,pitches[]}] */
   mods: {},             /* 小節番号（0始まり）→ 途中変更マーカー {keyTonic, keyScale, ts:[分子,分母], bpm}（ある項目だけ） */
   repeats: {},          /* 小節番号（0始まり）→ 反復記号 'start' | 'end' | 'both' */
-  endings: {},          /* 小節番号（0始まり）→ 1番括弧=1 | 2番括弧=2 */
+  endings: {},          /* 小節番号（0始まり）→ 1番括弧=1 | 2番括弧=2 | 3番括弧=3 */
   slurs: [],            /* スラー [{from, to}]（flat番号の範囲。音符の挿入・削除で位置を追随させる） */
   pickupTicks: 0,       /* 先頭が弱起（アウフタクト）小節のとき、その小節の長さ(ticks)。0=なし */
   sel: -1,
@@ -1683,7 +1685,7 @@ function shiftEndingsOnDelete(m0, m1) {
   });
   S.endings = out;
 }
-/* 1番括弧／2番括弧の連続した小節グループ一覧 [{num, a, b}]（出現順）。
+/* 1番括弧／2番括弧／3番括弧の連続した小節グループ一覧 [{num, a, b}]（出現順）。
    複数の組（区間ごとに1組ずつ）にも対応する */
 function endingGroups() {
   const n = buildMeasures().length;
@@ -1691,7 +1693,7 @@ function endingGroups() {
   let mi = 0;
   while (mi < n) {
     const v = (S.endings || {})[mi];
-    if (v !== 1 && v !== 2) { mi++; continue; }
+    if (v !== 1 && v !== 2 && v !== 3) { mi++; continue; }
     let b = mi;
     while (b + 1 < n && S.endings[b + 1] === v) b++;
     groups.push({ num: v, a: mi, b });
@@ -1704,22 +1706,34 @@ function endingGroup(num) {
   const g = endingGroups().find(g => g.num === num);
   return g ? [g.a, g.b] : null;
 }
-/* 反復区間の一覧（純粋計算）。各区間 {start, end, e1, e2, repeated}。
+/* 反復区間の一覧（純粋計算）。各区間 {start, end, endings, e1, e2, pass, passes}。
    - 反復終了（:|）ごとに1区間。対応する開始はスタックで決めるので、
      入れ子（|: A |: B :| C :|）も区間として切り分けられる
    - 開始記号が無い終了は、曲頭、または直前の反復終了の次の小節から戻る
      （A :| B :| → A A B B）
+   - 括弧は「1番括弧から始まり、番号が増えていく連続グループ」を1つの組
+     （チェーン）として扱う：[1,2] なら2回、[1,2,3] なら3回通る。
+     [1,3] のように2番が無い場合は、ある括弧の順に通る（2回目＝3番括弧）
    - 1番括弧の末尾は、反復終了記号が無くても戻り位置として扱う
      （本体が無い＝戻る先が括弧の中だけの場合は括弧として機能させない）
-   - 1番括弧の直後の2番括弧グループをその区間の e2 とする */
+   - 2番括弧の末尾に付けた反復終了（3番括弧へ続く通常の書き方）は、
+     別区間ではなく同じ区間の「2回目の戻り」として扱う */
 function repeatSections() {
   const n = buildMeasures().length;
   const groups = endingGroups();
-  const e1ByEnd = {};
+  /* 括弧チェーン：1番括弧を先頭に、後続の番号が増えるグループを束ねる */
+  const chains = [];
   groups.forEach((g, i) => {
     if (g.num !== 1) return;
-    const nx = groups[i + 1];
-    e1ByEnd[g.b] = { g, pair: (nx && nx.num === 2) ? nx : null };
+    const chain = [g];
+    for (let j = i + 1; j < groups.length && groups[j].num > chain[chain.length - 1].num; j++)
+      chain.push(groups[j]);
+    chains.push(chain);
+  });
+  const chainByFirstEnd = {}, chainTailByEnd = {};
+  chains.forEach(chain => {
+    chainByFirstEnd[chain[0].b] = chain;
+    chain.slice(1).forEach(g => { chainTailByEnd[g.b] = chain; });
   });
   const sections = [], stack = [];
   let prevEnd = -1;
@@ -1727,18 +1741,31 @@ function repeatSections() {
     const r = (S.repeats || {})[mi];
     if (r === 'start' || r === 'both') stack.push(mi);
     const explicit = (r === 'end' || r === 'both');
-    const e1info = e1ByEnd[mi] || null;
-    if (!explicit && !e1info) continue;
+    const chain = chainByFirstEnd[mi] || null;
+    const tail = chainTailByEnd[mi] || null;
+    if (tail && tail.section) {
+      /* 2番括弧（等）の末尾の反復終了は同じ区間の戻り。区間は作らない。
+         組の最後を過ぎたら、次の暗黙反復は最後の括弧の頭から戻る
+         （従来の「2番括弧の後ろの暗黙反復は2番括弧頭から」と同じ流儀） */
+      if (mi === tail[tail.length - 1].b) prevEnd = tail[tail.length - 1].a - 1;
+      continue;
+    }
+    if (!explicit && !chain) continue;
     const fromStack = stack.length > 0;
     const startMi = fromStack ? stack[stack.length - 1] : prevEnd + 1;
-    if (e1info && !explicit && startMi >= e1info.g.a) continue; /* 本体が無い括弧は無効 */
+    if (chain && !explicit && startMi >= chain[0].a) continue; /* 本体が無い括弧は無効 */
     if (fromStack) stack.pop();
-    sections.push({
+    const sec = {
       start: Math.min(startMi, mi), end: mi,
-      e1: e1info ? [e1info.g.a, e1info.g.b] : null,
-      e2: (e1info && e1info.pair) ? [e1info.pair.a, e1info.pair.b] : null,
-      repeated: false
-    });
+      endings: chain ? chain.map(g => ({ num: g.num, a: g.a, b: g.b })) : null,
+      e1: chain ? [chain[0].a, chain[0].b] : null,
+      e2: (chain && chain[1]) ? [chain[1].a, chain[1].b] : null,
+      pass: 0,
+      /* 通る回数：括弧なし・[1]・[1,2] は2回、[1,2,3] は3回 */
+      passes: chain ? Math.max(2, chain.length) : 2
+    };
+    if (chain) chain.section = sec;
+    sections.push(sec);
     prevEnd = mi;
   }
   return sections;
@@ -1746,29 +1773,45 @@ function repeatSections() {
 /* 反復・括弧を展開した再生順（純粋計算）。
    小節を1つずつ辿るシミュレーションで、複数の反復区間・複数の括弧の組・
    入れ子反復をそのまま扱う：
-   - 区間の終わりに来たら、まだ繰り返していなければ開始へ戻る。
-     戻るとき、その区間の中にある区間の「繰り返し済み」はリセットされる
-     （外側が2回目に入ったら内側ももう一度繰り返す）
-   - 1番括弧には、繰り返し後の2回目では入らず、2番括弧（無ければ括弧の次）へ飛ぶ
+   - 区間の終わり（括弧がある区間では、その回の括弧の終わり）に来たら、
+     まだ通る回数が残っていれば開始へ戻る。戻るとき、その区間の中にある
+     区間の「何回目か」はリセットされる
+     （外側が次の回に入ったら内側ももう一度繰り返す）
+   - 括弧は、その回の番号のものだけに入り、他の回の括弧は飛ばす
+     （2回目は1番括弧を飛ばして2番括弧へ、3回目は1・2番を飛ばして3番へ）
    戻り値は小節範囲の列 intervals（連続する小節はまとめる） */
 function repeatPlan() {
   const n = buildMeasures().length;
   if (!n) return { intervals: [], sections: [], order: [] };
   const sections = repeatSections();
-  const byEnd = {};
-  sections.forEach(s => { byEnd[s.end] = s; });
   const order = [];
   const cap = Math.max(2000, (n + 1) * 256); /* 病的な入れ子でも止まらないための上限 */
   let pc = 0;
   while (pc < n && order.length < cap) {
-    const skip = sections.find(s => s.e1 && s.repeated && pc >= s.e1[0] && pc <= s.e1[1]);
-    if (skip) { pc = skip.e2 ? skip.e2[0] : skip.e1[1] + 1; continue; }
+    /* 今回の括弧でない括弧に入ろうとしたら、今回の括弧（無ければ組の次）へ飛ぶ */
+    const skip = sections.find(s => s.endings && s.endings.some((g, gi) =>
+      gi !== s.pass && pc >= g.a && pc <= g.b && (gi < s.pass || s.pass >= s.endings.length)));
+    if (skip) {
+      pc = skip.pass < skip.endings.length
+        ? skip.endings[skip.pass].a
+        : skip.endings[skip.endings.length - 1].b + 1;
+      continue;
+    }
     order.push(pc);
-    const sec = byEnd[pc];
-    if (sec && !sec.repeated) {
-      sec.repeated = true;
+    /* 戻り判定：区間の終わり、または今回の括弧の終わりで、残りの回があるとき。
+       同じ小節で終わる区間が複数あるときは、後に作られた（外側の）区間を優先する
+       （従来の byEnd 上書きと同じ） */
+    let sec = null;
+    for (let i = sections.length - 1; i >= 0; i--) {
+      const s = sections[i];
+      if (s.pass >= s.passes - 1) continue;
+      const cur = (s.endings && s.pass < s.endings.length) ? s.endings[s.pass] : null;
+      if (pc === s.end || (cur && pc === cur.b)) { sec = s; break; }
+    }
+    if (sec) {
+      sec.pass++;
       sections.forEach(t => {
-        if (t !== sec && t.start >= sec.start && t.start <= sec.end) t.repeated = false;
+        if (t !== sec && t.start >= sec.start && t.start <= sec.end) t.pass = 0;
       });
       pc = sec.start;
     } else pc++;
@@ -1866,7 +1909,7 @@ function endingTargetMeasures() {
   for (let mi = a; mi <= b; mi++) out.push(mi);
   return out;
 }
-/* 1番括弧／2番括弧の付け外し。対象小節が全部その番号なら外し、そうでなければ全部に付ける */
+/* 1番括弧／2番括弧／3番括弧の付け外し。対象小節が全部その番号なら外し、そうでなければ全部に付ける */
 function toggleEnding(num) {
   const targets = endingTargetMeasures();
   if (!targets.length) { setStatus('まず小節か音を選んでください'); return; }
@@ -1882,23 +1925,43 @@ function toggleEnding(num) {
   if (allSet) { setStatus(rangeStr + ' の' + num + '番括弧を外しました'); return; }
   let msg = rangeStr + ' を' + num + '番括弧にしました';
   const groups = endingGroups();
-  if (num === 2 && !groups.some(g => g.num === 1 && g.b < targets[0]))
-    msg += '。2番括弧だけでは再生に反映されません。先に1番括弧を付けてください';
-  else if (num === 1 && !groups.some(g => g.num === 2 && g.a > targets[targets.length - 1]))
-    msg += '。続く小節に2番括弧を付けると、2回目はそちらへ飛びます';
+  if (num > 1 && !groups.some(g => g.num === 1 && g.b < targets[0]))
+    msg += '。' + num + '番括弧だけでは再生に反映されません。先に1番括弧を付けてください';
+  else if (num === 1 && !groups.some(g => g.num > 1 && g.a > targets[targets.length - 1]))
+    msg += '。続く小節に2番括弧を付けると、2回目はそちらへ飛びます（さらに3番括弧も付けられます）';
   else {
     const e1 = num === 1
       ? groups.find(g => g.num === 1 && g.a <= targets[0] && targets[0] <= g.b)
       : [...groups].reverse().find(g => g.num === 1 && g.b < targets[0]);
+    /* この組の括弧チェーン（1番から番号が増える分） */
+    const chain = [];
+    if (e1) {
+      chain.push(e1);
+      for (const g of groups.slice(groups.indexOf(e1) + 1)) {
+        if (g.num <= chain[chain.length - 1].num) break;
+        chain.push(g);
+      }
+    }
     const rp = e1 ? (S.repeats || {})[e1.b] : null;
     if (rp !== 'end' && rp !== 'both') msg += '。1番括弧の最後の小節に「反復 :|」を付けると譜面として正しくなります（無くても再生では戻ります）';
-    else msg += '。1回目は1番括弧、2回目は2番括弧を再生します';
+    else if (chain.length) {
+      msg += '。' + chain.map((g, i) => (i + 1) + '回目は' + g.num + '番括弧').join('、') + 'を再生します';
+      if (chain.length === 1) msg += '（2回目は括弧の次へ進みます）';
+      if (num === 3 && !chain.some(g => g.num === 2))
+        msg += '。2番括弧が無いので、2回目に3番括弧へ飛びます';
+      if (num === 3 && chain.some(g => g.num === 2)) {
+        const e2 = chain.find(g => g.num === 2);
+        const rp2 = (S.repeats || {})[e2.b];
+        if (rp2 !== 'end' && rp2 !== 'both')
+          msg += '。2番括弧の最後の小節にも「反復 :|」を付けると譜面として正しくなります（無くても再生では戻ります）';
+      }
+    }
   }
   setStatus(msg);
 }
 function updateEndingBtns() {
   const targets = endingTargetMeasures();
-  [1, 2].forEach(num => {
+  [1, 2, 3].forEach(num => {
     const on = targets.length > 0 && targets.every(mi => (S.endings || {})[mi] === num);
     ['end' + num + 'Btn', 'end' + num + 'Btn2'].forEach(id => {
       const b = $(id); if (b) b.classList.toggle('on', on);
@@ -2069,9 +2132,9 @@ function serialize() {
     /* 反復記号は measures[].repeat に持たせる（コード・変更マーカーと同じ流儀） */
     const rp = (S.repeats || {})[mi];
     if (rp === 'start' || rp === 'end' || rp === 'both') mo.repeat = rp;
-    /* 1番括弧／2番括弧は measures[].ending（1 | 2）に持たせる */
+    /* 1番括弧／2番括弧／3番括弧は measures[].ending（1 | 2 | 3）に持たせる */
     const en = (S.endings || {})[mi];
-    if (en === 1 || en === 2) mo.ending = en;
+    if (en === 1 || en === 2 || en === 3) mo.ending = en;
     /* 途中変更マーカー（転調・拍子・テンポ）は measures[].mod に持たせる（コードと同じ流儀） */
     const md = (S.mods || {})[mi];
     if (md && (md.keyTonic !== undefined && md.keyTonic !== null || Array.isArray(md.ts) || md.bpm || md.cap || md.capFrac)) {
@@ -2125,7 +2188,7 @@ function deserialize(obj) {
   obj.measures.forEach((m, mi) => {
     if (m && typeof m.chord === 'string' && m.chord && parseChordField(m.chord)) S.chords[mi] = m.chord;
     if (m && (m.repeat === 'start' || m.repeat === 'end' || m.repeat === 'both')) S.repeats[mi] = m.repeat;
-    if (m && (m.ending === 1 || m.ending === 2)) S.endings[mi] = m.ending;
+    if (m && (m.ending === 1 || m.ending === 2 || m.ending === 3)) S.endings[mi] = m.ending;
     if (m && m.mod && typeof m.mod === 'object') {
       const md = {};
       if (Number.isInteger(m.mod.keyTonic) && m.mod.keyTonic >= 0 && m.mod.keyTonic <= 11) {
@@ -2628,7 +2691,7 @@ function renderStaff() {
        小節番号を置く帯（〜y=11）を確保する。コード名・テンポは staveY-8（=28）に
        描くので、番号（〜11）とは重ならない */
     const sysChord = mis.some(mi => (S.chords && S.chords[mi]) || modHasBpm(mi));
-    const sysVolta = mis.some(mi => { const v = (S.endings || {})[mi]; return v === 1 || v === 2; });
+    const sysVolta = mis.some(mi => { const v = (S.endings || {})[mi]; return v === 1 || v === 2 || v === 3; });
     const staveY = (sysChord ? 36 : 18) + (sysVolta ? 20 : 0);
     const sysH = (sysChord ? 156 : 138) + (sysVolta ? 20 : 0);
     /* 再生位置ライン（初期は非表示）。五線の上下に少しはみ出す高さにする */
@@ -2911,13 +2974,14 @@ function renderStaff() {
         sysDiv.appendChild(hl);
       });
     }
-    /* 1番括弧／2番括弧のブラケット（五線の上）。段をまたぐ括弧は段ごとに区切って描き、
-       番号と左の縦線は括弧の先頭の段だけ、右の縦線は1番括弧の終わり（と曲末の2番括弧）だけに付ける */
+    /* 1番括弧／2番括弧／3番括弧のブラケット（五線の上）。段をまたぐ括弧は段ごとに区切って描き、
+       番号と左の縦線は括弧の先頭の段だけ、右の縦線は「戻る括弧」の終わり
+       （1番括弧、後ろに大きい番号の括弧が続く2番括弧）と曲末の括弧だけに付ける */
     if (S.endings && Object.keys(S.endings).length) {
       let k = 0;
       while (k < mis.length) {
         const v = S.endings[mis[k]];
-        if (v !== 1 && v !== 2) { k++; continue; }
+        if (v !== 1 && v !== 2 && v !== 3) { k++; continue; }
         let k2 = k;
         while (k2 + 1 < mis.length && S.endings[mis[k2 + 1]] === v) k2++;
         let ga = mis[k];
@@ -2937,7 +3001,7 @@ function renderStaff() {
              コード名の帯の上に置く。浮かせすぎると前段の注記にくっついて見える */
           br.style.top = (staveY - (sysChord ? 38 : 20)) + 'px';
           if (!isStart) br.style.borderLeft = 'none';
-          if (!(isEnd && (v === 1 || mis[k2] === measures.length - 1))) br.style.borderRight = 'none';
+          if (!(isEnd && (v === 1 || (S.endings[gb + 1] || 0) > v || mis[k2] === measures.length - 1))) br.style.borderRight = 'none';
           if (isStart) {
             const num = document.createElement('span');
             num.className = 'volta-num';
@@ -9265,9 +9329,10 @@ function wireEvents() {
   /* 反復記号（小節グループ側と範囲バー側の両方から） */
   ['repStartBtn', 'repStartBtn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleRepeat('start'); e.currentTarget.blur(); }); });
   ['repEndBtn', 'repEndBtn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleRepeat('end'); e.currentTarget.blur(); }); });
-  /* 1番括弧／2番括弧（小節グループ側と範囲バー側の両方から） */
+  /* 1番括弧／2番括弧／3番括弧（小節グループ側と範囲バー側の両方から） */
   ['end1Btn', 'end1Btn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleEnding(1); e.currentTarget.blur(); }); });
   ['end2Btn', 'end2Btn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleEnding(2); e.currentTarget.blur(); }); });
+  ['end3Btn', 'end3Btn2'].forEach(id => { const b = $(id); if (b) b.addEventListener('click', e => { toggleEnding(3); e.currentTarget.blur(); }); });
   /* スラー（範囲バー） */
   { const sb = $('rangeSlurBtn'); if (sb) sb.addEventListener('click', e => { toggleSlur(); e.currentTarget.blur(); }); }
   /* 強弱記号 */
