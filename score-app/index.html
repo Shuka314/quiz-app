@@ -239,7 +239,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
     background:var(--panel2);border-bottom:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
   #kbHandle .kb-grip{width:56px;height:5px;border-radius:3px;background:var(--salmon);pointer-events:none}
   #kbHandle:active .kb-grip{background:var(--salmon-d)}
-  .measure-hl{position:absolute;top:0;height:126px;background:rgba(230,160,132,.30);pointer-events:none;z-index:0}
+  .measure-hl{position:absolute;top:0;height:126px;background:rgba(230,160,132,.48);box-shadow:inset 0 0 0 3px #d84315;border-radius:6px;pointer-events:none;z-index:0}
+  .anno.anno-sel{background:rgba(255,193,7,.55);outline:2px solid #d84315;border-radius:8px;width:auto!important;min-width:46px;padding:0 5px}
   /* 音価パレット */
   .palette{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px 7px;align-items:center;background:var(--panel2);
     border:1px solid var(--line);border-radius:8px;padding:4px 7px;margin-top:5px}
@@ -396,6 +397,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
     .sheet{box-shadow:none;margin:0;padding:0;page-break-after:always;break-inside:avoid}
     .sheet:last-child{page-break-after:auto}
     .playhead{display:none!important}
+    .sel-pill,.measure-hl{display:none!important}
   }
 </style>
 </head>
@@ -821,6 +823,13 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
       <button id="tunerBtn" title="マイクで単音を聞き取り、音の高さを推定します">聞き取り開始</button>
       <span id="tunerMsg" class="small">口笛や楽器の単音を鳴らすと、音名と五線の位置を表示します</span>
     </div>
+    <div class="row" style="align-items:center;gap:8px;margin-top:6px">
+      <label class="small" for="tunerSens">感度</label>
+      <input type="range" id="tunerSens" min="1" max="50" step="1" value="12" style="flex:1;min-width:90px"
+        title="マイク入力の増幅率。音が小さいときは上げてください">
+      <span id="tunerSensVal" class="small" style="min-width:3.2em">×12</span>
+      <label class="chk small"><input type="checkbox" id="tunerAuto" checked> 自動</label>
+    </div>
     <div id="tunerBody" style="display:none">
       <div class="row" style="align-items:center;gap:8px;margin-top:6px">
         <span class="small">入力レベル</span>
@@ -959,7 +968,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
         <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです<br>1番括弧／2番括弧：終わりの小節を選んで反復グループの「1番」、続く小節を選んで「2番」を押すと、五線の上に括弧が付きます。1番括弧の最後の小節に「反復 :|」を付けるのが通常の書き方です。再生では1回目に1番括弧を通って反復開始へ戻り、2回目は1番括弧を飛ばして2番括弧へ進みます。もう一度押すと外れます</td></tr>
         <tr><td>小節の区切り</td><td>音を選んで区切りグループの「区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切り解除」を押します</td></tr>
-        <tr><td>チューナー</td><td>サイドの「チューナー（口笛）」で「聞き取り開始」を押すと、マイクで単音を聞き取り、音名・周波数・セントのずれと、五線上の位置を表示します。口笛や楽器の単音向けです（和音や歌声の混ざった音では推定がぶれることがあります）。「この音を楽譜に入れる」で、その音を曲の末尾に追加できます</td></tr>
+        <tr><td>チューナー</td><td>サイドの「チューナー（口笛）」で「聞き取り開始」を押すと、マイクで単音を聞き取り、音名・周波数・セントのずれと、五線上の位置を表示します。口笛や楽器の単音向けです（和音や歌声の混ざった音では推定がぶれることがあります）。音が小さいときは感度スライダー（自動調整つき）で増幅できます。「この音を楽譜に入れる」で、その音を曲の末尾に追加できます</td></tr>
         <tr><td>ページ分け</td><td>五線譜の上の「表示」グループの「1ページ」で、シート1枚に入れる段数を選べます（自動＝全部を1枚／2〜10段＝段数ごとに次のシートへ）。印刷するとシートがそのままページになります</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
         <tr><td><kbd>Enter</kbd></td><td>タップ録音の 開始／終了（開始時はカウントインつき）</td></tr>
@@ -1379,8 +1388,9 @@ function snapState() {
 }
 function restoreSnap(json) {
   const o = JSON.parse(json);
-  if (Array.isArray(o)) { S.notes = o; return; }
+  if (Array.isArray(o)) { S.notes = o; sanitizeTies(); return; }
   S.notes = o.notes || [];
+  sanitizeTies();
   S.mods = o.mods || {};
   S.pickupTicks = o.pickupTicks || 0;
   S.slurs = o.slurs || [];
@@ -1829,6 +1839,7 @@ function buildMeasures() {
 }
 /* データモデル形式へ */
 function serialize() {
+  sanitizeTies(); /* 休符タイ等の不正なタイを保存データに載せない */
   const measures = buildMeasures().map((segs, mi) => {
     const mo = {
     chord: (S.chords && S.chords[mi]) || '',
@@ -1928,7 +1939,7 @@ function deserialize(obj) {
     const ns = (m.notes || []).slice().sort((a, b) => (a.start || 0) - (b.start || 0));
     for (const n of ns) {
       const nn = { p: (n.pitch === null || n.pitch === undefined) ? null : n.pitch, t: Math.max(4, Math.round((n.duration || 1) * TPB)) };
-      if (n.tie) nn.tie = true;
+      if (n.tie && nn.p !== null) nn.tie = true;
       if (Array.isArray(n.grace)) {
         const gs = graceList(n.grace);
         if (gs.length) nn.grace = gs;
@@ -1941,6 +1952,7 @@ function deserialize(obj) {
       S.notes.push(nn);
     }
   }
+  sanitizeTies(); /* 行き先が休符・別音程のタイは読み込み時点で外す */
   /* スラーは flat 番号の範囲。範囲内・両端が音（休符でない）ものだけ復元する */
   if (Array.isArray(obj.slurs)) {
     obj.slurs.forEach(s => {
@@ -2214,13 +2226,35 @@ let pieceElsByFlat = {};
 /* プレイヘッド用：音符（flat）→開始位置 {sys, x}、段ごとのライン要素と終端X。
    renderStaff のたびに作り直す。x は段の SVG 座標系（＝段 div の座標系） */
 let noteHeads = {}, sysHeadEls = [], sysHeadEnds = [];
+/* 選択表示：紙（白）の上で黒い音符と紛れない強い赤橙＋琥珀色の背景ピル。
+   以前の紺色 #2f5d8a は黒と見分けにくく、休符には色が付かなかった */
+const SEL_COLOR = '#d84315';
+const SEL_PILL_FILL = 'rgba(255,193,7,.50)';
+/* 選択中の音符／休符のグリフ全体の後ろに角丸ピルを敷く（休符でも一目で分かる） */
+function addSelPill(el) {
+  if (!el || !el.parentNode || !el.getBBox) return;
+  try {
+    const bb = el.getBBox();
+    if (!bb.width || !bb.height) return;
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('class', 'sel-pill');
+    r.setAttribute('x', bb.x - 5); r.setAttribute('y', bb.y - 5);
+    r.setAttribute('width', bb.width + 10); r.setAttribute('height', bb.height + 10);
+    r.setAttribute('rx', 8);
+    r.setAttribute('fill', SEL_PILL_FILL);
+    r.setAttribute('stroke', SEL_COLOR); r.setAttribute('stroke-width', 2.5);
+    r.style.pointerEvents = 'none';
+    el.parentNode.insertBefore(r, el);
+  } catch (e) {}
+}
 /* 不正なタイ（休符に付いた／行き先が休符・別音程・無い）を外す。
-   取り込みデータや音程変更で残ったものが、休符に弧を描く原因になる */
-function sanitizeTies() {
-  S.notes.forEach((n, i) => {
+   取り込みデータや音程変更で残ったものが、休符に弧を描く原因になる。
+   描画だけでなく保存・読み込み・貼り付け・再生の入口でも呼ぶ */
+function sanitizeTies(notes) {
+  (notes || S.notes).forEach((n, i, arr) => {
     if (!n.tie) return;
-    const nx = S.notes[i + 1];
-    if (n.p === null || !nx || nx.p !== n.p) delete n.tie;
+    const nx = arr[i + 1];
+    if (n.p === null || !nx || nx.p === null || nx.p !== n.p) delete n.tie;
   });
 }
 
@@ -2251,6 +2285,8 @@ function buildAccompMeasureNotes(mi, contentTicks, key, ref) {
       let sn;
       if (!slot.pitches) {
         sn = new VF.StaveNote({ keys: [pc.dur === 'w' ? 'd/5' : 'b/4'], duration: pc.dur + 'r', clef: 'treble' });
+        if (accSel && accSel.rest && accSel.mi === mi && accSel.start === slot.start)
+          sn.setStyle({ fillStyle: SEL_COLOR, strokeStyle: SEL_COLOR });
       } else {
         const keys = slot.pitches.map(p => {
           const sp = spellPitch(p, effRef);
@@ -2266,7 +2302,7 @@ function buildAccompMeasureNotes(mi, contentTicks, key, ref) {
             accState[lk] = sp.acc;
           }
         });
-        if (accSel && accSel.idx === slot.idx) sn.setStyle({ fillStyle: '#2f5d8a', strokeStyle: '#2f5d8a' });
+        if (accSel && accSel.idx === slot.idx) sn.setStyle({ fillStyle: SEL_COLOR, strokeStyle: SEL_COLOR });
       }
       if (pc.dots) { try { VF.Dot.buildAndAttach([sn], { all: true }); } catch (e) {} }
       if (pc.tup) { try { sn.addModifier(new VF.Annotation('3').setVerticalJustification(1), 0); } catch (e) {} }
@@ -2359,7 +2395,7 @@ function renderStaff() {
       pth.style.cursor = 'pointer';
       pth.setAttribute('data-tie', sel.cum == null ? String(sel.flat) : sel.flat + ':' + sel.cum);
       pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectTie({ flat: sel.flat, cum: sel.cum == null ? null : sel.cum }); });
-      if (tieMatches(sel)) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+      if (tieMatches(sel)) { pth.style.fill = SEL_COLOR; pth.style.stroke = SEL_COLOR; }
     });
   };
   /* ページ分け：段（システム）をシート（ページ）単位でグループ化する。
@@ -2492,7 +2528,10 @@ function renderStaff() {
       voice.addTickables(built.vfNotes);
       new VF.Formatter().joinVoices([voice]).formatToStave([voice], stave);
       voice.draw(ctx, stave);
-      const els = staffDiv.querySelectorAll('.vf-stavenote');
+      /* 装飾音も .vf-stavenote として主音の中に入れ子で描かれるため、
+         入れ子でないものだけをピースと対応付ける（ずれるとクリック・選択表示が隣の音に付く） */
+      const els = [...staffDiv.querySelectorAll('.vf-stavenote')]
+        .filter(e => !(e.parentElement && e.parentElement.closest('.vf-stavenote')));
       built.pieces.forEach((pr, i) => {
         const el = els[elOffset + i];
         pr.el = el || null;
@@ -2513,6 +2552,8 @@ function renderStaff() {
           });
           if (!pieceElsByFlat[pr.seg.flat]) pieceElsByFlat[pr.seg.flat] = [];
           pieceElsByFlat[pr.seg.flat].push(el);
+          /* 選択中の音符・休符は背景ピルでも示す（装飾音選択中は主音に付けない） */
+          if (melSelShown(pr.seg.flat) && !(S.graceSel && S.graceSel.flat === pr.seg.flat)) addSelPill(el);
         }
         sysPieces.push(pr);
       });
@@ -2524,6 +2565,19 @@ function renderStaff() {
           const gx = gm.gn.getAbsoluteX() + 5;
           const gy = (gm.gn.getYs && gm.gn.getYs().length) ? gm.gn.getYs()[0] : null;
           if (gy !== null && isFinite(gx)) sysGraceHits.push({ x: gx, y: gy, flat: gm.flat, gi: gm.gi });
+          if (gy !== null && isFinite(gx) && S.graceSel && S.graceSel.flat === gm.flat && S.graceSel.gi === gm.gi) {
+            const svgG = staffDiv.querySelector('svg');
+            if (svgG) {
+              const elp = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+              elp.setAttribute('class', 'sel-pill');
+              elp.setAttribute('cx', gx); elp.setAttribute('cy', gy);
+              elp.setAttribute('rx', 13); elp.setAttribute('ry', 11);
+              elp.setAttribute('fill', SEL_PILL_FILL);
+              elp.setAttribute('stroke', SEL_COLOR); elp.setAttribute('stroke-width', 2.5);
+              elp.style.pointerEvents = 'none';
+              svgG.appendChild(elp);
+            }
+          }
         } catch (e) {}
       });
       built.tuplets.forEach(tp => { try { tp.setContext(ctx).draw(); } catch (e) {} });
@@ -2531,7 +2585,7 @@ function renderStaff() {
         const bm = bw.beam || bw;
         /* 選択中の音を含むビームは、梁も音符と同じ選択色にする。VexFlow の Beam は
            音符の setStyle と連動しないので、描画で増えた SVG パスへ直接色を付ける
-           （タグ付けと同じ差分方式）。選択色は音符の setStyle と同じ #2f5d8a */
+           （タグ付けと同じ差分方式）。選択色は音符の setStyle と同じ SEL_COLOR */
         let beforePaths = null, svgNow = null;
         if (bw.sel || bw.hl) {
           svgNow = staffDiv.querySelector('svg');
@@ -2539,7 +2593,7 @@ function renderStaff() {
         }
         try { bm.setContext(ctx).draw(); } catch (e) {}
         if (beforePaths && svgNow) {
-          const col = bw.hl ? '#e65100' : '#2f5d8a';
+          const col = bw.hl ? '#e65100' : SEL_COLOR;
           svgNow.querySelectorAll('path').forEach(p => {
             if (!beforePaths.has(p)) { p.style.fill = col; p.style.stroke = col; }
           });
@@ -2601,7 +2655,8 @@ function renderStaff() {
         avoice.addTickables(built.vfNotes);
         new VF.Formatter().joinVoices([avoice]).formatToStave([avoice], astave);
         avoice.draw(actx, astave);
-        const els = accompDiv.querySelectorAll('.vf-stavenote');
+        const els = [...accompDiv.querySelectorAll('.vf-stavenote')]
+          .filter(e => !(e.parentElement && e.parentElement.closest('.vf-stavenote')));
         built.pieces.forEach((pr, i) => {
           const el = els[accElOffset + i];
           pr.el = el || null;
@@ -2616,6 +2671,9 @@ function renderStaff() {
               else selectAccompRest(pr.mi, pr.start, pr.t);
             });
             el.addEventListener('dblclick', ev => { ev.preventDefault(); ev.stopPropagation(); editAccompChord(pr.mi); });
+            const accPicked = accSel && ((pr.idx !== null && accSel.idx === pr.idx)
+              || (pr.idx === null && accSel.rest && accSel.mi === pr.mi && accSel.start === pr.start));
+            if (accPicked) addSelPill(el);
           }
           accPiecesAll.push(pr);
         });
@@ -2716,7 +2774,7 @@ function renderStaff() {
       let nx = 30;
       try { nx = pr.note.getAbsoluteX() + 9; } catch (e) {}
       const d = document.createElement('div');
-      d.className = 'anno'; d.style.left = nx + 'px';
+      d.className = 'anno' + ((melSelShown(sg.flat) && !(S.graceSel && S.graceSel.flat === sg.flat)) ? ' anno-sel' : ''); d.style.left = nx + 'px';
       if (S.instrument === 'ocarina' && S.showFx) d.style.width = '104px';
       d.innerHTML = annoHTML(sg);
       under.appendChild(d);
@@ -2820,7 +2878,7 @@ function renderStaff() {
         pth.style.cursor = 'pointer';
         pth.setAttribute('data-slur', String(idx));
         pth.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectSlur(idx); });
-        if (S.slurSel === idx) { pth.style.fill = '#ff7043'; pth.style.stroke = '#ff7043'; }
+        if (S.slurSel === idx) { pth.style.fill = SEL_COLOR; pth.style.stroke = SEL_COLOR; }
       });
     };
     S.slurs.forEach((sl, idx) => {
@@ -2893,6 +2951,7 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
       let sn;
       if (sg.p === null) {
         sn = new VF.StaveNote({ keys: [pc.dur === 'w' ? 'd/5' : 'b/4'], duration: pc.dur + 'r', clef: 'treble' });
+        if (melSelShown(sg.flat)) sn.setStyle({ fillStyle: SEL_COLOR, strokeStyle: SEL_COLOR });
       } else {
         const sp = spellPitch(sg.p, effRef);
         sg.spellRef = effRef;
@@ -2907,7 +2966,7 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
         const playable = !!entryFor(sg.p);
         const graceOwned = S.graceSel && S.graceSel.flat === sg.flat;
         if (inTripHl(sg.flat)) sn.setStyle({ fillStyle: '#e65100', strokeStyle: '#e65100' });
-        else if (inSel(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: '#2f5d8a', strokeStyle: '#2f5d8a' });
+        else if (melSelShown(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: SEL_COLOR, strokeStyle: SEL_COLOR });
         else if (!playable) sn.setStyle({ fillStyle: '#c62828', strokeStyle: '#c62828' });
       }
       const srcNote = S.notes[sg.flat];
@@ -2924,7 +2983,7 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
                 try { gn.addModifier(new VF.Accidental(gsp.acc === 1 ? '#' : gsp.acc === -1 ? 'b' : 'n'), 0); } catch (e) {}
               }
               if (S.graceSel && S.graceSel.flat === sg.flat && S.graceSel.gi === gi) {
-                try { gn.setStyle({ fillStyle: '#8e24aa', strokeStyle: '#8e24aa' }); } catch (e) {}
+                try { gn.setStyle({ fillStyle: SEL_COLOR, strokeStyle: SEL_COLOR }); } catch (e) {}
               }
               graceMap.push({ flat: sg.flat, gi, gn });
               return gn;
@@ -2947,7 +3006,7 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
       if (beamable && inGrp) {
         if (beamRun.length && grp !== beamRunGroup) flushBeam();
         beamRun.push(sn); beamRunGroup = grp;
-        beamRunSel.push(inSel(sg.flat) && !(S.graceSel && S.graceSel.flat === sg.flat));
+        beamRunSel.push(melSelShown(sg.flat) && !(S.graceSel && S.graceSel.flat === sg.flat));
         beamRunHl.push(inTripHl(sg.flat));
       } else flushBeam();
       pos += pc.t;
@@ -2974,6 +3033,8 @@ function selRangeIdx() {
   return [Math.min(S.sel, b), Math.max(S.sel, b)];
 }
 function inSel(flat) { const r = selRangeIdx(); return !!r && flat >= r[0] && flat <= r[1]; }
+/* 伴奏音を選択中は、メロディ側の選択表示を消してどちらを選んでいるか紛れないようにする */
+function melSelShown(flat) { return inSel(flat) && !accSel; }
 /* 画面内で「見えていてよい帯」[上端, 下端] を返す。
    上端は上部固定中の編集クラスタの下端、下端は下固定中の鍵盤の上端を避ける */
 function visibleBand() {
@@ -3047,7 +3108,7 @@ function copySelection() {
   const r = selRangeIdx(); if (!r) return;
   clipNotes = S.notes.slice(r[0], r[1] + 1).map(n => {
     const o = { p: n.p, t: n.t };
-    if (n.tie) o.tie = true;
+    if (n.tie && n.p !== null) o.tie = true;
     if (n.grace && n.grace.length) o.grace = graceList(n.grace);
     if (n.ornament) o.ornament = n.ornament;
     if (n.dyn) o.dyn = n.dyn;
@@ -3056,6 +3117,7 @@ function copySelection() {
     if (n.fermata) o.fermata = true;
     return o;
   });
+  sanitizeTies(clipNotes); /* コピー範囲の外へ出るタイ・休符タイは持ち込まない */
 }
 function pasteSelection() {
   if (!clipNotes || !clipNotes.length) return;
@@ -3068,6 +3130,7 @@ function pasteSelection() {
   });
   adjustSlursInsert(at, ins.length);
   S.notes.splice(at, 0, ...ins);
+  sanitizeTies(); /* 貼り付け境界（前音→先頭、末尾→後音）の不正タイを外す */
   S.sel = at; S.selTo = at + ins.length - 1;
   S.graceSel = null; S.tieSel = null; S.mSel = null;
   renderAll();
@@ -3094,6 +3157,7 @@ function pastePitchesOnly() {
     dst.p = clipNotes[i].p;
     if (dst.p === null && dst.tie) delete dst.tie; /* 休符化したらタイは外す */
   }
+  sanitizeTies(); /* 音程が変わった先への／先からのタイも外す */
   S.sel = start; S.selTo = start + count - 1;
   S.graceSel = null; S.tieSel = null; S.mSel = null;
   renderAll();
@@ -3155,6 +3219,7 @@ function simplifyRange() {
       }
     }
     const o = { ...n, t: bestTotal };
+    if (n.p === null) delete o.tie;
     if (bestEnd > i) {
       merged += bestEnd - i;
       const last = S.notes[bestEnd];
@@ -3182,7 +3247,8 @@ function simplifyRange() {
   setStatus('単純化しました（' + merged + '音をまとめました）');
 }
 function toggleTie() {
-  const n = selNote(); if (!n || n.p === null) return;
+  const n = selNote(); if (!n) return;
+  if (n.p === null) { setStatus('休符にはタイを付けられません'); return; }
   /* 長い音符が自動分割されて内部に分解タイを持つ場合は、最初の境界で2つの音に分ける
      （MuseScore 等と同じく、付いたタイは消すと別々の音符になる） */
   const bounds = splitBoundaries(S.sel);
@@ -3255,7 +3321,7 @@ function paintDragSelection(lo, hi) {
     if (!cur.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, ''));
   });
   cur.forEach(f => {
-    if (!dragSelPainted.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, '#2f5d8a'));
+    if (!dragSelPainted.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, SEL_COLOR));
   });
   dragSelPainted = cur;
 }
@@ -4219,7 +4285,7 @@ function changeDurSmart(idx, targetT) {
     pushUndo();
     const repl = parts.map((t, i) => {
       const o = { p: n.p, t };
-      if (i === parts.length - 1 && n.tie) o.tie = true;
+      if (i === parts.length - 1 && n.tie && n.p !== null) o.tie = true;
       if (i === 0) {
         if (n.grace) o.grace = n.grace;
         if (n.ornament) o.ornament = n.ornament;
@@ -4252,6 +4318,7 @@ function changeDurSmart(idx, targetT) {
       S.notes.splice(idx + 1, removeCount);
     }
     n.t = targetT; /* 末尾で食う相手がいない分は総拍数が伸びる */
+    sanitizeTies(); /* 食われた音のタイ・休符自身のタイを残さない */
     S.sel = idx; S.selTo = null;
     renderAll();
     return;
@@ -5133,36 +5200,87 @@ function unsplitMeasure() {
 /* ================= チューナー（口笛・単音の推定） =================
    マイク入力を自己相関で解析し、単音の基本周波数を推定する。
    直近数フレームの中央値で平滑化し、音名・セントのずれ・五線の位置を表示する */
-let tuner = null;        /* {ctx, stream, an, buf, raf, hist, lastAt} */
+let tuner = null;        /* {ctx, stream, gain, an, buf, raf, hist, lastAt} */
 let tunerMidi = null;    /* 直近に推定した MIDI 番号（「楽譜に入れる」用） */
 let tunerShownMidi = null;
+let tunerSens = 12;      /* マイク入力の増幅率（感度スライダー） */
+let tunerAuto = true;    /* 感度の自動調整 */
+try {
+  const sv = parseFloat(localStorage.getItem('scoreapp.tunerSens'));
+  if (sv >= 1 && sv <= 50) tunerSens = sv;
+  tunerAuto = localStorage.getItem('scoreapp.tunerAuto') !== '0';
+} catch (e) {}
+function saveTunerPrefs() {
+  try {
+    localStorage.setItem('scoreapp.tunerSens', String(Math.round(tunerSens)));
+    localStorage.setItem('scoreapp.tunerAuto', tunerAuto ? '1' : '0');
+  } catch (e) {}
+}
+function syncTunerSensUI() {
+  const sl = $('tunerSens'), val = $('tunerSensVal'), au = $('tunerAuto');
+  if (sl) sl.value = String(Math.round(tunerSens));
+  if (val) val.textContent = '×' + Math.round(tunerSens);
+  if (au) au.checked = tunerAuto;
+}
+function setTunerSens(v, fromAuto) {
+  tunerSens = Math.max(1, Math.min(50, v));
+  if (tuner && tuner.gain) tuner.gain.gain.value = tunerSens;
+  syncTunerSensUI();
+  if (!fromAuto) saveTunerPrefs();
+}
+/* 自己相関による基本周波数推定。
+   以前は RMS<0.012 で棄却＋振幅0.2の絶対値トリムがあり、小さい音（振幅0.01程度）が
+   まったく拾えなかった。いまはDC除去→正規化自己相関で、振幅に依らず判定し、
+   ピークの信頼度（相関係数）で無音・雑音の誤検出を防ぐ */
 function autoCorrelate(buf, sampleRate) {
-  const SIZE = buf.length;
-  let rms = 0;
-  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
-  rms = Math.sqrt(rms / SIZE);
-  if (rms < 0.012) return -1;
-  let r1 = 0, r2 = SIZE - 1;
-  const thres = 0.2;
-  for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
-  for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
-  const b = buf.slice(r1, r2);
-  const N = b.length;
-  if (N < 16) return -1;
-  const c = new Float32Array(N);
-  for (let i = 0; i < N; i++) { let s = 0; for (let j = 0; j < N - i; j++) s += b[j] * b[j + i]; c[i] = s; }
-  let d = 0;
-  while (d < N - 1 && c[d] > c[d + 1]) d++;
-  let maxval = -1, maxpos = -1;
-  for (let i = d; i < N; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
-  if (maxpos <= 0) return -1;
-  let T0 = maxpos;
-  if (T0 > 0 && T0 < N - 1) {
+  const N = buf.length;
+  let mean = 0;
+  for (let i = 0; i < N; i++) mean += buf[i];
+  mean /= N;
+  let rms = 0, peak = 0;
+  for (let i = 0; i < N; i++) {
+    const v = buf[i] - mean;
+    rms += v * v;
+    if (Math.abs(v) > peak) peak = Math.abs(v);
+  }
+  rms = Math.sqrt(rms / N);
+  if (rms < 0.0025 || peak < 0.004) return -1;   /* ほぼ無音 */
+  const minLag = Math.max(2, Math.floor(sampleRate / 4000));  /* 4000Hzまで */
+  const maxLag = Math.min(N - 2, Math.ceil(sampleRate / 55)); /* 55Hzまで */
+  if (maxLag <= minLag) return -1;
+  const c = new Float32Array(maxLag + 2);
+  for (let lag = 0; lag <= maxLag + 1; lag++) {
+    let sum = 0;
+    const lim = N - lag;
+    for (let j = 0; j < lim; j++) sum += (buf[j] - mean) * (buf[j + lag] - mean);
+    c[lag] = sum / lim;   /* 重なり数で正規化（長い周期が不利にならない） */
+  }
+  if (!(c[0] > 0)) return -1;
+  /* 最初の谷を過ぎてからピークを探す（lag=0付近の自己相関を避ける） */
+  let d = minLag;
+  while (d < maxLag && c[d] > c[d + 1]) d++;
+  let bestLag = -1, bestVal = -Infinity;
+  for (let lag = d; lag <= maxLag; lag++) {
+    if (c[lag] > bestVal) { bestVal = c[lag]; bestLag = lag; }
+  }
+  if (bestLag < 0) return -1;
+  const conf = bestVal / c[0];
+  if (conf < 0.55) return -1;   /* 周期性が弱い＝単音ではない */
+  /* 倍周期（1オクターブ下）誤検出を避け、十分強い最初のピークを採る */
+  let chosen = bestLag;
+  for (let lag = Math.max(d, minLag); lag < bestLag; lag++) {
+    if (c[lag] >= c[lag - 1] && c[lag] >= c[lag + 1] && c[lag] / c[0] >= Math.max(0.55, conf * 0.92)) {
+      chosen = lag;
+      break;
+    }
+  }
+  let T0 = chosen;
+  if (T0 > 0 && T0 < c.length - 1) {
     const x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
     const a = (x1 + x3 - 2 * x2) / 2, bb = (x3 - x1) / 2;
     if (a) T0 = T0 - bb / (2 * a);
   }
-  return sampleRate / T0;
+  return (T0 > 0) ? sampleRate / T0 : -1;
 }
 async function toggleTuner() {
   if (tuner) { stopTuner(); return; }
@@ -5176,18 +5294,35 @@ async function toggleTuner() {
     const ctx = new AC();
     if (ctx.resume) { try { await ctx.resume(); } catch (e) {} }
     const src = ctx.createMediaStreamSource(stream);
+    /* マイク音量が小さい環境でも拾えるよう、Analyser の前に増幅を挟む */
+    const gain = ctx.createGain();
+    gain.gain.value = tunerSens;
     const an = ctx.createAnalyser();
-    an.fftSize = 2048;
-    src.connect(an);
-    tuner = { ctx, stream, an, buf: new Float32Array(an.fftSize), hist: [], lastAt: 0 };
+    an.fftSize = 4096;
+    src.connect(gain);
+    gain.connect(an);
+    tuner = { ctx, stream, gain, an, buf: new Float32Array(an.fftSize), hist: [], lastAt: 0, quietFrames: 0 };
+    syncTunerSensUI();
     $('tunerBtn').textContent = '停止';
+  syncTunerSensUI();
+  { const sl = $('tunerSens'); if (sl) sl.addEventListener('input', () => {
+      tunerAuto = false;   /* 手で動かしたら自動は切る */
+      setTunerSens(parseFloat(sl.value) || 1);
+    }); }
+  { const au = $('tunerAuto'); if (au) au.addEventListener('change', () => {
+      tunerAuto = au.checked; saveTunerPrefs(); syncTunerSensUI();
+    }); }
     $('tunerBody').style.display = '';
     $('tunerMsg').textContent = '聞き取り中…口笛を鳴らしてください';
     tunerLoop();
   } catch (e) {
     const msg = (e && e.name === 'NotAllowedError')
       ? 'マイクが許可されませんでした。ブラウザのアドレスバーのマイク設定で許可するか、ページをブラウザで直接開いてください（アプリ内ブラウザではマイクが使えないことがあります）'
-      : 'マイクを使えませんでした（ブラウザの許可が必要です）';
+      : (e && e.name === 'NotFoundError')
+        ? 'マイクが見つかりませんでした。マイクが接続されているか確認してください'
+        : (e && e.name === 'NotReadableError')
+          ? 'マイクを他のアプリが使用中かもしれません。他のアプリを閉じてからもう一度押してください'
+          : 'マイクを使えませんでした（ブラウザの許可が必要です）';
     $('tunerMsg').textContent = msg;
     setStatus(msg);
   }
@@ -5205,23 +5340,45 @@ function tunerLoop() {
   if (!tuner) return;
   tuner.raf = requestAnimationFrame(tunerLoop);   /* 先に次フレームを予約し、解析エラーでも止まらないようにする */
   const now = performance.now();
-  if (now - tuner.lastAt < 70) return;   /* 解析は約14回/秒に絞る（自己相関は重い） */
+  if (now - tuner.lastAt < 50) return;   /* 解析は約20回/秒 */
   tuner.lastAt = now;
   try {
     tuner.an.getFloatTimeDomainData(tuner.buf);
-    let rms = 0;
-    for (let i = 0; i < tuner.buf.length; i++) rms += tuner.buf[i] * tuner.buf[i];
+    let rms = 0, peak = 0;
+    for (let i = 0; i < tuner.buf.length; i++) {
+      rms += tuner.buf[i] * tuner.buf[i];
+      if (Math.abs(tuner.buf[i]) > peak) peak = Math.abs(tuner.buf[i]);
+    }
     rms = Math.sqrt(rms / tuner.buf.length);
+    /* レベルメーターは対数（dB）表示。小さい音でも目に見えて動く */
     const lv = $('tunerLevel');
-    if (lv) lv.style.width = Math.min(100, Math.round(rms * 300)) + '%';
+    if (lv) {
+      const db = 20 * Math.log10(Math.max(rms, 1e-6));
+      lv.style.width = Math.max(0, Math.min(100, Math.round((db + 60) / 60 * 100))) + '%';
+      lv.style.background = peak > 0.98 ? '#c94a3d' : rms > 0.25 ? '#d99a26' : '#4da35e';
+    }
     const st = $('tunerState');
-    if (rms < 0.008) { if (st) st.textContent = '音が届いていません'; return; }
-    if (st) st.textContent = '音は届いています';
+    /* 自動感度：増幅後のRMSが目標帯に入るよう、少しずつゲインを寄せる。
+       完全な無音（生入力がほぼ0）では上げ続けない */
+    if (tunerAuto) {
+      const rawRms = rms / Math.max(1, tunerSens);
+      if (rms > 0.45 && tunerSens > 1) setTunerSens(Math.max(1, tunerSens * 0.7), true);
+      else if (rms < 0.04 && rawRms > 0.0004 && tunerSens < 50) setTunerSens(Math.min(50, tunerSens * 1.5 + 0.5), true);
+    }
+    if (rms < 0.004) {
+      tuner.quietFrames = (tuner.quietFrames || 0) + 1;
+      if (st) st.textContent = tuner.quietFrames > 20
+        ? '音が届いていません（感度を上げる／マイクに近づけて）'
+        : '音が届いていません';
+      return;
+    }
+    tuner.quietFrames = 0;
     const f = autoCorrelate(tuner.buf, tuner.ctx.sampleRate);
     if (f > 50 && f < 6000) {
       tuner.hist.push(f);
-      if (tuner.hist.length > 7) tuner.hist.shift();
+      if (tuner.hist.length > 5) tuner.hist.shift();
       const sorted = tuner.hist.slice().sort((a, b) => a - b);
+      if (st) st.textContent = '検出中';
       try { updateTunerDisplay(sorted[Math.floor(sorted.length / 2)]); } catch (e) {}
     } else if (st) {
       st.textContent = '音は届いています（単音として判定中…）';
@@ -7262,6 +7419,7 @@ function measureTimeSpans() {
    装飾記号つきの音は ornamentTones で枠内に展開する。
    時刻は noteTimeMap（小節ごとの実効テンポ）で決める */
 function buildPlayTones(startIdx) {
+  sanitizeTies(); /* 描画を経ていないデータでも休符タイで音を伸ばさない */
   const tm = noteTimeMap();
   const tones = [], sched = [];
   let minAt = 0, lastTone = null;
@@ -8125,6 +8283,7 @@ function safeName() { return (S.title || '無題').replace(/[\/:*?"<>|\\]/g, '_'
 function applyImportedNotes(res, nameForTitle) {
   pushUndo();
   S.notes = res.notes;
+  sanitizeTies(); /* MIDI/MusicXML取り込みでも休符タイを持ち込まない */
   /* 音符列が丸ごと入れ替わるので、小節に紐づく付け物（コード・変更マーカー・
      反復記号・スラー）は旧曲の位置のまま残すと壊れる。全て落とす */
   S.chords = {}; S.mods = {}; S.repeats = {}; S.endings = {}; S.slurs = [];
@@ -8853,7 +9012,7 @@ function wireEvents() {
     ev.preventDefault(); ev.stopPropagation();
     const x0 = ev.clientX, y0 = ev.clientY;
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;z-index:9999;border:1.5px solid #2f5d8a;background:rgba(47,93,138,.14);pointer-events:none';
+    box.style.cssText = 'position:fixed;z-index:9999;border:2px solid ' + SEL_COLOR + ';background:rgba(255,193,7,.22);pointer-events:none';
     document.body.appendChild(box);
     document.body.style.cursor = 'crosshair';
     let lastKey = '';
@@ -8887,8 +9046,8 @@ function wireEvents() {
       });
       document.querySelectorAll('#staffWrap [data-tie], #staffWrap [data-slur]').forEach(pth => {
         const on = hitPaths.includes(pth);
-        pth.style.fill = on ? '#2f5d8a' : '';
-        pth.style.stroke = on ? '#2f5d8a' : '';
+        pth.style.fill = on ? SEL_COLOR : '';
+        pth.style.stroke = on ? SEL_COLOR : '';
       });
       if (!flats.length) return;
       const lo = Math.min(...flats), hi = Math.max(...flats);
