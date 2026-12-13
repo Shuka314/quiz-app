@@ -63,7 +63,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   .sticky-edit.collapsed #trSuggest,.sticky-edit.collapsed #trApply{display:none!important}
   .sticky-edit.collapsed>*:not(#rangeStatusLine){display:none!important}
   /* 編集クラスタ内のボタンは一回り小さくし、高さ・角丸・フォントを統一する */
-  .sticky-edit button{font-size:12px;height:30px;padding:0 9px;border-radius:7px;
+  .sticky-edit button{font-size:12px;height:30px;padding:0 8px;border-radius:7px;
     display:inline-flex;align-items:center;justify-content:center;gap:4px;vertical-align:middle}
   .sticky-edit .notebtn{width:30px;padding:2px 0 0}
   .sticky-edit .ornbtn{padding:0 4px;min-width:30px}
@@ -78,15 +78,24 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   #rangeBar{display:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;
     height:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px}
   /* 文脈行：単音/未選択=編集パレット、範囲=範囲バー、装飾音/入力=ヒント。どれも同じ高さで入れ替わる */
-  #contextRow{height:88px;margin-top:5px}
+  #contextRow{height:108px;margin-top:5px}
   #contextRow>.palette{margin-top:0;height:100%;box-sizing:border-box}
-  #editPalette{flex-direction:column;align-items:stretch;justify-content:center;gap:6px;overflow:visible}
-  #editPalette .pal-sep{display:none}
-  #editPalette .pal-group{overflow-x:auto;scrollbar-width:none}
-  #editPalette .pal-group::-webkit-scrollbar{display:none}
-  #editPalette .pal-group>*{flex:0 0 auto}
-  #rangeBar{flex-direction:column;align-items:stretch;justify-content:center;gap:6px;overflow:visible}
-  .ctx-row{display:flex;gap:4px 8px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #editPalette{flex-direction:column;align-items:stretch;justify-content:center;gap:4px;overflow:visible}
+  #rangeBar{flex-direction:column;align-items:stretch;justify-content:center;gap:4px;overflow:visible}
+  /* 編集エリアの機能グループ：枠＋左上の小ラベルで「何の集まりか」が一目で分かる。
+     ラベルは枠線に重ねるので、行の高さはグループ枠で固定され状態で変わらない */
+  .pal-row{display:flex;gap:8px;align-items:stretch;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;padding-top:7px}
+  .pal-row::-webkit-scrollbar{display:none}
+  .pal-row>*{flex:0 0 auto}
+  .grp{position:relative;display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap;
+    border:1px solid var(--line);border-radius:8px;padding:5px 6px 3px}
+  .grp-label{position:absolute;top:-7px;left:8px;font-size:10px;line-height:1.5;padding:0 4px;
+    color:var(--sub);background:var(--panel2);border-radius:3px;letter-spacing:.06em;white-space:nowrap}
+  #notePalette{padding-top:11px}
+  #notePalette .grp-label{background:var(--panel2)}
+  .ctx-row{display:flex;gap:8px;align-items:stretch;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:none;padding-top:7px}
   .ctx-row::-webkit-scrollbar{display:none}
   .ctx-row>*{flex:0 0 auto}
   #contextHint{display:none;align-items:center;height:100%;box-sizing:border-box;color:var(--sub);
@@ -95,7 +104,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   #rangeBar::-webkit-scrollbar{display:none}
   #rangeBar>*{flex:0 0 auto}
   #rangeInfoText{font-size:12.5px;font-weight:600;color:var(--ink);min-width:14em}
-  #rangeBar .hint{font-size:11px;padding:1px 8px;line-height:1.6;color:var(--sub)}
+  #rangeBar .hint{font-size:11px;padding:1px 8px;line-height:1.6;color:var(--sub);align-self:center;white-space:nowrap}
   /* 五線譜カードの見出し行と「表示」グループ */
   .card-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:9px}
   .card-head h2{border-bottom:none;padding-bottom:0;margin:0}
@@ -558,7 +567,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
     <div class="sticky-edit" id="stickyEdit">
       <div id="rangeStatusLine"><button id="editCollapseBtn" title="音符編集ツールバーを畳む／開く">▴ 畳む</button><span id="editBarLabel">音符編集</span><span id="trSuggest" class="chip" style="display:none"></span><button id="trApply" style="display:none">提案を適用</button><span id="semiSuggest" class="chip" style="display:none"></span><button id="semiApply" style="display:none">半音最少の調へ移調</button></div>
     <div class="palette" id="notePalette">
-      <div class="pal-group" id="durRow">
+      <div class="pal-group grp" id="durRow"><span class="grp-label">音価</span>
         <button class="notebtn" data-dur="192" title="全音符"><svg viewBox="0 0 24 34" aria-hidden="true"><ellipse cx="12" cy="27" rx="6.2" ry="4.3" transform="rotate(-16 12 27)" fill="none" stroke="currentColor" stroke-width="2.4"/><ellipse cx="12" cy="27" rx="2.8" ry="1.7" transform="rotate(-16 12 27)" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
         <button class="notebtn" data-dur="96" title="2分音符"><svg viewBox="0 0 24 34" aria-hidden="true"><ellipse cx="10" cy="27" rx="5.3" ry="3.7" transform="rotate(-16 10 27)" fill="none" stroke="currentColor" stroke-width="2.2"/><line x1="14.9" y1="26" x2="14.9" y2="5" stroke="currentColor" stroke-width="1.7"/></svg></button>
         <button class="notebtn" data-dur="48" title="4分音符"><svg viewBox="0 0 24 34" aria-hidden="true"><ellipse cx="10" cy="27" rx="5.3" ry="3.7" transform="rotate(-16 10 27)" fill="currentColor"/><line x1="14.9" y1="26" x2="14.9" y2="5" stroke="currentColor" stroke-width="1.7"/></svg></button>
@@ -568,8 +577,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <button id="dotBtn" title="付点">付点</button>
         <button id="tupBtn" title="三連符">三連符</button>
       </div>
-      <span class="tb-sep"></span>
-      <div class="pal-group">
+      <div class="pal-group grp"><span class="grp-label">付け物</span>
         <button id="graceAddBtn" title="装飾音（前打音）を追加"><svg viewBox="0 0 24 34" aria-hidden="true"><ellipse cx="9" cy="28" rx="4.6" ry="3.2" transform="rotate(-16 9 28)" fill="currentColor"/><line x1="13.3" y1="27" x2="13.3" y2="8" stroke="currentColor" stroke-width="1.6"/><path d="M13.3 8 C17 9 18 11.8 16.2 15 C17.3 12.2 16.4 10.4 13.3 11.6 Z" fill="currentColor"/><line x1="7" y1="31" x2="17" y2="5" stroke="currentColor" stroke-width="1.5"/></svg>装飾音</button>
         <button class="ornbtn" data-orn="trill" title="トリル">tr</button>
         <button class="ornbtn" data-orn="mordent" title="モルデント"><svg viewBox="0 0 26 20" aria-hidden="true"><polyline points="2,13 7,5 12,13 17,5 22,13" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="2" x2="12" y2="17" stroke="currentColor" stroke-width="2"/></svg></button>
@@ -581,87 +589,102 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
     </div>
     <div id="contextRow">
     <div class="palette" id="editPalette">
-      <div class="pal-group" id="measureGroup">
+      <div class="pal-row">
+      <div class="pal-group grp" id="measureGroup"><span class="grp-label">小節</span>
         <button id="measureModeBtn" title="小節選択モード：ONのときだけ、五線譜の余白クリックで小節を選択できます">小節選択</button>
-        <button id="insMeasureBtn" title="選択中の小節の前に空の小節を挿入（Insert）">＋ 前に挿入</button>
-        <button id="insMeasureAfterBtn" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
-        <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
+        <button id="insMeasureBtn" title="選択中の小節の前に空の小節を挿入（Insert）">前に挿入</button>
+        <button id="insMeasureAfterBtn" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">後に挿入</button>
+        <button id="delMeasureBtn" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">削除</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">拍子・調</span>
         <button id="modChangeBtn" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
         <button id="fracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます">拍子…</button>
         <button id="meterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">反復</span>
         <button id="repStartBtn" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
         <button id="repEndBtn" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
-        <button id="end1Btn" title="選択した小節を1番括弧にする／外す（1回目だけ再生して、反復終了で戻る）">1番括弧</button>
-        <button id="end2Btn" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ）">2番括弧</button>
+        <button id="end1Btn" title="選択した小節を1番括弧にする／外す（1回目だけ再生して、反復終了で戻る）">1番</button>
+        <button id="end2Btn" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ）">2番</button>
       </div>
-      <span class="tb-sep pal-sep"></span>
-      <div class="pal-group" id="noteOpsGroup">
+      </div>
+      <div class="pal-row">
+      <div class="pal-group grp"><span class="grp-label">表現</span>
         <button id="tieBtn" title="タイ：次の同じ高さの音と結ぶ／解除（T）">タイ</button>
-        <span class="pal-group" id="dynGroup">
-          <button class="ornbtn dynbtn" data-dyn="p" title="強弱：ピアノ（弱く）。もう一度押すと外す">p</button>
-          <button class="ornbtn dynbtn" data-dyn="mp" title="強弱：メゾピアノ。もう一度押すと外す">mp</button>
-          <button class="ornbtn dynbtn" data-dyn="mf" title="強弱：メゾフォルテ。もう一度押すと外す">mf</button>
-          <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。もう一度押すと外す">f</button>
-        </span>
-        <span class="pal-group" id="exprGroup">
-          <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）。その音からだんだんテンポを落とす（範囲・強さは選択後に下のバーで調整可）。もう一度押すと外す">rit.</button>
-          <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）。その音からだんだんテンポを上げる（範囲・強さは選択後に下のバーで調整可）。もう一度押すと外す">accel.</button>
-          <button class="ornbtn" data-expr="a tempo" title="a tempo（元の速さに戻る）。もう一度押すと外す">a tempo</button>
-          <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）。だんだん音量を上げる（範囲は選択後に下のバーで調整可）。もう一度押すと外す">cresc.</button>
-          <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）。だんだん音量を下げる（範囲は選択後に下のバーで調整可）。もう一度押すと外す">dim.</button>
-        </span>
-        <button id="toRestBtn">休符にする</button>
-        <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音を追加</button>
+        <button class="ornbtn dynbtn" data-dyn="p" title="強弱：ピアノ（弱く）。もう一度押すと外す">p</button>
+        <button class="ornbtn dynbtn" data-dyn="mp" title="強弱：メゾピアノ。もう一度押すと外す">mp</button>
+        <button class="ornbtn dynbtn" data-dyn="mf" title="強弱：メゾフォルテ。もう一度押すと外す">mf</button>
+        <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。もう一度押すと外す">f</button>
+        <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）。その音からだんだんテンポを落とす（範囲・強さは選択後に下のバーで調整可）。もう一度押すと外す">rit.</button>
+        <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）。その音からだんだんテンポを上げる（範囲・強さは選択後に下のバーで調整可）。もう一度押すと外す">accel.</button>
+        <button class="ornbtn" data-expr="a tempo" title="a tempo（元の速さに戻る）。もう一度押すと外す">a tempo</button>
+        <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）。だんだん音量を上げる（範囲は選択後に下のバーで調整可）。もう一度押すと外す">cresc.</button>
+        <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）。だんだん音量を下げる（範囲は選択後に下のバーで調整可）。もう一度押すと外す">dim.</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">区切り</span>
+        <button id="barlineBtn" title="選択中の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから</button>
+        <button id="splitBtn" title="選択中の音の位置で小節を区切り、その小節を短くする（休符で埋めない）。先頭の小節では弱起小節になる">区切る</button>
+        <button id="unsplitBtn" title="小節の先頭の音を選んで押すと、その手前の区切り（短い小節／弱起）を消す">区切り解除</button>
+      </div>
+      <div class="pal-group grp" id="noteOpsGroup"><span class="grp-label">編集</span>
+        <button title="選択中の音を休符にする／休符を音符に戻す（R）" id="toRestBtn">休符にする</button>
+        <button id="addAfterBtn" title="音価を選ぶポップアップを開き、選択中の音の直前に音を挿入（未選択なら末尾に追加）">＋ 音</button>
         <button id="selectAllBtn" title="全ての音を選択（Ctrl+A）。範囲選択の操作（コピー／休符化／削除など）がそのまま使えます">全選択</button>
-        <button id="barlineBtn" title="選択中の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
-        <button id="splitBtn" title="選択中の音の位置で小節を区切り、その小節を短くする（休符で埋めない）。先頭の小節では弱起小節になる">ここで区切る</button>
         <button id="simplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる">単純化</button>
-        <button id="unsplitBtn" title="小節の先頭の音を選んで押すと、その手前の区切り（短い小節／弱起）を消す">区切りを消す</button>
-        <button id="delBtn" class="danger">削除</button>
+        <button title="選択中の音を削除する（Delete）" id="delBtn" class="danger">削除</button>
+      </div>
       </div>
     </div>
     <div id="rangeBar">
       <div class="ctx-row">
-      <button id="rangeCopyBtn" title="選択範囲をコピー（Ctrl+C）">コピー</button>
-      <button id="rangePasteBtn" title="コピーした音を選択位置に貼り付け（Ctrl+V）">ペースト</button>
-      <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程だけ貼る</button>
-      <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
-      <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
-      <button id="rangeSimplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる（小節・拍の区切りをまたぐものは残す）">単純化</button>
-      <button id="rangeMeterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
-      <button id="rangeFracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます（音価は変えません）">拍子…</button>
-      <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
-      <span class="pal-group">
+      <div class="pal-group grp"><span class="grp-label">小節</span>
+        <button id="measureModeBtn2" title="小節選択モード：ONのときだけ、五線譜の余白クリックで小節を選択できます">小節選択</button>
+        <button id="insMeasureBtn2" title="選択中の小節の前に空の小節を挿入（Insert）">前に挿入</button>
+        <button id="insMeasureAfterBtn2" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">後に挿入</button>
+        <button id="delMeasureBtn2" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">削除</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">拍子・調</span>
+        <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
+        <button id="rangeFracBtn" title="選択中の小節（複数選択可）の長さを、何分の何かで選びます（音価は変えません）">拍子…</button>
+        <button id="rangeMeterConvBtn" title="拍子の読み替え変換（曲全体／選択範囲、倍率も選べる）">拍子変換…</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">反復</span>
+        <button id="repStartBtn2" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
+        <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
+        <button id="end1Btn2" title="選択した小節を1番括弧にする／外す（1回目だけ再生して、反復終了で戻る）">1番</button>
+        <button id="end2Btn2" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ）">2番</button>
+      </div>
+      </div>
+      <div class="ctx-row">
+      <div class="pal-group grp"><span class="grp-label">表現</span>
         <button id="tieBtn2" title="タイ：範囲の先頭の音と次の同じ高さの音を結ぶ／解除（T）">タイ</button>
         <button class="ornbtn dynbtn" data-dyn="p" title="強弱：ピアノ（弱く）。範囲の先頭の音に付く。もう一度押すと外す">p</button>
         <button class="ornbtn dynbtn" data-dyn="mp" title="強弱：メゾピアノ。範囲の先頭の音に付く。もう一度押すと外す">mp</button>
         <button class="ornbtn dynbtn" data-dyn="mf" title="強弱：メゾフォルテ。範囲の先頭の音に付く。もう一度押すと外す">mf</button>
         <button class="ornbtn dynbtn" data-dyn="f" title="強弱：フォルテ（強く）。範囲の先頭の音に付く。もう一度押すと外す">f</button>
-      </span>
-      <button id="addAfterBtn2" title="音価を選ぶポップアップを開き、選択範囲の先頭の直前に音を挿入">＋ 音を追加</button>
-      <button id="selectAllBtn2" title="全ての音を選択（Ctrl+A）">全選択</button>
-      </div>
-      <div class="ctx-row">
-      <button id="modChangeBtn2" title="選択中の小節から、転調・拍子変更・テンポ変更を設定します">ここから変更</button>
-      <button id="repStartBtn2" title="対象の小節に反復開始（|:）を付ける／外す">|: 反復</button>
-      <button id="repEndBtn2" title="対象の小節に反復終了（:|）を付ける／外す">反復 :|</button>
-      <button id="end1Btn2" title="選択した小節を1番括弧にする／外す（1回目だけ再生して、反復終了で戻る）">1番括弧</button>
-      <button id="end2Btn2" title="選択した小節を2番括弧にする／外す（2回目は1番括弧を飛ばしてここへ飛ぶ）">2番括弧</button>
-      <button id="splitBtn2" title="範囲の先頭の音の位置で小節を区切り、その小節を短くする（休符で埋めない）">ここで区切る</button>
-      <span class="pal-group">
         <button class="ornbtn" data-expr="rit." title="rit.（だんだん遅く）を選択範囲全体にかける">rit.</button>
         <button class="ornbtn" data-expr="accel." title="accel.（だんだん速く）を選択範囲全体にかける">accel.</button>
         <button class="ornbtn" data-expr="a tempo" title="a tempo（元の速さに戻る）">a tempo</button>
         <button class="ornbtn" data-dynexpr="cresc." title="cresc.（だんだん強く）を選択範囲全体にかける">cresc.</button>
         <button class="ornbtn" data-dynexpr="dim." title="dim.（だんだん弱く）を選択範囲全体にかける">dim.</button>
-      </span>
-      <button id="measureModeBtn2" title="小節選択モード：ONのときだけ、五線譜の余白クリックで小節を選択できます">小節選択</button>
-      <button id="insMeasureBtn2" title="選択中の小節の前に空の小節を挿入（Insert）">＋ 前に挿入</button>
-      <button id="insMeasureAfterBtn2" title="選択中の小節の後に空の小節を挿入（Shift+Insert）">＋ 後に挿入</button>
-      <button id="delMeasureBtn2" class="danger" title="選択中の小節を丸ごと削除（Ctrl+Delete）">小節を削除</button>
-      <button id="barlineBtn2" title="範囲の先頭の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから小節</button>
-      <button id="unsplitBtn2" title="範囲の先頭が小節の先頭なら、その手前の区切り（短い小節／弱起）を消す">区切りを消す</button>
-      <span class="chip hint">移調は <kbd>↑</kbd><kbd>↓</kbd>（半音）／<kbd>Ctrl</kbd>+<kbd>↑</kbd><kbd>↓</kbd>（オクターブ）</span>
+        <button id="rangeSlurBtn" title="選択範囲の音にスラーを付ける（同じ範囲でもう一度押すと外す）。スラーはクリックで選んで Delete で外せます">スラー</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">区切り</span>
+        <button id="barlineBtn2" title="範囲の先頭の音を次の小節の先頭にする（直前に休符を入れて、後ろをずらす）">ここから</button>
+        <button id="splitBtn2" title="範囲の先頭の音の位置で小節を区切り、その小節を短くする（休符で埋めない）">区切る</button>
+        <button id="unsplitBtn2" title="範囲の先頭が小節の先頭なら、その手前の区切り（短い小節／弱起）を消す">区切り解除</button>
+      </div>
+      <div class="pal-group grp"><span class="grp-label">編集</span>
+        <button id="rangeCopyBtn" title="選択範囲をコピー（Ctrl+C）">コピー</button>
+        <button id="rangePasteBtn" title="コピーした音を選択位置に貼り付け（Ctrl+V）">ペースト</button>
+        <button id="rangePastePitchBtn" title="コピーした音の音程だけを、選択位置から既にある音に移す（長さ・数は変えない）（Ctrl+Shift+V）">音程貼る</button>
+        <button id="rangeRestBtn" title="選択範囲を全部休符にする">休符化</button>
+        <button id="addAfterBtn2" title="音価を選ぶポップアップを開き、選択範囲の先頭の直前に音を挿入">＋ 音</button>
+        <button id="selectAllBtn2" title="全ての音を選択（Ctrl+A）">全選択</button>
+        <button id="rangeSimplifyBtn" title="選択範囲を単純に書き直す：タイで結ばれた同音を1つの音符に、連続する休符を大きな休符にまとめる（小節・拍の区切りをまたぐものは残す）">単純化</button>
+        <button id="rangeDelBtn" class="danger" title="選択範囲の音を削除する">削除</button>
+      </div>
+      <span class="chip hint">移調 <kbd>↑</kbd><kbd>↓</kbd>（半音）</span>
       </div>
     </div>
     <div id="contextHint"></div>
@@ -934,8 +957,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>フェルマータ</td><td>パレットのフェルマータボタンで音に付け外し。五線の上に記号が出て、再生ではその音が約1.7倍に延び、後ろの音もその分ずれます</td></tr>
         <tr><td>強弱記号</td><td>音を選んで編集バーの p／mp／mf／f を押すと、その音に強弱記号が付き、五線の下に表示されます。再生の音量はその音から次の強弱記号まで変わります。もう一度押すと外れます</td></tr>
         <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
-        <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです<br>1番括弧／2番括弧：終わりの小節を選んで「1番括弧」、続く小節を選んで「2番括弧」を押すと、五線の上に括弧が付きます。1番括弧の最後の小節に「反復 :|」を付けるのが通常の書き方です。再生では1回目に1番括弧を通って反復開始へ戻り、2回目は1番括弧を飛ばして2番括弧へ進みます。もう一度押すと外れます</td></tr>
-        <tr><td>小節の区切り</td><td>音を選んで「ここで区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切りを消す」を押します</td></tr>
+        <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです<br>1番括弧／2番括弧：終わりの小節を選んで反復グループの「1番」、続く小節を選んで「2番」を押すと、五線の上に括弧が付きます。1番括弧の最後の小節に「反復 :|」を付けるのが通常の書き方です。再生では1回目に1番括弧を通って反復開始へ戻り、2回目は1番括弧を飛ばして2番括弧へ進みます。もう一度押すと外れます</td></tr>
+        <tr><td>小節の区切り</td><td>音を選んで区切りグループの「区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切り解除」を押します</td></tr>
         <tr><td>チューナー</td><td>サイドの「チューナー（口笛）」で「聞き取り開始」を押すと、マイクで単音を聞き取り、音名・周波数・セントのずれと、五線上の位置を表示します。口笛や楽器の単音向けです（和音や歌声の混ざった音では推定がぶれることがあります）。「この音を楽譜に入れる」で、その音を曲の末尾に追加できます</td></tr>
         <tr><td>ページ分け</td><td>五線譜の上の「表示」グループの「1ページ」で、シート1枚に入れる段数を選べます（自動＝全部を1枚／2〜10段＝段数ごとに次のシートへ）。印刷するとシートがそのままページになります</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
@@ -954,7 +977,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>音価変更（分割／吸収）</td><td>音価パレットで音を短くすると、元の長さを新しい音価の同音程の音で分割して埋めるので、後ろの音はズレません（例：16分→32分で32分が2つできます）。長くすると、同じ小節内の後ろの休符・同音程の音を吸収して伸びます（異音程の音の手前で止まります。その場合は理由がパレット下の行に表示されます）</td></tr>
         <tr><td>連桁（ビーム）</td><td>連続する8分・16分・32分音符は、拍のまとまりごとに連桁でつないで表示します（6/8では付点4分ごと）。休符や三連符で区切られます</td></tr>
         <tr><td>1行の小節数</td><td>五線譜の上の「表示」グループの「1行」で、1段に入れる小節数を選べます（自動＝幅に合わせて詰める／2〜8小節＝固定。弱起小節も1小節として数えます）。ズームしてもその行割りは変わりません</td></tr>
-        <tr><td>編集バー</td><td>五線譜の上の編集バーは、選択状態に合わせて表示が切り替わります。音符を選択中はその音への操作、範囲を選択中は範囲用の操作（コピー／ペースト／音程だけ貼る／休符化／削除）、装飾音を選択中は装飾音用の表示になります。音価パレットはどの状態でも使えます</td></tr>
+        <tr><td>編集バー</td><td>五線譜の上の編集バーは、選択状態に合わせて表示が切り替わります。音符を選択中はその音への操作、範囲を選択中は範囲用の操作（コピー／ペースト／音程貼る／休符化／削除）、装飾音を選択中は装飾音用の表示になります。音価パレットはどの状態でも使えます</td></tr>
         <tr><td>範囲選択中の移調</td><td>範囲の音程移動はキー操作です：<kbd>↑</kbd><kbd>↓</kbd>で半音、<kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>でオクターブ（装飾音も主音に付いて動きます）</td></tr>
         <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
@@ -972,7 +995,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>範囲選択中 <kbd>↑</kbd><kbd>↓</kbd></td><td>選択範囲を半音 移調</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>選択範囲をオクターブ移調</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>選択した音をコピー／貼り付け（ドラッグで選んだ範囲にも使えます。範囲選択中は編集バーのボタンでも操作できます）</td></tr>
-        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>音程だけ貼り付け（コピーした音の高さだけを、選択位置から既にある音に移します。音の長さ・数は変わらず、リズムはそのまま。コピー側が休符の場所は休符になります。範囲選択中は編集バーの「音程だけ貼る」ボタンでも操作できます）</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>音程だけ貼り付け（コピーした音の高さだけを、選択位置から既にある音に移します。音の長さ・数は変わらず、リズムはそのまま。コピー側が休符の場所は休符になります。範囲選択中は編集バーの「音程貼る」ボタンでも操作できます）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>全ての音を選択（未選択のときは編集バーの「全選択」ボタンでも選べます）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>・<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>進む（リドゥ）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+ホイール</td><td>五線譜のズーム（ツールバーのスライダーでも変更可）</td></tr>
@@ -7229,7 +7252,9 @@ function measureTimeSpans() {
   });
   return spans;
 }
-/* 再生スケジュールの組み立て（純粋計算）：startIdx 以降の音だけを鳴らす。
+/* 再生スケジュールの組み立て（純粋計算）：反復・1番/2番括弧を展開した再生順のうち、
+   startIdx の音が最初に現れる箇所から先だけを鳴らす（2番括弧の中・後ろからでも、
+   反復の途中からでも、その位置から自然に始まる）。
    装飾音は主音の開始時刻から逆算して直前に後ろ詰めで置く。前の音は本来の
    長さのまま一切短縮しない（前の音のリリースと重なってよい）。装飾音の
    音量は主音より少し小さく（g: 0.8）。装飾音の長さは各装飾音の音価（ticks）
@@ -7240,14 +7265,9 @@ function buildPlayTones(startIdx) {
   const tm = noteTimeMap();
   const tones = [], sched = [];
   let minAt = 0, lastTone = null;
-  const baseBeat = (startIdx > 0 && startIdx < S.notes.length) ? tm.startSec[startIdx] : 0;
-  let beat = tm.totalSec;
   /* 強弱記号：その音から次の強弱記号まで音量倍率が続く（prevailing）。
-     途中から再生するときは、開始位置より前の最後の強弱を引き継ぐ */
+     全音符を組んでから開始位置で切り取るので、途中開始でも前の強弱を引き継げる */
   let curDyn = 1;
-  for (let j = 0; j < startIdx && j < S.notes.length; j++) {
-    if (S.notes[j].dyn && DYN_GAIN[S.notes[j].dyn]) curDyn = DYN_GAIN[S.notes[j].dyn];
-  }
   /* cresc./dim.：拍位置→音量倍率（cresc. は約1.6倍へ、dim. は約0.55倍へ。次の強弱記号で解除） */
   const dynRampAt = (() => {
     const segs = [];
@@ -7272,13 +7292,12 @@ function buildPlayTones(startIdx) {
   const beatOf = [];
   { let b = 0; S.notes.forEach(n => { beatOf.push(b); b += n.t / TPB; }); }
   S.notes.forEach((n, i) => {
-    if (i < startIdx) return;
     if (n.dyn && DYN_GAIN[n.dyn]) curDyn = DYN_GAIN[n.dyn];
     const gainNow = curDyn * dynRampAt(beatOf[i]);
     const at = tm.startSec[i], dur = tm.durSec[i], spb = tm.spbOf[i];
-    if (n.p === null) { lastTone = null; sched.push({ i, start: at, dur }); return; }
+    if (n.p === null) { lastTone = null; sched.push({ i, start: at, dur, g: gainNow }); return; }
     const tied = i > 0 && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && lastTone && lastTone.p === n.p;
-    if (tied) { lastTone.dur += dur; sched.push({ i, start: at, dur }); return; }
+    if (tied) { lastTone.dur += dur; sched.push({ i, start: at, dur, g: gainNow }); return; }
     const tone = { p: n.p, at, dur };
     if (n.grace && n.grace.length) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
@@ -7289,87 +7308,96 @@ function buildPlayTones(startIdx) {
     }
     ornamentTones(n, at, dur, spb).forEach(t => { t.g = gainNow; tones.push(t); });
     lastTone = tone;
-    sched.push({ i, start: at, dur });
+    sched.push({ i, start: at, dur, g: gainNow });
   });
-  /* 伴奏トーンを追加（総時間 totalBeat は変えない）。開始位置より前の小節は入れない */
-  pushAccompanimentTones(tones, baseBeat);
-  /* 反復記号：反復区間 [rs, re) に入るトーンを、区間の長さ分ずらした複製でもう1周分追加し、
-     区間より後ろのトーンはその分後ろへずらす。ハイライト用の sched も同じ変換をする。
-     時刻はまだ曲頭基準（この後の baseBeat の詰めは全体に一様にかかる） */
+  /* 伴奏トーンを追加（総時間 totalBeat は変えない）。開始位置の切り取りは後段で一括する */
+  pushAccompanimentTones(tones, 0);
+  /* 反復・1番/2番括弧の展開と、開始位置の切り取り。
+     再生順は小節範囲の列（intervals）で表し、トーン／スケジュールをその順に
+     並べ替えた「展開タイムライン」を作る（本体小節は2回現れるので複製される）。
+     そのうえで startIdx の音が展開順で最初に現れる時刻から先だけを残し、
+     そこを 0 に詰める。2番括弧の中・後ろから始めればそのまま曲末まで、
+     反復の途中から始めれば1回目の残り→2回目（本体は頭から）→2番括弧、になる。
+     どの区間にも入らない音（括弧の間の飛ばされる小節など）は鳴らさない。
+     装飾音は主音の時刻で区間を判定する（主音の直前に置かれるため） */
+  const spans = measureTimeSpans();
+  const nMeas = spans.length;
   const vp = voltaPlan();
-  if (vp) {
-    /* 1番括弧／2番括弧：小節範囲の列の順にトーン／スケジュールを並べ替える。
-       本体小節は1回目と2回目の両方に現れるので、その分複製される。
-       どの区間にも入らないトーン（括弧の間の飛ばされる小節など）は鳴らさない。
-       装飾音は主音の時刻で区間を判定する（主音の直前に置かれるため） */
-    const spans = measureTimeSpans();
-    let outStart = 0;
-    const segs = vp.intervals.map(iv => {
-      const s = spans[iv[0]].start, e = spans[iv[1]].end;
-      const seg = { s, e, out: outStart };
-      outStart += e - s;
-      return seg;
-    });
-    const nt = [];
-    tones.forEach(t => {
-      const key = t.grace ? t.at + t.dur : t.at;
-      segs.forEach(sg => {
-        if (key >= sg.s - 1e-9 && key < sg.e - 1e-9) nt.push(Object.assign({}, t, { at: t.at - sg.s + sg.out }));
-      });
-    });
-    tones.length = 0;
-    nt.forEach(t => tones.push(t));
-    const ns = [];
-    sched.forEach(s => {
-      segs.forEach(sg => {
-        if (s.start >= sg.s - 1e-9 && s.start < sg.e - 1e-9) ns.push({ i: s.i, start: s.start - sg.s + sg.out, dur: s.dur });
-      });
-    });
-    sched.length = 0;
-    ns.forEach(s => sched.push(s));
-    tones.sort((a, b) => a.at - b.at);
-    sched.sort((a, b) => a.start - b.start);
-    beat = outStart;
-    minAt = tones.reduce((m, t) => Math.min(m, t.at), minAt);
-  }
   const rr = vp ? null : repeatRegion();
-  if (rr) {
-    const spans = measureTimeSpans();
-    if (spans[rr.startMi] && spans[rr.endMi]) {
-      const rs = spans[rr.startMi].start, re = spans[rr.endMi].end, rd = re - rs;
-      if (rd > 0) {
-        const inR = t => t >= rs - 1e-9 && t < re - 1e-9;
-        const nt = [];
-        tones.forEach(t => {
-          nt.push(t);
-          if (inR(t.at)) nt.push(Object.assign({}, t, { at: t.at + rd }));
-          else if (t.at >= re - 1e-9) t.at += rd;
-        });
-        tones.length = 0;
-        nt.forEach(t => tones.push(t));
-        const ns = [];
-        sched.forEach(s => {
-          ns.push(s);
-          if (inR(s.start)) ns.push({ i: s.i, start: s.start + rd, dur: s.dur });
-          else if (s.start >= re - 1e-9) s.start += rd;
-        });
-        sched.length = 0;
-        ns.forEach(s => sched.push(s));
-        /* 再生スケジューラは tones / sched を時刻順にポインタでなめるので、複製後は並べ直す */
-        tones.sort((a, b) => a.at - b.at);
-        sched.sort((a, b) => a.start - b.start);
-        beat += rd;
-        minAt = tones.reduce((m, t) => Math.min(m, t.at), minAt);
+  let intervals;
+  if (vp) intervals = vp.intervals;
+  else if (rr && spans[rr.startMi] && spans[rr.endMi] && spans[rr.endMi].end > spans[rr.startMi].start)
+    intervals = [[0, rr.endMi], [rr.startMi, rr.endMi], [rr.endMi + 1, nMeas - 1]];
+  else intervals = [[0, nMeas - 1]];
+  intervals = intervals.filter(iv => iv[0] <= iv[1] && spans[iv[0]] && spans[iv[1]]);
+  let outStart = 0;
+  const segs = intervals.map(iv => {
+    const s = spans[iv[0]].start, e = spans[iv[1]].end;
+    const seg = { s, e, out: outStart };
+    outStart += Math.max(0, e - s);
+    return seg;
+  });
+  const outTotal = outStart;
+  const nt = [];
+  tones.forEach(t => {
+    const key = t.grace ? t.at + t.dur : t.at;
+    segs.forEach(sg => {
+      if (key >= sg.s - 1e-9 && key < sg.e - 1e-9) nt.push(Object.assign({}, t, { at: t.at - sg.s + sg.out }));
+    });
+  });
+  tones.length = 0;
+  nt.forEach(t => tones.push(t));
+  const ns = [];
+  sched.forEach(s => {
+    segs.forEach(sg => {
+      if (s.start >= sg.s - 1e-9 && s.start < sg.e - 1e-9)
+        ns.push({ i: s.i, start: s.start - sg.s + sg.out, dur: s.dur, g: s.g });
+    });
+  });
+  sched.length = 0;
+  ns.forEach(s => sched.push(s));
+  tones.sort((a, b) => a.at - b.at);
+  sched.sort((a, b) => a.start - b.start);
+  /* 開始位置（曲内時刻）が展開順で最初に現れる箇所を探す。
+     飛ばされる小節の中から始めようとした場合は、次に再生される区間の頭から */
+  const startSong = (startIdx > 0 && startIdx < S.notes.length) ? tm.startSec[startIdx] : 0;
+  let sliceOut = 0;
+  if (startSong > 0) {
+    sliceOut = outTotal;
+    for (const sg of segs) {
+      if (startSong >= sg.s - 1e-9 && startSong < sg.e - 1e-9) { sliceOut = sg.out + (startSong - sg.s); break; }
+      if (sg.s > startSong) { sliceOut = sg.out; break; }
+    }
+  }
+  if (sliceOut > 0) {
+    /* 装飾音は主音が残るなら一緒に残す（主音の直前に負の時刻で置かれる） */
+    const keptT = tones.filter(t => (t.grace ? t.at + t.dur : t.at) >= sliceOut - 1e-9);
+    tones.length = 0;
+    keptT.forEach(t => { t.at -= sliceOut; tones.push(t); });
+    const keptS = sched.filter(s => s.start >= sliceOut - 1e-9);
+    sched.length = 0;
+    keptS.forEach(s => { s.start -= sliceOut; sched.push(s); });
+    /* 開始位置がタイの途中なら、切り取られた先行トーンの代わりに残り分を鳴らす */
+    const s0 = sched[0];
+    if (s0) {
+      const n0 = S.notes[s0.i];
+      const tieCont = n0 && n0.p !== null && s0.i > 0
+        && S.notes[s0.i - 1].tie && S.notes[s0.i - 1].p === n0.p;
+      const hasTone = tones.some(t => !t.acc && !t.grace && t.p === n0.p && Math.abs(t.at - s0.start) < 1e-6);
+      if (tieCont && !hasTone) {
+        let dur = s0.dur;
+        for (let k = 1; k < sched.length; k++) {
+          const sk = sched[k], nk = S.notes[sk.i];
+          if (sk.i === sched[k - 1].i + 1 && nk && nk.p === n0.p
+            && S.notes[sk.i - 1].tie && S.notes[sk.i - 1].p === nk.p) dur += sk.dur;
+          else break;
+        }
+        tones.push({ p: n0.p, at: s0.start, dur, g: s0.g });
       }
     }
   }
-  /* 途中から再生のときは、開始位置を 0 に詰める（詰めないと前半の長さだけ無音が入る） */
-  if (baseBeat > 0) {
-    tones.forEach(t => { t.at -= baseBeat; });
-    sched.forEach(s => { s.start -= baseBeat; });
-    beat -= baseBeat;
-    minAt = tones.reduce((m, t) => Math.min(m, t.at), 0);
-  }
+  const beat = Math.max(outTotal, tm.totalSec) - sliceOut;
+  minAt = tones.reduce((m, t) => Math.min(m, t.at), 0);
   /* 伴奏と混ざってもスケジューラが時刻順に拾えるよう、開始時刻で安定ソートする */
   tones.sort((a, b) => a.at - b.at);
   return { tones, sched, totalBeat: beat, minAt };
