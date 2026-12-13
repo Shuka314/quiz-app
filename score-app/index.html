@@ -7,9 +7,10 @@
 <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
 <style>
   :root{
-    --ink:#e8eaed; --sub:#9aa3ad; --line:#3a4048; --panel:#22262d; --panel2:#2b3038;
-    --bg:#14161a; --accent:#4f9cf9; --accent-d:#2f6fd0; --warn:#ff7166; --ok:#8fce94;
-    --input:#14171c; --btn:#2e343d; --btnline:#48505b; --paper:#ffffff;
+    --ink:#22303f; --sub:#6d6a61; --line:#ddd2bf; --panel:#fffdf7; --panel2:#f2ead9;
+    --bg:#f6f1e7; --accent:#22303f; --accent-d:#141f2b; --warn:#b3402f; --ok:#3e7d46;
+    --input:#fffefb; --btn:#fbf6ea; --btnline:#c9b995; --paper:#fffef9;
+    --salmon:#e6a084; --salmon-d:#bc6a45; --salmon-t:#f6ddcd; --gray:#d9d9d9;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);
@@ -39,10 +40,10 @@
   .sticky-edit .gchip button{font-size:11px;height:22px;padding:0 5px}
   /* 削除系ボタンは通常時は地味にし、ホバー／フォーカス時だけ赤くする */
   .sticky-edit button.danger{color:var(--sub);border-color:var(--btnline)}
-  .sticky-edit button.danger:hover,.sticky-edit button.danger:focus-visible{color:var(--warn);border-color:#7a443e;background:#39414c}
+  .sticky-edit button.danger:hover,.sticky-edit button.danger:focus-visible{color:var(--warn);border-color:#d9a08f;background:#f7e3d8}
   /* 音域ステータスのチップ（rangeStatusLine 内） */
   #rangeStatusLine .chip{font-size:11px;padding:1px 8px;line-height:1.6}
-  .chip.warn{background:rgba(255,167,38,.16);border-color:#a97a2f;color:#ffcc80}
+  .chip.warn{background:#fbeed3;border-color:#d9a05a;color:#855a17}
   /* 範囲選択中のコンテキストバー */
   #rangeBar{display:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;
     height:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 7px}
@@ -63,7 +64,7 @@
     white-space:nowrap;overflow:hidden}
   #rangeBar::-webkit-scrollbar{display:none}
   #rangeBar>*{flex:0 0 auto}
-  #rangeInfoText{font-size:12.5px;font-weight:600;color:#fff;min-width:14em}
+  #rangeInfoText{font-size:12.5px;font-weight:600;color:var(--ink);min-width:14em}
   #rangeBar .hint{font-size:11px;padding:1px 8px;line-height:1.6;color:var(--sub)}
   /* 五線譜カードの見出し行と「表示」グループ */
   .card-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:9px}
@@ -71,32 +72,33 @@
   .disp-group{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:4px 9px;align-items:center;
     background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 9px}
   .disp-group .lab{font-weight:600}
-  header.appbar{background:#1d2127;border-bottom:1px solid var(--line);
-    box-shadow:0 2px 12px rgba(0,0,0,.5);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+  header.appbar{background:#22303f;border-bottom:3px solid var(--salmon);
+    box-shadow:0 2px 10px rgba(34,48,63,.25);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
   /* 五線譜の直上にある細いタップバー（固定せず通常配置） */
-  #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;background:#23272f;border-bottom:1px solid var(--line);
-    box-shadow:0 3px 10px rgba(0,0,0,.4);padding:6px 14px}
+  #tapBar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;background:#f0e4cf;border-bottom:1px solid var(--line);
+    box-shadow:0 3px 8px rgba(34,48,63,.12);padding:6px 14px}
   #tapBar::-webkit-scrollbar{display:none}
   #tapBar>*{flex:0 0 auto}
-  #tapBar.live{border-bottom-color:#a3504a;box-shadow:0 0 0 1px #a3504a,0 3px 10px rgba(0,0,0,.4)}
-  #tapBar.startflash{background:#7a3b12;transition:background .1s}
+  #tapBar.live{border-bottom-color:#c96a5a;box-shadow:0 0 0 1px #c96a5a,0 3px 8px rgba(34,48,63,.12)}
+  #tapBar.startflash{background:#f6ddcd;transition:background .1s}
   #tbRecBtn.armed{background:#b03a30;border-color:#d35a4e;color:#fff;font-weight:700}
-  #tbTapBtn{font-size:19px;font-weight:800;padding:9px 38px;background:var(--accent);border:2px solid var(--accent);color:#fff;border-radius:11px}
-  #tbTapBtn:active{background:var(--accent-d)}
+  #tbTapBtn{font-size:19px;font-weight:800;padding:9px 38px;background:var(--salmon);border:2px solid var(--salmon-d);color:#22303f;border-radius:11px}
+  #tbTapBtn:active{background:var(--salmon-d);color:#fff}
   #tbBpm{font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
   .beat-dots{display:inline-flex;gap:6px;align-items:center}
-  .beat-dot{width:10px;height:10px;border-radius:50%;background:#3a4048;border:1px solid var(--line)}
-  .beat-dot.on{background:var(--accent);border-color:var(--accent);box-shadow:0 0 7px rgba(79,156,249,.9)}
-  .beat-dot.on.first{background:#ffd54f;border-color:#ffd54f;box-shadow:0 0 7px rgba(255,213,79,.9)}
-  header.appbar h1{font-size:16px;margin:0;font-weight:700;color:#fff;white-space:nowrap}
+  .beat-dot{width:10px;height:10px;border-radius:50%;background:#ddd2bf;border:1px solid var(--line)}
+  .beat-dot.on{background:var(--salmon-d);border-color:var(--salmon-d);box-shadow:0 0 7px rgba(188,106,69,.8)}
+  .beat-dot.on.first{background:#e0a83c;border-color:#e0a83c;box-shadow:0 0 7px rgba(224,168,60,.8)}
+  header.appbar h1{font-size:16px;margin:0;font-weight:700;color:#f6f1e7;white-space:nowrap}
   .tb-group{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
   .tb-sep{width:1px;align-self:stretch;background:var(--line);margin:2px 1px;flex:0 0 auto}
   header.appbar input[type=text]{font-size:15px;padding:5px 8px;min-width:200px}
-  header.appbar .lab{color:var(--sub)}
+  header.appbar .lab{color:#eec9b4}
+  header.appbar .small{color:#c8cfd8}
   main{max-width:1440px;margin:0 auto;padding:16px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;
-    box-shadow:0 3px 12px rgba(0,0,0,.35)}
-  .card h2{font-size:13px;letter-spacing:.05em;margin:0 0 9px;color:#cfd6dd;border-bottom:1px solid var(--line);padding-bottom:6px}
+    box-shadow:0 3px 12px rgba(34,48,63,.10)}
+  .card h2{font-size:13px;letter-spacing:.05em;margin:0 0 9px;color:var(--ink);border-bottom:2px solid var(--salmon-t);padding-bottom:6px}
   /* 下段レイアウト：左＝鍵盤／GitHubライブラリ（広く）、右＝チューナー・分析・保存入出力。
      曲名が切れないようライブラリ側に幅を渡し、右列は420px確保する */
   .layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
@@ -114,11 +116,11 @@
     font-size:14px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--ink)}
   input[type=number]{width:76px}
   button{font-size:13px;padding:6px 11px;border:1px solid var(--btnline);border-radius:7px;background:var(--btn);cursor:pointer;color:var(--ink)}
-  button:hover{background:#39414c}
+  button:hover{background:#f2e7d2}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
   button.primary:hover{background:var(--accent-d)}
-  button.danger{color:var(--warn);border-color:#7a443e}
-  button.on{background:rgba(79,156,249,.28);border-color:var(--accent);color:#fff}
+  button.danger{color:var(--warn);border-color:#d9a08f}
+  button.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink);font-weight:700}
   button:disabled{opacity:.45;cursor:default}
   .chk{display:inline-flex;gap:4px;align-items:center;font-size:13px;cursor:pointer}
   .small{font-size:12px;color:var(--sub)}
@@ -128,12 +130,12 @@
      横スクロール用の入れ物にする。シートは段のまとまりごとに分かれる */
   #staffWrap{overflow-x:auto;margin-top:10px;padding:2px;user-select:none;-webkit-user-select:none}
   .sheet{background:var(--paper);color:#263238;border-radius:6px;
-    box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 0 0 1px #d7dde2;padding:16px 14px 10px;margin-bottom:18px}
+    box-shadow:0 6px 20px rgba(34,48,63,.16), inset 0 0 0 1px #e6dcc8;padding:16px 14px 10px;margin-bottom:18px}
   .sheet:last-child{margin-bottom:0}
   .system{position:relative;margin-bottom:6px}
   /* 再生位置ライン（プレイヘッド）：段の div 内に置くのでズーム（transform）の内側で追随する */
   .playhead{position:absolute;width:2px;margin-left:-1px;background:rgba(230,81,0,.45);border-radius:1px;pointer-events:none;z-index:3}
-  .underlay{position:relative;border-top:1px dashed #dfe5e9}
+  .underlay{position:relative;border-top:1px dashed #e6dcc8}
   .accomp-staff{margin-top:0}
   .anno{position:absolute;top:2px;transform:translateX(-50%);text-align:center;width:64px}
   .anno .nm{font-size:11px;font-weight:600;color:#455a64;height:15px;line-height:15px;white-space:nowrap}
@@ -149,35 +151,35 @@
   .jpd{display:flex;align-items:center;justify-content:center;height:5px;line-height:1}
   .jpd::after{content:'';width:3px;height:3px;border-radius:50%;background:#37474f}
   .jpnum{font-size:12px;font-weight:600;color:#37474f}
-  #playbar{position:absolute;background:rgba(21,101,192,.13);border-radius:4px;pointer-events:none;display:none;z-index:3}
+  #playbar{position:absolute;background:rgba(230,160,132,.38);border-radius:4px;pointer-events:none;display:none;z-index:3}
   /* keyboard */
   #kbScroll{overflow-x:auto;padding:6px 2px}
   #kb{position:relative;height:118px}
-  .wk{position:absolute;top:0;height:112px;background:#fff;border:1px solid #90a4ae;border-radius:0 0 5px 5px;cursor:pointer;padding:0}
-  .wk small{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#90a4ae;pointer-events:none}
-  .bk{position:absolute;top:0;height:68px;background:#263238;border:1px solid #000;border-radius:0 0 4px 4px;cursor:pointer;z-index:2;padding:0}
-  .bk small{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:8px;color:#b0bec5;pointer-events:none}
-  .wk.out{background:repeating-linear-gradient(45deg,#cfd8dc 0 6px,#b0bec5 6px 12px)}
-  .bk.out{background:repeating-linear-gradient(45deg,#37474f 0 5px,#263238 5px 10px)}
-  .wk.playable{background:#f4f8fc}
-  .bk.playable{background:#455a64}
-  .wk.scale{background:#cfe4fb}
-  .bk.scale{background:#1565c0}
-  .wk.tonic{background:#7fb2f0;box-shadow:inset 0 0 0 2px var(--accent)}
-  .bk.tonic{background:var(--accent);box-shadow:inset 0 0 0 2px #bbdefb}
+  .wk{position:absolute;top:0;height:112px;background:#fffef9;border:1px solid #b6ab96;border-radius:0 0 5px 5px;cursor:pointer;padding:0}
+  .wk small{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#a29883;pointer-events:none}
+  .bk{position:absolute;top:0;height:68px;background:#22303f;border:1px solid #141f2b;border-radius:0 0 4px 4px;cursor:pointer;z-index:2;padding:0}
+  .bk small{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:8px;color:#d8cfc0;pointer-events:none}
+  .wk.out{background:repeating-linear-gradient(45deg,#e3ddd0 0 6px,#cfc6b2 6px 12px)}
+  .bk.out{background:repeating-linear-gradient(45deg,#3d4c5e 0 5px,#22303f 5px 10px)}
+  .wk.playable{background:#fdf6ea}
+  .bk.playable{background:#43536a}
+  .wk.scale{background:#f6ddcd}
+  .bk.scale{background:#bc6a45}
+  .wk.tonic{background:#e6a084;box-shadow:inset 0 0 0 2px var(--accent)}
+  .bk.tonic{background:var(--salmon-d);box-shadow:inset 0 0 0 2px #f6ddcd}
   .wk.scalehl{background:#ffe7c2}
   .bk.scalehl{background:#e65100}
   .wk.dim,.bk.dim{opacity:.38}
   .wk.cur{outline:3px solid var(--accent);outline-offset:-3px}
-  .bk.cur{outline:3px solid #64b5f6;outline-offset:-3px}
-  #kbCard.kb-fixed{position:fixed;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:97vw;bottom:0;z-index:130;margin:0;border-radius:10px 10px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.5);max-height:94vh;overflow-y:auto}
+  .bk.cur{outline:3px solid var(--salmon);outline-offset:-3px}
+  #kbCard.kb-fixed{position:fixed;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:97vw;bottom:0;z-index:130;margin:0;border-radius:10px 10px 0 0;box-shadow:0 -6px 24px rgba(34,48,63,.30);max-height:94vh;overflow-y:auto}
   /* 鍵盤キー上の運指（●○◐の縦並び文字表示） */
   .kbfx{position:absolute;left:0;right:0;text-align:center;line-height:.95;pointer-events:none;white-space:nowrap}
-  .wk .kbfx{color:#546e7a}
-  .bk .kbfx{color:#cfd8dc}
-  #kbFxBtn.on,#jianpuBtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
+  .wk .kbfx{color:#6d6a61}
+  .bk .kbfx{color:#e8dfd0}
+  #kbFxBtn.on,#jianpuBtn.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink)}
   /* 簡譜パネル */
-  .jianpu-out{background:#f7f8f9;color:#263238;border-radius:9px;padding:16px 18px;font-size:19px;line-height:2.5;overflow-x:auto;box-shadow:inset 0 0 0 1px #d7dde2}
+  .jianpu-out{background:#fffef9;color:#263238;border-radius:9px;padding:16px 18px;font-size:19px;line-height:2.5;overflow-x:auto;box-shadow:inset 0 0 0 1px #e6dcc8}
   .jpt{display:inline-flex;flex-direction:column;align-items:center;line-height:1.02;margin:0 1px;vertical-align:middle}
   .jpt i{font-style:normal;font-size:6.5px;line-height:6.5px;height:6.5px;letter-spacing:1px;color:#263238}
   .jpt b{font-weight:700}
@@ -185,15 +187,15 @@
   .ju2{border-bottom:4.5px double #263238;padding-bottom:1px}
   .ju3{border-bottom:4.5px double #263238;padding-bottom:1px;box-shadow:0 4.5px 0 -3px #263238}
   .jmeas{white-space:nowrap}
-  .jbar{margin:0 9px;color:#90a4ae;font-weight:700}
+  .jbar{margin:0 9px;color:#b0a48c;font-weight:700}
   .jgrace{font-size:12px;color:#6a1b9a;margin-right:1px}
   /* 鍵盤ドック時のスライドハンドル（固定時のみ表示）：ドラッグで鍵盤を下へ隠す／出す */
   #kbHandle{display:none}
   #kbCard.kb-fixed #kbHandle{display:flex;align-items:center;justify-content:center;height:20px;margin:-16px -18px 8px;
     background:var(--panel2);border-bottom:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
-  #kbHandle .kb-grip{width:56px;height:5px;border-radius:3px;background:#5a636e;pointer-events:none}
-  #kbHandle:active .kb-grip{background:var(--accent)}
-  .measure-hl{position:absolute;top:0;height:126px;background:rgba(79,156,249,.16);pointer-events:none;z-index:0}
+  #kbHandle .kb-grip{width:56px;height:5px;border-radius:3px;background:#c4b89f;pointer-events:none}
+  #kbHandle:active .kb-grip{background:var(--salmon-d)}
+  .measure-hl{position:absolute;top:0;height:126px;background:rgba(230,160,132,.30);pointer-events:none;z-index:0}
   /* 音価パレット */
   .palette{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px 7px;align-items:center;background:var(--panel2);
     border:1px solid var(--line);border-radius:8px;padding:4px 7px;margin-top:5px}
@@ -203,83 +205,83 @@
   /* 「＋ 音を追加」の音価選択ポップアップ（noteOpsGroup を基準にボタンの下へ出す） */
   #noteOpsGroup{position:relative}
   #addNotePop{position:absolute;top:calc(100% + 6px);left:0;z-index:80;background:var(--panel);
-    border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.55);
+    border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(34,48,63,.25);
     padding:7px 8px;display:flex;flex-direction:column;gap:6px}
   #addNotePop .anp-row{display:flex;gap:4px;align-items:center}
-  #addNotePop .notebtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
-  #addNotePop #addNoteDotBtn.on,#addNotePop #addNoteTupBtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
+  #addNotePop .notebtn.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink)}
+  #addNotePop #addNoteDotBtn.on,#addNotePop #addNoteTupBtn.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink)}
   #addNotePreview{color:var(--sub);white-space:nowrap}
   /* 「ここから変更」（転調・拍子・テンポ）ポップオーバー：編集クラスタ基準で下へ出す */
   #modPop{position:absolute;top:calc(100% + 6px);left:8px;z-index:90;background:var(--panel);
-    border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.55);
+    border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(34,48,63,.25);
     padding:8px 10px;display:flex;flex-direction:column;gap:6px}
   #modPop .anp-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
   .notebtn{width:29px;height:35px;padding:2px 0 0;display:inline-flex;align-items:flex-start;justify-content:center}
   .notebtn svg{width:16px;height:25px}
-  .notebtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
+  .notebtn.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink)}
   .ornbtn{font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:13px;min-width:29px;height:35px}
   .ornbtn svg{width:19px;height:15px;vertical-align:middle}
-  .ornbtn.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
+  .ornbtn.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink)}
   #graceAddBtn{gap:4px}
   #graceAddBtn svg{width:14px;height:21px}
   /* 選択中情報バー（パレットの下の1行表示＋装飾音チップ） */
   #selBar{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px 8px;align-items:center;margin-top:5px;height:30px}
   #selBar::-webkit-scrollbar{display:none}
   #selBar>*{flex:0 0 auto}
-  #selMsg{font-size:12.5px;font-weight:700;color:#ffb74d}
-  #selInfo{font-size:12.5px;font-weight:600;color:#fff;min-height:16px}
+  #selMsg{font-size:12.5px;font-weight:700;color:#a85a36}
+  #selInfo{font-size:12.5px;font-weight:600;color:var(--ink);min-height:16px}
   #graceChips{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
   #graceChips:empty{display:none}
   /* 曲タブ */
   #tabBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
-  .tab-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:9px;background:#1a1e24;overflow:hidden;max-width:230px}
-  .tab-chip.on{background:var(--panel2);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .tab-chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:9px;background:#efe6d3;overflow:hidden;max-width:230px}
+  .tab-chip.on{background:var(--panel);border-color:var(--salmon-d);box-shadow:0 0 0 1px var(--salmon-d)}
   .tab-label{background:none;border:none;color:var(--sub);font-size:13px;padding:7px 4px 7px 12px;cursor:pointer;
     max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-  .tab-chip.on .tab-label{color:#fff;font-weight:700}
-  .tab-label:hover{background:none;color:#fff}
+  .tab-chip.on .tab-label{color:var(--ink);font-weight:700}
+  .tab-label:hover{background:none;color:var(--ink)}
   .tab-close{background:none;border:none;color:var(--sub);padding:0 9px 0 3px;cursor:pointer;font-size:15px;line-height:1}
   .tab-close:hover{background:none;color:var(--warn)}
   .tab-add{font-size:15px;font-weight:700;padding:5px 13px;border-radius:9px}
   .tab-add:disabled{opacity:.4;cursor:default}
   .gchip{display:inline-flex;align-items:center;gap:2px}
-  .grace-chip.on{background:rgba(79,156,249,.30);border-color:var(--accent);color:#fff}
+  .grace-chip.on{background:var(--salmon-t);border-color:var(--salmon-d);color:var(--ink)}
   /* tap */
   #recStatus{font-size:15px;font-weight:700;color:var(--ink);min-height:22px}
   .recording{color:var(--warn)!important}
   .rec-badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub)}
-  #recChip{position:fixed;right:14px;bottom:14px;z-index:200;display:none;align-items:center;gap:10px;background:#3a1113;border:1px solid #a33;border-radius:999px;padding:7px 10px 7px 14px;box-shadow:0 4px 18px rgba(0,0,0,.45);color:#ffd7d7;font-size:13px;font-weight:700}
+  #recChip{position:fixed;right:14px;bottom:14px;z-index:200;display:none;align-items:center;gap:10px;background:#fbe9e2;border:1px solid #c96a5a;border-radius:999px;padding:7px 10px 7px 14px;box-shadow:0 4px 18px rgba(34,48,63,.25);color:#8f2f23;font-size:13px;font-weight:700}
   #recChip.on{display:inline-flex}
-  #recChip button{background:#a33;color:#fff;border:none;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
-  #recChip .dot{width:9px;height:9px;border-radius:50%;background:#ff5252;animation:recBlink 1s infinite}
+  #recChip button{background:#b3402f;color:#fff;border:none;border-radius:999px;padding:6px 14px;font-weight:700;cursor:pointer}
+  #recChip .dot{width:9px;height:9px;border-radius:50%;background:#d9534a;animation:recBlink 1s infinite}
   @keyframes recBlink{50%{opacity:.25}}
-  .rec-badge.st-count{background:rgba(255,202,40,.15);border-color:#c9a227;color:#ffd54f}
-  .rec-badge.st-rec{background:rgba(198,40,40,.28);border-color:#a3504a;color:#ffab9e;animation:recpulse 1.2s ease-in-out infinite}
+  .rec-badge.st-count{background:#fbf0d3;border-color:#c9a227;color:#7a5c00}
+  .rec-badge.st-rec{background:#f9ddd2;border-color:#c96a5a;color:#9c3524;animation:recpulse 1.2s ease-in-out infinite}
   @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.5}}
-  .rec-guide{margin:6px 10px;font-size:12.5px;color:var(--ink);background:rgba(198,40,40,.12);border:1px solid #a3504a;border-radius:8px;padding:6px 10px}
+  .rec-guide{margin:6px 10px;font-size:12.5px;color:var(--ink);background:#fbe9e2;border:1px solid #c96a5a;border-radius:8px;padding:6px 10px}
   .trip-suggest{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:120;
-    width:max-content;max-width:min(94vw,760px);padding:8px 12px;border:1px solid #c9a227;border-radius:10px;
-    background:#2e2a1a;box-shadow:0 10px 30px rgba(0,0,0,.6);display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--ink)}
-  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:#ffe0b2;color:#e65100;border:1px solid #ffcc80}
-  .badge.blue{background:#e3f2fd;color:#1565c0;border-color:#90caf9}
+    width:max-content;max-width:min(94vw,760px);padding:8px 12px;border:1px solid #d9a05a;border-radius:10px;
+    background:#fdf3df;box-shadow:0 10px 30px rgba(34,48,63,.28);display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--ink)}
+  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;background:var(--salmon-t);color:#9c4a26;border:1px solid var(--salmon)}
+  .badge.blue{background:#e1e6ec;color:#22303f;border-color:#aeb9c6}
   /* analysis */
   .cand{border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;background:var(--panel2);color:var(--ink);text-align:left}
   .keygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:8px;margin:6px 0 14px}
   .keycell{width:100%}
-  .keycell.sel{border-color:#4f9cf9;box-shadow:0 0 0 2px rgba(79,156,249,.55)}
+  .keycell.sel{border-color:var(--salmon-d);box-shadow:0 0 0 2px rgba(230,160,132,.65)}
   .keycell .kname{font-weight:700;font-size:13px}
-  .keycell .kfit{font-size:11px;color:#9fb0c0}
-  .keycell .kfit.ok{color:#7bd88a;font-weight:700}
+  .keycell .kfit{font-size:11px;color:var(--sub)}
+  .keycell .kfit.ok{color:#3e7d46;font-weight:700}
   .cand:hover{border-color:var(--accent)}
-  .cand.sel{border-color:var(--accent);background:rgba(79,156,249,.18)}
+  .cand.sel{border-color:var(--salmon-d);background:var(--salmon-t)}
   .scale-group{flex-basis:100%;display:flex;flex-direction:column;gap:6px}
   .scale-group + .scale-group{margin-top:4px}
   .scale-group-head{font-size:13.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:9px}
   .scale-group-head .ks-notes{font-size:11.5px;font-weight:400;color:var(--sub)}
   .cand .prof{font-size:11px;color:var(--sub)}
   .chip{display:inline-block;padding:3px 10px;border-radius:11px;font-size:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
-  .chip.ok{background:rgba(46,125,50,.25);border-color:#4c9950;color:#a5d6a7}
-  .chip.ng{background:rgba(198,40,40,.22);border-color:#a3504a;color:#ffab9e}
+  .chip.ok{background:#e4efe0;border-color:#7fae84;color:#2f6636}
+  .chip.ng{background:#f9ddd2;border-color:#d08a7a;color:#9c3524}
   ul.tight{margin:4px 0;padding-left:18px}
   .ghlist{margin-top:8px;display:flex;flex-direction:column;gap:6px}
   .ghlist .ghrow{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap;
@@ -300,27 +302,28 @@
     .ghcfg{grid-template-columns:52px minmax(0,1fr)}
   }
   .fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:12px}
-  .fxcell{background:#2a2f38;border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;cursor:pointer;color:inherit;font:inherit}
-  .fxcell:hover{border-color:#5b8def}
+  .fxcell{background:#fbf6ea;border:1px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;cursor:pointer;color:inherit;font:inherit}
+  .fxcell:hover{border-color:var(--salmon-d)}
   .fxcell .fxname{font-weight:700;font-size:15px}
   .fxcell .fxsub{font-size:11px;opacity:.75}
   .fxcell .fxdia{display:flex;justify-content:center;min-height:64px;align-items:center;background:#fff;border-radius:6px;padding:6px 2px;margin-top:4px}
   details.card summary{cursor:pointer;font-size:14px;color:var(--ink);font-weight:600}
   /* ショートカット一覧モーダル */
-  .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px}
-  .modal{background:#23272f;border:1px solid var(--line);border-radius:12px;max-width:620px;width:100%;max-height:84vh;overflow:auto;padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
-  .modal h2{margin:0;font-size:15px;color:#fff;border:none;padding:0}
+  .modal-backdrop{position:fixed;inset:0;background:rgba(34,48,63,.45);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:620px;width:100%;max-height:84vh;overflow:auto;padding:16px 18px;box-shadow:0 18px 50px rgba(34,48,63,.35)}
+  .modal h2{margin:0;font-size:15px;color:var(--ink);border:none;padding:0}
   .modal table{border-collapse:collapse;width:100%;margin-top:10px;font-size:13px}
   .modal td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
   .modal td:first-child{white-space:nowrap;width:170px}
-  kbd{background:#14171c;border:1px solid var(--btnline);border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:12px;color:var(--ink)}
-  #dragTip{position:fixed;z-index:300;background:#1d2127;color:#fff;border:1px solid var(--accent);
+  kbd{background:#f2ead9;border:1px solid var(--btnline);border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:12px;color:var(--ink)}
+  #dragTip{position:fixed;z-index:300;background:#22303f;color:#f6f1e7;border:1px solid var(--salmon);
     border-radius:6px;padding:2px 9px;font-size:13px;font-weight:700;display:none;pointer-events:none}
-  .inputCursor{position:absolute;top:2px;width:2px;height:122px;background:var(--accent);
-    box-shadow:0 0 7px rgba(79,156,249,.9);z-index:4;pointer-events:none}
+  .inputCursor{position:absolute;top:2px;width:2px;height:122px;background:var(--salmon-d);
+    box-shadow:0 0 7px rgba(188,106,69,.8);z-index:4;pointer-events:none}
   #zoomSizer{position:relative}
   #zoomBox{transform-origin:0 0}
   input[type=range]{accent-color:var(--accent)}
+  input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
   details.card>div.row:first-of-type{margin-top:10px}
   @media (max-width:760px){
     main{padding:8px}
@@ -749,7 +752,7 @@
       <div class="row" style="align-items:center;gap:8px;margin-top:6px">
         <span class="small">入力レベル</span>
         <div style="flex:1;height:8px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;position:relative;overflow:hidden">
-          <div id="tunerLevel" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:#69d58a"></div>
+          <div id="tunerLevel" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:#4da35e"></div>
         </div>
         <span id="tunerState" class="small"></span>
       </div>
@@ -758,8 +761,8 @@
         <span id="tunerSub" class="small"></span>
       </div>
       <div style="position:relative;height:14px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;margin:10px 0 2px">
-        <div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:#69d58a"></div>
-        <div id="tunerNeedle" style="position:absolute;top:1px;bottom:1px;width:4px;border-radius:2px;background:#f0b429;left:50%;transform:translateX(-50%)"></div>
+        <div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:#4da35e"></div>
+        <div id="tunerNeedle" style="position:absolute;top:1px;bottom:1px;width:4px;border-radius:2px;background:#d99a26;left:50%;transform:translateX(-50%)"></div>
       </div>
       <div class="row" style="justify-content:space-between"><span class="small">−50¢</span><span class="small">セント（音程のずれ）</span><span class="small">+50¢</span></div>
       <div id="tunerStaff" style="margin-top:4px"></div>
@@ -1817,7 +1820,7 @@ const OC_POS = [
 ];
 const OC_BODY = 'M 263,41 L 249,35 L 140,59 L 86,79 L 55,95 L 31,115 L 20,133 L 20,148 L 28,158 L 59,170 L 72,181 L 80,197 L 85,229 L 134,242 L 139,237 L 143,191 L 162,151 L 202,106 L 262,64 Z';
 function ocHole(cx, cy, r, state, dim) {
-  const ink = dim ? '#b0bec5' : '#263238';
+  const ink = dim ? '#c9c2b2' : '#263238';
   if (state === '●') return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + ink + '" stroke="' + ink + '" stroke-width="3"/>';
   let s = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#ffffff" stroke="' + ink + '" stroke-width="5"/>';
   if (state === '◐') s += '<path d="M ' + cx + ' ' + (cy - r) + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + (cy + r) + ' Z" fill="' + ink + '"/>';
@@ -2070,7 +2073,7 @@ function buildAccompMeasureNotes(mi, contentTicks, key, ref) {
             accState[lk] = sp.acc;
           }
         });
-        if (accSel && accSel.idx === slot.idx) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
+        if (accSel && accSel.idx === slot.idx) sn.setStyle({ fillStyle: '#2f5d8a', strokeStyle: '#2f5d8a' });
       }
       if (pc.dots) { try { VF.Dot.buildAndAttach([sn], { all: true }); } catch (e) {} }
       if (pc.tup) { try { sn.addModifier(new VF.Annotation('3').setVerticalJustification(1), 0); } catch (e) {} }
@@ -2218,7 +2221,7 @@ function renderStaff() {
     try {
       ctx.save();
       ctx.setFont('Arial', 10, 'normal');
-      ctx.setFillStyle('#90a4ae');
+      ctx.setFillStyle('#8a7f6a');
       ctx.fillText(dispMeasureNo(mis[0]), 2, 11);
       ctx.restore();
     } catch (e) {}
@@ -2269,7 +2272,7 @@ function renderStaff() {
           try {
             ctx.save();
             ctx.setFont('Arial', 11, 'normal');
-            ctx.setFillStyle('#90a4ae');
+            ctx.setFillStyle('#8a7f6a');
             const tstr = '♩= ' + pv.bpm;
             ctx.fillText(tstr, tx, staveY - 8);
             let tw = 0;
@@ -2282,7 +2285,7 @@ function renderStaff() {
           try {
             ctx.save();
             ctx.setFont('Arial', 13, 'bold');
-            ctx.setFillStyle('#4f9cf9');
+            ctx.setFillStyle('#2f5d8a');
             ctx.fillText(S.chords[mi], tx, staveY - 8);
             ctx.restore();
           } catch (e) {}
@@ -2334,7 +2337,7 @@ function renderStaff() {
         const bm = bw.beam || bw;
         /* 選択中の音を含むビームは、梁も音符と同じ選択色にする。VexFlow の Beam は
            音符の setStyle と連動しないので、描画で増えた SVG パスへ直接色を付ける
-           （タグ付けと同じ差分方式）。選択色は音符の setStyle と同じ #1565c0 */
+           （タグ付けと同じ差分方式）。選択色は音符の setStyle と同じ #2f5d8a */
         let beforePaths = null, svgNow = null;
         if (bw.sel || bw.hl) {
           svgNow = staffDiv.querySelector('svg');
@@ -2342,7 +2345,7 @@ function renderStaff() {
         }
         try { bm.setContext(ctx).draw(); } catch (e) {}
         if (beforePaths && svgNow) {
-          const col = bw.hl ? '#e65100' : '#1565c0';
+          const col = bw.hl ? '#e65100' : '#2f5d8a';
           svgNow.querySelectorAll('path').forEach(p => {
             if (!beforePaths.has(p)) { p.style.fill = col; p.style.stroke = col; }
           });
@@ -2361,7 +2364,7 @@ function renderStaff() {
       try {
         actx.save();
         actx.setFont('Arial', 10, 'bold');
-        actx.setFillStyle('#90a4ae');
+        actx.setFillStyle('#8a7f6a');
         actx.fillText('伴奏', 2, 11);
         actx.restore();
       } catch (e) {}
@@ -2677,7 +2680,7 @@ function buildMeasureNotes(segs, key, tsStr, ref) {
         const playable = !!entryFor(sg.p);
         const graceOwned = S.graceSel && S.graceSel.flat === sg.flat;
         if (inTripHl(sg.flat)) sn.setStyle({ fillStyle: '#e65100', strokeStyle: '#e65100' });
-        else if (inSel(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: '#1565c0', strokeStyle: '#1565c0' });
+        else if (inSel(sg.flat) && !graceOwned) sn.setStyle({ fillStyle: '#2f5d8a', strokeStyle: '#2f5d8a' });
         else if (!playable) sn.setStyle({ fillStyle: '#c62828', strokeStyle: '#c62828' });
       }
       const srcNote = S.notes[sg.flat];
@@ -3025,7 +3028,7 @@ function paintDragSelection(lo, hi) {
     if (!cur.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, ''));
   });
   cur.forEach(f => {
-    if (!dragSelPainted.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, '#1565c0'));
+    if (!dragSelPainted.has(f)) (pieceElsByFlat[f] || []).forEach(el => setElFill(el, '#2f5d8a'));
   });
   dragSelPainted = cur;
 }
@@ -4634,7 +4637,7 @@ function openMeterPicker() {
   });
   /* 自由設定：範囲・倍率・変換先拍子・速さ維持 */
   const hr = document.createElement('div');
-  hr.style.cssText = 'border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:700;color:#fff';
+  hr.style.cssText = 'border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:700;color:var(--ink)';
   hr.textContent = '自由設定';
   body.appendChild(hr);
   const r = selRangeIdx();
@@ -5002,7 +5005,7 @@ function updateTunerDisplay(freq) {
   const nd = $('tunerNeedle');
   const cl = Math.max(-50, Math.min(50, cents));
   nd.style.left = (50 + cl) + '%';
-  nd.style.background = Math.abs(cents) <= 8 ? '#69d58a' : Math.abs(cents) <= 25 ? '#f0b429' : '#e5534b';
+  nd.style.background = Math.abs(cents) <= 8 ? '#4da35e' : Math.abs(cents) <= 25 ? '#d99a26' : '#c94a3d';
   if (tunerShownMidi !== midi) {
     tunerShownMidi = midi;
     $('tunerStaff').innerHTML = tunerStaffSVG(midi);
@@ -5026,22 +5029,22 @@ function tunerStaffSVG(midi) {
   let out = '<svg width="' + W + '" height="' + (maxY - minY) + '" viewBox="0 ' + minY + ' ' + W + ' ' + (maxY - minY) + '" aria-hidden="true">';
   for (let i = 0; i < 5; i++) {
     const y = i * gap;
-    out += '<line x1="6" y1="' + y + '" x2="' + (W - 6) + '" y2="' + y + '" stroke="#aeb9c6" stroke-width="1"/>';
+    out += '<line x1="6" y1="' + y + '" x2="' + (W - 6) + '" y2="' + y + '" stroke="#c0b49a" stroke-width="1"/>';
   }
   for (let ld = 10; ld <= d; ld += 2) {
     const ly = staffH - ld * (gap / 2);
-    out += '<line x1="' + (cx - 15) + '" y1="' + ly + '" x2="' + (cx + 15) + '" y2="' + ly + '" stroke="#aeb9c6" stroke-width="1"/>';
+    out += '<line x1="' + (cx - 15) + '" y1="' + ly + '" x2="' + (cx + 15) + '" y2="' + ly + '" stroke="#c0b49a" stroke-width="1"/>';
   }
   for (let ld = -2; ld >= d; ld -= 2) {
     const ly = staffH - ld * (gap / 2);
-    out += '<line x1="' + (cx - 15) + '" y1="' + ly + '" x2="' + (cx + 15) + '" y2="' + ly + '" stroke="#aeb9c6" stroke-width="1"/>';
+    out += '<line x1="' + (cx - 15) + '" y1="' + ly + '" x2="' + (cx + 15) + '" y2="' + ly + '" stroke="#c0b49a" stroke-width="1"/>';
   }
   if (s.acc !== 0) {
-    out += '<text x="' + (cx - 25) + '" y="' + yNote + '" font-size="19" fill="#f2f5f9" text-anchor="middle" dominant-baseline="central">' + (s.acc > 0 ? '♯' : '♭') + '</text>';
+    out += '<text x="' + (cx - 25) + '" y="' + yNote + '" font-size="19" fill="#22303f" text-anchor="middle" dominant-baseline="central">' + (s.acc > 0 ? '♯' : '♭') + '</text>';
   }
-  out += '<ellipse cx="' + cx + '" cy="' + yNote + '" rx="7.6" ry="5.3" transform="rotate(-18 ' + cx + ' ' + yNote + ')" fill="#f2f5f9"/>';
-  if (dia <= base + 4) out += '<line x1="' + (cx + 7) + '" y1="' + yNote + '" x2="' + (cx + 7) + '" y2="' + (yNote - 38) + '" stroke="#f2f5f9" stroke-width="1.6"/>';
-  else out += '<line x1="' + (cx - 7) + '" y1="' + yNote + '" x2="' + (cx - 7) + '" y2="' + (yNote + 38) + '" stroke="#f2f5f9" stroke-width="1.6"/>';
+  out += '<ellipse cx="' + cx + '" cy="' + yNote + '" rx="7.6" ry="5.3" transform="rotate(-18 ' + cx + ' ' + yNote + ')" fill="#22303f"/>';
+  if (dia <= base + 4) out += '<line x1="' + (cx + 7) + '" y1="' + yNote + '" x2="' + (cx + 7) + '" y2="' + (yNote - 38) + '" stroke="#22303f" stroke-width="1.6"/>';
+  else out += '<line x1="' + (cx - 7) + '" y1="' + yNote + '" x2="' + (cx - 7) + '" y2="' + (yNote + 38) + '" stroke="#22303f" stroke-width="1.6"/>';
   return out + '</svg>';
 }
 function tunerInsert() {
@@ -5279,7 +5282,7 @@ function keySigSVG(fifths) {
   let s = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" style="flex:none">';
   for (let i = 0; i < 5; i++) {
     const y = top + i * gap;
-    s += '<line x1="2" y1="' + y + '" x2="' + (W - 2) + '" y2="' + y + '" stroke="#8a97a5" stroke-width="1"/>';
+    s += '<line x1="2" y1="' + y + '" x2="' + (W - 2) + '" y2="' + y + '" stroke="#b0a48c" stroke-width="1"/>';
   }
   if (n) {
     const order = fifths > 0 ? SHARP_ORDER : FLAT_ORDER;
@@ -5287,7 +5290,7 @@ function keySigSVG(fifths) {
     const glyph = fifths > 0 ? '♯' : '♭';
     for (let i = 0; i < n; i++) {
       const y = (top + 4 * gap) - pos[order[i]] * (gap / 2);
-      s += '<text x="' + (9 + i * 13) + '" y="' + y + '" font-size="16" fill="#cfd8e3" text-anchor="middle" dominant-baseline="central">' + glyph + '</text>';
+      s += '<text x="' + (9 + i * 13) + '" y="' + y + '" font-size="16" fill="#43536a" text-anchor="middle" dominant-baseline="central">' + glyph + '</text>';
     }
   }
   return s + '</svg>';
@@ -5321,23 +5324,23 @@ function scaleStaffSVG(tonic, type, keyAcc) {
   let out = '<svg width="' + W + '" height="' + (maxY - minY) + '" viewBox="0 ' + minY + ' ' + W + ' ' + (maxY - minY) + '" aria-hidden="true" style="display:block;margin:2px 0 4px">';
   for (let i = 0; i < 5; i++) {
     const y = i * gap;
-    out += '<line x1="2" y1="' + y + '" x2="' + (W - 2) + '" y2="' + y + '" stroke="#8a97a5" stroke-width="1"/>';
+    out += '<line x1="2" y1="' + y + '" x2="' + (W - 2) + '" y2="' + y + '" stroke="#b0a48c" stroke-width="1"/>';
   }
   notes.forEach((s, i) => {
     const dia = dias[i], d = dia - base, cx = x0 + i * dx + 6, y = yOf(dia);
     for (let ld = 10; ld <= d; ld += 2) {
       const ly = staffH - ld * (gap / 2);
-      out += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#8a97a5" stroke-width="1"/>';
+      out += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#b0a48c" stroke-width="1"/>';
     }
     for (let ld = -2; ld >= d; ld -= 2) {
       const ly = staffH - ld * (gap / 2);
-      out += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#8a97a5" stroke-width="1"/>';
+      out += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#b0a48c" stroke-width="1"/>';
     }
     if (s.acc !== (keyAcc[s.letter] || 0)) {
-      out += '<text x="' + (cx - 11) + '" y="' + y + '" font-size="12" fill="#cfd8e3" text-anchor="middle" dominant-baseline="central">' + (s.acc > 0 ? '♯' : s.acc < 0 ? '♭' : '♮') + '</text>';
+      out += '<text x="' + (cx - 11) + '" y="' + y + '" font-size="12" fill="#43536a" text-anchor="middle" dominant-baseline="central">' + (s.acc > 0 ? '♯' : s.acc < 0 ? '♭' : '♮') + '</text>';
     }
     const isTonic = (i === 0 || i === notes.length - 1);
-    out += '<ellipse cx="' + cx + '" cy="' + y + '" rx="5.6" ry="4" transform="rotate(-18 ' + cx + ' ' + y + ')" fill="' + (isTonic ? '#4f9cf9' : '#dfe6ee') + '"/>';
+    out += '<ellipse cx="' + cx + '" cy="' + y + '" rx="5.6" ry="4" transform="rotate(-18 ' + cx + ' ' + y + ')" fill="' + (isTonic ? '#bc6a45' : '#7c8a9c') + '"/>';
   });
   return out + '</svg>';
 }
@@ -5473,7 +5476,7 @@ function buildKeyPicker() {
   const songPcs = S.notes.filter(n => n.p !== null).map(n => ((n.p % 12) + 12) % 12);
   SCALES.forEach(sc => {
     const h = document.createElement('div');
-    h.style.cssText = 'font-weight:700;margin-top:14px;color:#fff';
+    h.style.cssText = 'font-weight:700;margin-top:14px;color:var(--ink)';
     h.textContent = sc.name;
     body.appendChild(h);
     const grid = document.createElement('div');
@@ -8417,7 +8420,7 @@ function wireEvents() {
     ev.preventDefault(); ev.stopPropagation();
     const x0 = ev.clientX, y0 = ev.clientY;
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;z-index:9999;border:1.5px solid #1565c0;background:rgba(21,101,192,.14);pointer-events:none';
+    box.style.cssText = 'position:fixed;z-index:9999;border:1.5px solid #2f5d8a;background:rgba(47,93,138,.14);pointer-events:none';
     document.body.appendChild(box);
     document.body.style.cursor = 'crosshair';
     let lastKey = '';
@@ -8451,8 +8454,8 @@ function wireEvents() {
       });
       document.querySelectorAll('#staffWrap [data-tie], #staffWrap [data-slur]').forEach(pth => {
         const on = hitPaths.includes(pth);
-        pth.style.fill = on ? '#1565c0' : '';
-        pth.style.stroke = on ? '#1565c0' : '';
+        pth.style.fill = on ? '#2f5d8a' : '';
+        pth.style.stroke = on ? '#2f5d8a' : '';
       });
       if (!flats.length) return;
       const lo = Math.min(...flats), hi = Math.max(...flats);
