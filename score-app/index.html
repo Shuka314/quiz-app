@@ -523,6 +523,13 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <option value="once">小節に1回</option>
         <option value="block">ブロック</option>
         <option value="arp">アルペジオ</option>
+        <option value="harm">ハモリ（単音）</option>
+      </select>
+      <select id="accHarmSel" title="ハモリの音程（調の音階で数えた度数）" style="display:none">
+        <option value="-2">3度下</option>
+        <option value="5">6度上</option>
+        <option value="2">3度上</option>
+        <option value="-4">5度下</option>
       </select>
       <select id="accStyleSel" title="伴奏のコード進行スタイル（「伴奏をつける」で生成し直します）">
         <option value="simple">シンプル（基本）</option>
@@ -945,7 +952,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
         <tr><td>調性ロック</td><td>鍵盤のボタンと、五線譜の上の編集バーの右端のボタンの2か所にあります（どちらを押しても連動します）。ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
-        <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）をもとに、コード進行（V→Iの終止、ii–V、王道・カノンなどの定番進行）を考慮して全体でいちばん自然な進行を選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンは小節に1回（小節の頭で低音＋和音を1回だけ、既定）／ブロック（拍ごとに低音＋和音）／アルペジオ（ルート→3度→5度→3度）から選べます。「伴奏を消す」でコードを全部消せます。表示の「伴奏の段」を入れると、メロディの下に伴奏の五線が付き、伴奏音が見える形になります（コードが無ければ自動生成）。伴奏音はクリックで選択して ↑↓ で音程、音価パレットで長さ、Delete で休符化でき、ダブルクリックでその小節のコードを変えられます。再生は段の音符そのものを鳴らします。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
+        <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）をもとに、コード進行（V→Iの終止、ii–V、王道・カノンなどの定番進行）を考慮して全体でいちばん自然な進行を選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンは小節に1回（小節の頭で低音＋和音を1回だけ、既定）／ブロック（拍ごとに低音＋和音）／アルペジオ（ルート→5度→3度（上）→5度）／ハモリ（単音）（メロディと同じリズムで3度下など、音程は隣のセレクトで選択）から選べます。ハモリはコードを作らず、調の音階の度数でずらした単音ラインを生成します。「伴奏を消す」でコードを全部消せます。表示の「伴奏の段」を入れると、メロディの下に伴奏の五線が付き、伴奏音が見える形になります（コードが無ければ自動生成）。伴奏音はクリックで選択して ↑↓ で音程、音価パレットで長さ、Delete で休符化でき、ダブルクリックでその小節のコードを変えられます。再生は段の音符そのものを鳴らします。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
         <tr><td>鍵盤の「下に固定」</td><td>鍵盤を画面下部の中央に固定表示します（譜面をスクロールしても常に押せます）。横スクロールは選択中の音が中央に来る位置から始まります。固定中は鍵盤上端のハンドルを上下にドラッグすると、鍵盤全体が下へスライドして隠れます（一番下まで下げてもハンドルの帯だけは残るので、引き上げて戻せます）。スライド位置は保存されます</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>選択を解除する／録音を止める（録音中）／入力モードを終わる／この一覧を閉じる</td></tr>
         <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
@@ -1305,12 +1312,13 @@ let S = {
   useAlt: {},           /* flatIdx -> true で替え指 */
 };
 let accSel = null; /* 伴奏の段の選択 {idx} または休符スロット {mi,start,t,rest:true}。保存しない */
-function defaultAccomp() { return { show: false, pattern: 'once', style: 'simple', notes: [] }; }
+function defaultAccomp() { return { show: false, pattern: 'once', style: 'simple', harm: -2, notes: [] }; }
 function normalizeAccomp(raw) {
   const out = defaultAccomp();
   if (!raw || typeof raw !== 'object') return out;
   out.show = !!raw.show;
-  if (raw.pattern === 'once' || raw.pattern === 'block' || raw.pattern === 'arp') out.pattern = raw.pattern;
+  if (raw.pattern === 'once' || raw.pattern === 'block' || raw.pattern === 'arp' || raw.pattern === 'harm') out.pattern = raw.pattern;
+  if ([-2, 5, 2, -4].includes(raw.harm)) out.harm = raw.harm;
   if (['simple', 'pop', 'canon', 'jazz', 'sad'].includes(raw.style)) out.style = raw.style;
   if (Array.isArray(raw.notes)) {
     raw.notes.forEach(n => {
@@ -1717,7 +1725,7 @@ function serialize() {
     keyTonic: S.keyTonic, scaleChoice: S.scaleChoice,
     preset: S.preset[S.instrument],
     accomp: (() => { const a = normalizeAccomp(S.accomp); return {
-      show: a.show, pattern: a.pattern, style: a.style,
+      show: a.show, pattern: a.pattern, style: a.style, harm: a.harm,
       notes: a.notes.map(n => ({ measure: n.mi, start: n.start / TPB, duration: n.t / TPB, pitches: n.pitches.slice() })),
     }; })(),
     slurs: (S.slurs || []).filter(s => s && Number.isInteger(s.from) && Number.isInteger(s.to) && s.from < s.to)
@@ -1796,7 +1804,7 @@ function deserialize(obj) {
   /* 伴奏の段（追加フィールド。無い旧データは非表示で読み込む） */
   if (obj.accomp && typeof obj.accomp === 'object') {
     S.accomp = normalizeAccomp({
-      show: obj.accomp.show, pattern: obj.accomp.pattern, style: obj.accomp.style,
+      show: obj.accomp.show, pattern: obj.accomp.pattern, style: obj.accomp.style, harm: obj.accomp.harm,
       notes: Array.isArray(obj.accomp.notes) ? obj.accomp.notes.map(n => ({
         mi: (n && Number.isInteger(n.measure)) ? n.measure : -1,
         start: Math.round(((n && +n.start) || 0) * TPB),
@@ -1807,8 +1815,8 @@ function deserialize(obj) {
   } else S.accomp = defaultAccomp();
   accSel = null;
   /* 段を表示する設定なのに音が無く、コードだけある曲はコードから伴奏音を作る */
-  if (S.accomp.show && !S.accomp.notes.length && S.chords && Object.keys(S.chords).length
-      && typeof generateAccompNotes === 'function') {
+  if (S.accomp.show && !S.accomp.notes.length && typeof generateAccompNotes === 'function'
+      && ((S.chords && Object.keys(S.chords).length) || S.accomp.pattern === 'harm')) {
     S.accomp.notes = generateAccompNotes(S.accomp.pattern);
   }
   S.sel = S.notes.length ? 0 : -1;
@@ -3478,7 +3486,7 @@ function playMidi(m) { return m + (PLAY_OCTAVE[S.instrument] || 0); }
 /* マスター段：全体を master gain(0.8)＋軽いローパス＋DynamicsCompressor 経由にして
    クリッピングを防ぐ。再生音は playBus 経由（停止時にバスごと短くフェードして
    クリックノイズを防ぐ） */
-let masterBus = null, playBus = null;
+let masterBus = null, playBus = null, accBus = null;
 function buses() {
   const ctx = audio();
   if (!masterBus) {
@@ -3492,8 +3500,12 @@ function buses() {
     const pb = ctx.createGain(); pb.gain.value = 1;
     pb.connect(g);
     playBus = pb;
+    /* 伴奏専用バス：ローパスで高域を丸め、メロディの後ろに引っ込ませる */
+    const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 2200; af.Q.value = 0.3;
+    af.connect(pb);
+    accBus = af;
   }
-  return { master: masterBus, bus: playBus };
+  return { master: masterBus, bus: playBus, acc: accBus };
 }
 let busFadeId = 0;
 function fadePlayBus(oscs) {
@@ -3526,21 +3538,25 @@ const TIMBRES = {
   standard: { label: '標準（今の音）', wave: 'sine', attack: 0.008, peak: 0.22, sustain: 1 },
   piano:    { label: 'ピアノ風', wave: 'triangle', attack: 0.004, peak: 0.26, sustain: 0.22, decay: 0.32 },
   flute:    { label: 'フルート風', wave: 'sine', attack: 0.045, peak: 0.22, sustain: 1 },
+  /* 伴奏専用：メロディと同じピアノ風（triangle）を4音重ねると大きく・きつく
+     聞こえるため、サイン波＋緩やかな立ち上がり＋長めのリリースで柔らかく */
+  accomp:   { label: '伴奏', wave: 'sine', attack: 0.02, peak: 0.13, sustain: 0.45, decay: 0.9, release: 0.14 },
 };
 let curTimbre = 'piano';
 try { const v = localStorage.getItem('scoreapp.timbre'); if (v === 'piano' || v === 'flute') curTimbre = v; } catch (e) {}
 /* 1音を鳴らす（最小構成：オシレータ1つ＋ゲイン1つ）。
    vol は音量倍率（装飾音は 0.8）。戻り値は stop 対象ノード（オシレータのみ）。 */
-function playTone(midi, durSec, when, vol) {
+function playTone(midi, durSec, when, vol, isAcc) {
   const ctx = audio();
-  const T = TIMBRES[curTimbre] || TIMBRES.piano;
-  const bus = buses().bus;
+  const T = isAcc ? TIMBRES.accomp : (TIMBRES[curTimbre] || TIMBRES.piano);
+  const bus = isAcc ? buses().acc : buses().bus;
   const t0 = (when !== undefined) ? when : ctx.currentTime;
   const freq = 440 * Math.pow(2, (playMidi(midi) - 69) / 12);
   const d = Math.max(0.03, durSec || 0.4);
   const peak = (T.peak || 0.22) * (vol || 1);
   const atk = Math.min(T.attack || 0.008, d * 0.4);
-  const relStart = Math.max(t0 + atk, t0 + d - 0.04);
+  const rel = Math.min(T.release || 0.04, d * 0.6);
+  const relStart = Math.max(t0 + atk, t0 + d - rel);
   const o = ctx.createOscillator(); o.type = T.wave || 'sine'; o.frequency.value = freq;
   const g = ctx.createGain();
   const gn = g.gain;
@@ -6106,16 +6122,20 @@ function skipCurrentTriplet() {
    serialize では measures[].chord に、deserialize ではそこから復元されるので、
    タブ保存・JSON保存・自動保存・GitHub同期のすべてにそのまま乗る。 */
 let accOn = false;
-let accPattern = 'once'; /* 既定は「小節に1回」。保存済みの選択（block/arp/once）があればそれを尊重する */
+let accPattern = 'once'; /* 既定は「小節に1回」。保存済みの選択があればそれを尊重する */
+let accHarm = -2; /* ハモリの度数ステップ（-2=3度下が既定） */
 try {
   accOn = localStorage.getItem('scoreapp.accOn') === '1';
   const savedAccPattern = localStorage.getItem('scoreapp.accPattern');
-  if (savedAccPattern === 'arp' || savedAccPattern === 'block' || savedAccPattern === 'once') accPattern = savedAccPattern;
+  if (['arp', 'block', 'once', 'harm'].includes(savedAccPattern)) accPattern = savedAccPattern;
+  const savedAccHarm = parseInt(localStorage.getItem('scoreapp.accHarm'), 10);
+  if ([-2, 5, 2, -4].includes(savedAccHarm)) accHarm = savedAccHarm;
 } catch (e) {}
 function saveAccPrefs() {
   try {
     localStorage.setItem('scoreapp.accOn', accOn ? '1' : '0');
     localStorage.setItem('scoreapp.accPattern', accPattern);
+    localStorage.setItem('scoreapp.accHarm', String(accHarm));
     localStorage.setItem('scoreapp.accStyle', accStyle);
   } catch (e) {}
 }
@@ -6356,6 +6376,7 @@ function emissionScore(segs, cand, scaleSet) {
 /* メロディからコード進行を自動生成する（DPで全体最適化） */
 function generateChords() {
   if (!S.notes.some(n => n.p !== null)) { setStatus('音が無いので伴奏を作れません'); return; }
+  if (accPattern === 'harm') { generateHarmony(); return; }
   let src = null;
   if (S.scaleChoice) src = { tonic: S.scaleChoice.tonic, type: S.scaleChoice.type };
   else {
@@ -6502,7 +6523,13 @@ function updateAccUI() {
   const tg = $('accToggleBtn');
   if (tg) { tg.classList.toggle('on', accOn && has); tg.disabled = !has; }
   const ps = $('accPatternSel');
-  if (ps) { ps.value = (S.accomp && S.accomp.notes.length) ? S.accomp.pattern : accPattern; ps.disabled = !has && !(S.accomp && S.accomp.show); }
+  if (ps) { ps.value = (S.accomp && S.accomp.notes.length) ? S.accomp.pattern : accPattern; ps.disabled = false; }
+  const hs = $('accHarmSel');
+  if (hs) {
+    const curPattern = (S.accomp && S.accomp.notes.length) ? S.accomp.pattern : accPattern;
+    hs.style.display = curPattern === 'harm' ? '' : 'none';
+    hs.value = String((S.accomp && S.accomp.notes.length && S.accomp.pattern === 'harm') ? S.accomp.harm : accHarm);
+  }
   const ss = $('accStyleSel');
   if (ss) ss.value = accStyle;
   const cc = $('clearChordsBtn');
@@ -6512,7 +6539,9 @@ function updateAccUI() {
   const cp = $('chordProg');
   if (cp) {
     if (!has) cp.textContent = '';
-    else {
+    else if (S.accomp && S.accomp.pattern === 'harm' && S.accomp.notes.length) {
+      cp.textContent = '伴奏：ハモリ（' + harmLabel(S.accomp.harm) + '）';
+    } else {
       const n = buildMeasures().length;
       const parts = [];
       for (let mi = 0; mi < n; mi++) parts.push(S.chords[mi] || '—');
@@ -6528,12 +6557,13 @@ function updateAccUI() {
    伴奏音が無い曲では従来どおりコードから再生時に生成する。 */
 function chordVoicing(info) {
   const iv = info.iv || [0, info.q === 'maj' ? 4 : 3, info.q === 'dim' ? 6 : 7];
-  /* ト音記号の段で読みやすい高さ（ルート53〜64）に置く */
+  /* ト音記号の段で読みやすい高さに置く。密集配置（ルート・3度・5度を
+     低い位置で重ねる）は濁るので、3度を1オクターブ上に開いた配置にする */
   let root = 60 + info.root;
-  if (root > 64) root -= 12;
+  if (root > 62) root -= 12;
   const top = iv.length > 3 ? iv[3] : iv[2];   /* 7th和音は5度の代わりに7度を入れる */
-  return { root, bass: root - 12, tri: [root, root + iv[1], root + top],
-           seq: [root, root + iv[1], root + iv[2], root + iv[1]] };
+  return { root, bass: root - 12, tri: [root, root + top, root + iv[1] + 12],
+           seq: [root, root + iv[2], root + iv[1] + 12, root + iv[2]] };
 }
 function accompEntriesForMeasure(mi, pattern, contentTicks) {
   const sym = S.chords && S.chords[mi];
@@ -6556,7 +6586,91 @@ function accompEntriesForMeasure(mi, pattern, contentTicks) {
   });
   return out;
 }
+/* ================= 単音ハモリ =================
+   メロディと同じリズムで、調の音階の度数で steps だけずらした単音ライン。
+   steps: -2=3度下（既定）/ +5=6度上 / +2=3度上 / -4=5度下。
+   休符はメロディに追随し、装飾音には付けない。タイで小節をまたぐ音は
+   小節ごとに分かれる（伴奏段のデータ形式に合わせる）。 */
+function harmLabel(steps) {
+  return { '-2': '3度下', '5': '6度上', '2': '3度上', '-4': '5度下' }[String(steps)] || '3度下';
+}
+/* 度数ステップでずらした音高（純粋計算）。調外の音は、直下のスケール音からの
+   ずれ（半音）を保ったまま平行移動する（例：C長調のF#→3度下はD#） */
+function harmPitchOf(p, steps, tonic, iv) {
+  const rel = p - tonic;
+  const oct = Math.floor(rel / 12);
+  const pc = rel - oct * 12;
+  let d = -1;
+  for (let i = 0; i < iv.length; i++) if (iv[i] <= pc) d = i;
+  let dev, baseDeg, baseOct;
+  if (d >= 0) { dev = pc - iv[d]; baseDeg = d; baseOct = oct; }
+  else { dev = pc + 12 - iv[iv.length - 1]; baseDeg = iv.length - 1; baseOct = oct - 1; }
+  const totalDeg = baseOct * iv.length + baseDeg + steps;
+  const tOct = Math.floor(totalDeg / iv.length);
+  const tDeg = totalDeg - tOct * iv.length;
+  return tonic + tOct * 12 + iv[tDeg] + dev;
+}
+/* ハモリに使うスケール（主音＋音階）。確定キー→分析最有力候補の順。
+   五音階は親の七音階で度数を数える（3度下が自然な3度になる）。
+   どちらも無ければ null（呼び出し側で半音フォールバック） */
+function harmonyScaleOf(tonic, type) {
+  const t = type === 'majpenta' ? 'major' : type === 'minpenta' ? 'natminor' : type;
+  const sc = SCALES.find(s => s.type === t);
+  return { tonic: ((tonic % 12) + 12) % 12, iv: sc ? sc.iv : MAJOR_STEPS };
+}
+function harmonyBaseScale() {
+  if (S.scaleChoice) return harmonyScaleOf(S.scaleChoice.tonic, S.scaleChoice.type);
+  const cands = analyzeScale(S.notes);
+  if (cands.length) return harmonyScaleOf(cands[0].tonic, cands[0].type);
+  return null;
+}
+/* 楽器の音域に収まるようオクターブ移動する（収まらなければそのまま） */
+function clampToInstrumentRange(p) {
+  const notes = (INST_DATA[S.instrument] || {}).notes || {};
+  const keys = Object.keys(notes).map(Number);
+  if (!keys.length) return p;
+  const lo = Math.min(...keys), hi = Math.max(...keys);
+  let x = p;
+  while (x < lo && x + 12 <= hi) x += 12;
+  while (x > hi && x - 12 >= lo) x -= 12;
+  return x;
+}
+const HARM_SEMI_FALLBACK = { '-2': -4, '5': 9, '2': 4, '-4': -7 }; /* 長3度下など */
+function harmEntriesForMeasure(mi, segs, steps, baseScale) {
+  const pv = prevailingAt(mi);
+  const scale = (pv.keyTonic !== null && pv.keyTonic !== undefined)
+    ? harmonyScaleOf(pv.keyTonic, pv.keyScale || 'major') : baseScale;
+  const out = [];
+  segs.forEach(sg => {
+    if (sg.p === null) return;
+    const hp = scale ? harmPitchOf(sg.p, steps, scale.tonic, scale.iv)
+                     : sg.p + (HARM_SEMI_FALLBACK[String(steps)] ?? -4);
+    out.push({ mi, start: sg.start, t: sg.t, pitches: [clampToInstrumentRange(hp)] });
+  });
+  return out;
+}
+function generateHarmonyNotes(steps) {
+  const st = [-2, 5, 2, -4].includes(steps) ? steps : accHarm;
+  const baseScale = harmonyBaseScale();
+  const out = [];
+  buildMeasures().forEach((segs, mi) => out.push(...harmEntriesForMeasure(mi, segs, st, baseScale)));
+  return out;
+}
+/* 「伴奏をつける」（ハモリパターン時）：コードは作らずハモリ音だけ生成する */
+function generateHarmony() {
+  if (!S.notes.some(n => n.p !== null)) { setStatus('音が無いのでハモリを作れません'); return; }
+  pushUndo();
+  if (!S.accomp) S.accomp = defaultAccomp();
+  S.accomp.pattern = 'harm';
+  S.accomp.harm = accHarm;
+  S.accomp.notes = generateHarmonyNotes(accHarm);
+  accSel = null;
+  accOn = true; saveAccPrefs();
+  renderAll();
+  setStatus('ハモリをつけました（' + harmLabel(accHarm) + '）。メロディを直したら「伴奏をつける」で作り直せます');
+}
 function generateAccompNotes(pattern) {
+  if (pattern === 'harm') return generateHarmonyNotes((S.accomp && S.accomp.harm) ?? accHarm);
   const measures = buildMeasures();
   const out = [];
   measures.forEach((segs, mi) => {
@@ -6573,6 +6687,12 @@ function accompContentTicks(mi) {
 function toggleAccompStaff(show) {
   if (!S.accomp) S.accomp = defaultAccomp();
   if (show === S.accomp.show && (!show || S.accomp.notes.length)) { renderStaff(); updateAccUI(); return; }
+  if (show && accPattern === 'harm' && !S.accomp.notes.length) {
+    S.accomp.show = true;
+    if (S.notes.some(n => n.p !== null)) generateHarmony();
+    else { renderStaff(); updateAccUI(); saveLocal(); setStatus('伴奏の段を表示しました（音を入れると「伴奏をつける」でハモリを作れます）'); }
+    return;
+  }
   if (show && !(S.chords && Object.keys(S.chords).length)) {
     if (!S.notes.some(n => n.p !== null)) {
       S.accomp.show = true;
@@ -6596,7 +6716,7 @@ function toggleAccompStaff(show) {
   setStatus(show ? '伴奏の段を表示しました（音符をクリックで選択、ダブルクリックでコード変更）' : '伴奏の段を隠しました（伴奏の音はそのまま）');
 }
 function setAccompPattern(pattern) {
-  accPattern = (pattern === 'arp' || pattern === 'block') ? pattern : 'once';
+  accPattern = ['arp', 'block', 'harm'].includes(pattern) ? pattern : 'once';
   saveAccPrefs();
   if (S.accomp && (S.accomp.show || S.accomp.notes.length)) {
     pushUndo();
@@ -6605,6 +6725,19 @@ function setAccompPattern(pattern) {
     accSel = null;
     renderAll();
     setStatus('伴奏パターンを変えて伴奏音を作り直しました（手で直した分は戻ります）');
+  } else updateAccUI();
+}
+function setAccompHarm(steps) {
+  if (![-2, 5, 2, -4].includes(steps)) return;
+  accHarm = steps;
+  saveAccPrefs();
+  if (S.accomp && S.accomp.pattern === 'harm' && S.accomp.notes.length) {
+    pushUndo();
+    S.accomp.harm = accHarm;
+    S.accomp.notes = generateHarmonyNotes(accHarm);
+    accSel = null;
+    renderAll();
+    setStatus('ハモリを' + harmLabel(accHarm) + 'に作り直しました（手で直した分は戻ります）');
   } else updateAccUI();
 }
 function accompSelEntry() {
@@ -6618,7 +6751,8 @@ function selectAccomp(idx, playIt) {
   S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
   if (playIt !== false && !rec) {
     const shift = PLAY_OCTAVE[S.instrument] || 0;
-    n.pitches.forEach(p => { try { playTone(p - shift, 0.45, undefined, 0.7); } catch (e) {} });
+    const gAcc = 0.85 / Math.sqrt(Math.max(1, n.pitches.length));
+    [...n.pitches].sort((a, b) => a - b).forEach((p, pi) => { try { playTone(p - shift, 0.45, audio().currentTime + pi * 0.012, gAcc, true); } catch (e) {} });
   }
   updateDetail(); renderStaff();
 }
@@ -6633,7 +6767,8 @@ function changeAccompPitch(delta) {
   pushUndo();
   n.pitches = [...new Set(n.pitches.map(p => Math.max(24, Math.min(108, p + delta))))].sort((a, b) => a - b);
   const shift = PLAY_OCTAVE[S.instrument] || 0;
-  n.pitches.forEach(p => { try { playTone(p - shift, 0.35, undefined, 0.7); } catch (e) {} });
+  const gAcc = 0.85 / Math.sqrt(Math.max(1, n.pitches.length));
+  [...n.pitches].sort((a, b) => a - b).forEach((p, pi) => { try { playTone(p - shift, 0.35, audio().currentTime + pi * 0.012, gAcc, true); } catch (e) {} });
   renderAll();
   return true;
 }
@@ -6655,7 +6790,18 @@ function setAccompDur(ticks) {
     const sym = S.chords && S.chords[mi];
     const info = sym ? parseChordSymbol(sym) : null;
     let pitches;
-    if (info) { const v = chordVoicing(info); pitches = S.accomp.pattern === 'arp' ? [v.root] : [v.bass, ...v.tri]; }
+    if (S.accomp.pattern === 'harm') {
+      const segs = buildMeasures()[mi] || [];
+      const sg = segs.find(x => x.p !== null && accSel.start >= x.start && accSel.start < x.start + x.t)
+        || segs.find(x => x.p !== null);
+      const baseScale = harmonyBaseScale();
+      const pv = prevailingAt(mi);
+      const scale = (pv.keyTonic !== null && pv.keyTonic !== undefined)
+        ? harmonyScaleOf(pv.keyTonic, pv.keyScale || 'major') : baseScale;
+      pitches = [sg ? clampToInstrumentRange(scale
+        ? harmPitchOf(sg.p, S.accomp.harm, scale.tonic, scale.iv)
+        : sg.p + (HARM_SEMI_FALLBACK[String(S.accomp.harm)] ?? -4)) : 60];
+    } else if (info) { const v = chordVoicing(info); pitches = S.accomp.pattern === 'arp' ? [v.root] : [v.bass, ...v.tri]; }
     else {
       const tonic = (S.scaleChoice ? S.scaleChoice.tonic : activePreset().tonic);
       let root = 60 + tonic; if (root > 64) root -= 12;
@@ -6684,6 +6830,18 @@ function setAccompDur(ticks) {
 }
 /* 小節のコードを手で変える（伴奏音をダブルクリック）。その小節の伴奏音だけ作り直す */
 function editAccompChord(mi) {
+  if (S.accomp && S.accomp.pattern === 'harm') {
+    pushUndo();
+    const segs = buildMeasures()[mi] || [];
+    S.accomp.notes = S.accomp.notes.filter(n => n.mi !== mi);
+    S.accomp.notes.push(...harmEntriesForMeasure(mi, segs, S.accomp.harm, harmonyBaseScale()));
+    S.accomp.notes.sort((a, b) => a.mi - b.mi || a.start - b.start);
+    accSel = null;
+    accOn = true; saveAccPrefs();
+    renderAll();
+    setStatus('小節 ' + dispMeasureNo(mi) + ' のハモリをメロディから作り直しました');
+    return;
+  }
   const cur = (S.chords && S.chords[mi]) || '';
   const v = prompt('小節 ' + dispMeasureNo(mi) + ' のコード（例： G / Dm / Bb / F#dim / G7。半小節ずつなら「G / D」。空欄で消す）', cur);
   if (v === null) return;
@@ -6703,18 +6861,21 @@ function editAccompChord(mi) {
   setStatus(sym ? ('小節 ' + dispMeasureNo(mi) + ' のコードを ' + sym + ' にしました') : ('小節 ' + dispMeasureNo(mi) + ' のコードを消しました'));
 }
 /* 伴奏の再生トーンを tones へ追加する（buildPlayTones から呼ぶ）。
-   at/dur はメロディと同じ「秒」タイムライン。音量は控えめ（g: 0.35）。
+   at/dur はメロディと同じ「秒」タイムライン。音量は和音の音数で正規化する。
    伴奏は絶対音高（C3〜C4あたり）で鳴らすので、楽器の実音オクターブ分を打ち消す。
    小節ごとの開始秒・拍の秒数は、その小節の実効テンポ（prevailingAt）で積み上げる。
    1小節の拍数は contentTicks（＝実効拍子で組まれた小節の実長）から自然に決まる */
 function pushAccompanimentTones(tones, baseBeat) {
   if (!accOn) return;
+  /* ハモリパターンで音符が未生成なら、メロディからその場で作って鳴らす */
+  const harmNotes = (S.accomp && S.accomp.notes.length) ? null
+    : (accPattern === 'harm' ? generateHarmonyNotes(accHarm) : null);
   /* 伴奏の段の音符がある曲は、譜面に見えている音をそのまま鳴らす */
-  if (S.accomp && S.accomp.notes.length) {
+  if ((S.accomp && S.accomp.notes.length) || (harmNotes && harmNotes.length)) {
     const spans = measureTimeSpans();
     const measures = buildMeasures();
     const shift = PLAY_OCTAVE[S.instrument] || 0; /* 譜面の音高どおりに聞こえるよう打ち消す */
-    S.accomp.notes.forEach(n => {
+    (harmNotes || S.accomp.notes).forEach(n => {
       const span = spans[n.mi]; if (!span) return;
       const contentTicks = (measures[n.mi] || []).reduce((a, sg) => a + sg.t, 0);
       if (!(contentTicks > 0) || n.start >= contentTicks) return;
@@ -6722,7 +6883,12 @@ function pushAccompanimentTones(tones, baseBeat) {
       const at = span.start + (n.start / contentTicks) * spanDur;
       if (at < baseBeat - 1e-9) return;
       const dur = Math.max(0.05, (Math.min(n.t, contentTicks - n.start) / contentTicks) * spanDur * 0.95);
-      n.pitches.forEach(p => tones.push({ p: p - shift, at, dur, g: 0.35, acc: true }));
+      /* 和音の音数で音量を正規化し、下から12msずつずらして位相のぶつかりを避ける。
+         ハモリは単音ラインなので少しだけ前に出す */
+      const isHarm = (S.accomp && S.accomp.pattern === 'harm') || !!harmNotes;
+      const gAcc = (isHarm && n.pitches.length === 1 ? 1.05 : 0.85) / Math.sqrt(Math.max(1, n.pitches.length));
+      [...n.pitches].sort((a, b) => a - b).forEach((p, pi) =>
+        tones.push({ p: p - shift, at: at + pi * 0.012, dur: Math.max(0.05, dur - pi * 0.012), g: gAcc, acc: true }));
     });
     return;
   }
@@ -6738,7 +6904,9 @@ function pushAccompanimentTones(tones, baseBeat) {
       const at = spans[mi].start + (en.start / contentTicks) * spanDur;
       if (at < baseBeat - 1e-9) return;
       const dur = Math.max(0.05, (en.t / contentTicks) * spanDur * 0.92);
-      en.pitches.forEach(p => tones.push({ p: p - shift, at, dur, g: 0.35, acc: true }));
+      const gAcc = 0.85 / Math.sqrt(Math.max(1, en.pitches.length));
+      [...en.pitches].sort((a, b) => a - b).forEach((p, pi) =>
+        tones.push({ p: p - shift, at: at + pi * 0.012, dur: Math.max(0.05, dur - pi * 0.012), g: gAcc, acc: true }));
     });
   });
 }
@@ -7123,7 +7291,7 @@ function startPlaybackMode(forceStart, rhythm) {
         }
         if (cand.at - tn.at - 0.012 >= pd) break;
       }
-      playTone(tn.p, pd, tt, tn.g).forEach(o => play.oscs.push(o));
+      playTone(tn.p, pd, tt, tn.g, tn.acc).forEach(o => play.oscs.push(o));
       play.nextTone++;
     }
     if (play.clicks) {
@@ -8436,7 +8604,8 @@ function wireEvents() {
       accOn = !accOn; saveAccPrefs(); updateAccUI();
       setStatus(accOn ? '伴奏 ON' : '伴奏 OFF');
     }); }
-  { const ap = $('accPatternSel'); if (ap) ap.addEventListener('change', () => setAccompPattern(ap.value)); }
+  { const ap = $('accPatternSel'); if (ap) ap.addEventListener('change', () => { setAccompPattern(ap.value); ap.blur(); }); }
+  { const ah = $('accHarmSel'); if (ah) ah.addEventListener('change', () => { setAccompHarm(parseInt(ah.value, 10)); ah.blur(); }); }
   { const as = $('accStyleSel'); if (as) as.addEventListener('change', () => {
       accStyle = as.value; saveAccPrefs();
       if (S.chords && Object.keys(S.chords).length) generateChords();
