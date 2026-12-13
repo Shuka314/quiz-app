@@ -985,7 +985,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>タイをクリック</td><td>譜面上のタイ自体を選択（オレンジ色）。<kbd>Delete</kbd> でタイだけを外せます（音符は消えません）</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>End</kbd></td><td>選択中の音から最後までを選択</td></tr>
         <tr><td>小節選択モード</td><td>パレットの「小節選択」ボタンをONにすると、五線譜の余白クリックでその小節全体を選択できます（背景色が付きます）。<kbd>Shift</kbd>+クリックで複数小節の範囲選択。中音も範囲選択され、移調などが効きます。OFFのときは余白をクリックしても何も起きません</td></tr>
-        <tr><td>音価変更（分割／吸収）</td><td>音価パレットで音を短くすると、元の長さを新しい音価の同音程の音で分割して埋めるので、後ろの音はズレません（例：16分→32分で32分が2つできます）。長くすると、同じ小節内の後ろの休符・同音程の音を吸収して伸びます（異音程の音の手前で止まります。その場合は理由がパレット下の行に表示されます）</td></tr>
+        <tr><td>音価変更</td><td>音価パレット（または数字キー）を押すと、選択中の音が必ずその長さになります。範囲選択して押すと、範囲全体が先頭の音程の1音にまとまります（タイでつながった2音を選んで2分音符、が一発でできます）。短くした分は後ろに休符が入り、長くした分は後ろの音・休符を食べて伸びます（小節線もまたげます）。後ろの音の位置はズレません</td></tr><tr><td>ドラッグで入れ替え</td><td>音符を横にドラッグすると、落とした先の音と入れ替わります（緑が相手）。Altキーを押しながらだと入れ替えではなく、その位置へ移動（挿入）します。縦ドラッグは音程変更、空白部からのドラッグは範囲選択、Escでドラッグ取消です</td></tr>
         <tr><td>連桁（ビーム）</td><td>連続する8分・16分・32分音符は、拍のまとまりごとに連桁でつないで表示します（6/8では付点4分ごと）。休符や三連符で区切られます</td></tr>
         <tr><td>1行の小節数</td><td>五線譜の上の「表示」グループの「1行」で、1段に入れる小節数を選べます（自動＝幅に合わせて詰める／2〜8小節＝固定。弱起小節も1小節として数えます）。ズームしてもその行割りは変わりません</td></tr>
         <tr><td>編集バー</td><td>五線譜の上の編集バーは、選択状態に合わせて表示が切り替わります。音符を選択中はその音への操作、範囲を選択中は範囲用の操作（コピー／ペースト／音程貼る／休符化／削除）、装飾音を選択中は装飾音用の表示になります。音価パレットはどの状態でも使えます</td></tr>
@@ -2792,7 +2792,30 @@ function renderStaff() {
         if (best) { ev.stopPropagation(); gracePointerDown(ev, best.flat, best.gi); return; }
       }
       if (ev.target.closest && ev.target.closest('.vf-stavenote, .vf-gracenote')) return;
-      if (!measureMode) return; /* 小節選択は「小節選択」モードONのときだけ */
+      if (!measureMode) {
+        /* 空白部からドラッグで範囲選択（音の上から横ドラッグは入れ替え） */
+        if (ev.button !== undefined && ev.button > 0) return;
+        const f0 = flatAtPoint(ev.clientX, ev.clientY);
+        if (f0 === null) return;
+        S.sel = f0; S.selTo = f0; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
+        accSel = null;
+        paintDragSelection(f0, f0);
+        const mv = e2 => {
+          const f = flatAtPoint(e2.clientX, e2.clientY);
+          if (f !== null && f !== S.selTo) {
+            S.selTo = f;
+            paintDragSelection(Math.min(S.sel, S.selTo), Math.max(S.sel, S.selTo));
+          }
+        };
+        window.addEventListener('pointermove', mv);
+        window.addEventListener('pointerup', () => {
+          window.removeEventListener('pointermove', mv);
+          endDragSelectionPaint();
+          if (S.selTo === S.sel) S.selTo = null;
+          renderAll();
+        }, { once: true });
+        return;
+      }
       const rect = staffDiv.getBoundingClientRect();
       const lx = (ev.clientX - rect.left) / (S.zoom || 1);
       let miSel = -1;
@@ -3319,19 +3342,28 @@ function onNoteDragMove(ev) {
   if (!dragNote.mode) {
     const dx = ev.clientX - dragNote.startX, dy = ev.clientY - dragNote.startY;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
-    dragNote.mode = Math.abs(dx) >= Math.abs(dy) ? 'range' : 'pitch';
+    dragNote.mode = Math.abs(dx) >= Math.abs(dy) ? 'swap' : 'pitch';
     dragNote.moved = true; suppressClick = true;
-    if (dragNote.mode === 'range') {
-      S.sel = dragNote.flat; S.selTo = dragNote.flat;
-      paintDragSelection(S.sel, S.sel);
+    if (dragNote.mode === 'swap') {
+      dragNote.target = dragNote.flat;
+      dragNote.insert = !!ev.altKey;
     }
   }
-  if (dragNote.mode === 'range') {
+  if (dragNote.mode === 'swap') {
+    dragNote.insert = !!ev.altKey;
     const f = flatAtPoint(ev.clientX, ev.clientY);
-    if (f !== null && f !== S.selTo) {
-      S.selTo = f;
-      paintDragSelection(Math.min(S.sel, S.selTo), Math.max(S.sel, S.selTo));
-    }
+    if (f !== null) dragNote.target = f;
+    /* 入れ替え先をハイライト（ドラッグ中の音は選択色のまま） */
+    if (dragNote.paintedTarget !== undefined && dragNote.paintedTarget !== dragNote.target)
+      (pieceElsByFlat[dragNote.paintedTarget] || []).forEach(el => setElFill(el, ''));
+    dragNote.paintedTarget = dragNote.target;
+    paintDragSelection(dragNote.flat, dragNote.flat);
+    if (dragNote.target !== dragNote.flat)
+      (pieceElsByFlat[dragNote.target] || []).forEach(el => setElFill(el, '#2e7d32'));
+    const dn = S.notes[dragNote.flat], tn = S.notes[dragNote.target];
+    const label = n => n.p === null ? '休符' : nameOf(soundingMidi(n.p));
+    showDragTipText(ev, (dragNote.insert ? '移動：' : '入れ替え：') + label(dn)
+      + (dragNote.target !== dragNote.flat ? ' ⇔ ' + label(tn) : '（相手の音の上へ）'));
     return;
   }
   if (dragNote.startPitch === null) return;
@@ -3353,6 +3385,23 @@ function onNoteDragEnd() {
   window.removeEventListener('pointermove', onNoteDragMove);
   hideDragTip();
   endDragSelectionPaint();
+  if (dragNote && dragNote.mode === 'swap' && dragNote.moved && !dragNote.cancelled
+      && dragNote.target !== undefined && dragNote.target !== dragNote.flat) {
+    const a = dragNote.flat, b = dragNote.target;
+    pushUndo();
+    if (dragNote.insert) {
+      const [mv] = S.notes.splice(a, 1);
+      S.notes.splice(b, 0, mv);
+      S.sel = b;
+      setStatus('音を移動しました');
+    } else {
+      const tmp = S.notes[a]; S.notes[a] = S.notes[b]; S.notes[b] = tmp;
+      S.sel = b;
+      setStatus('音を入れ替えました');
+    }
+    S.selTo = null; S.graceSel = null; S.tieSel = null;
+    sanitizeTies(); pruneSlurs();
+  }
   if (dragNote && dragNote.moved) {
     renderAll();
     /* ドラッグ直後の click が音符以外に飛ぶと suppressClick が残り、次のクリックが食われる。
@@ -3360,6 +3409,13 @@ function onNoteDragEnd() {
     setTimeout(() => { suppressClick = false; }, 50);
   }
   dragNote = null;
+}
+function showDragTipText(ev, text) {
+  const tip = $('dragTip'); if (!tip) return;
+  tip.textContent = text;
+  tip.style.display = 'block';
+  tip.style.left = (ev.clientX + 16) + 'px';
+  tip.style.top = (ev.clientY + 14) + 'px';
 }
 function showDragTip(ev, pitch) {
   const tip = $('dragTip'); if (!tip) return;
@@ -4229,84 +4285,82 @@ function splitFillTicks(oldT, newT) {
   }
   return parts;
 }
-/* 長くする：同じ小節内の後ろにある休符・同音程の音を、目標の長さまで吸収する計画。
-   異音程の音・装飾音やタイを持つ音にはぶつからない（手前で止める） */
-function absorbTarget(notes, idx, endFlat, targetT) {
-  const curP = notes[idx].p;
-  let total = notes[idx].t, count = 0;
-  while (total < targetT) {
-    const j = idx + count + 1;
-    if (j > endFlat) break;
-    const nx = notes[j];
-    if (!nx) break;
-    /* 吸収できるのは休符と同音程の音だけ（休符を伸ばすときは休符のみ） */
-    const ok = (curP === null) ? (nx.p === null) : (nx.p === null || nx.p === curP);
-    if (!ok) break;
-    if (nx.grace || nx.ornament || nx.tie) break;
-    if (total + nx.t > targetT) break;
-    total += nx.t; count++;
-  }
-  return { total, count };
+/* ---- 音価変更（2026-12-13 抜本改善）----
+   原則：音価ボタンを押したら必ずその長さになる。拒否しない。
+   ・単音でも範囲選択でも、選択範囲を「先頭の音程の1音（休符なら休符）」に
+     まとめて目標の長さにする（タイでつながった2音を選んで2分音符、が一発でできる）
+   ・目標より選択が長い分は後ろに休符で埋める（後ろの音はズレない）
+   ・目標より選択が短い分は後ろの音・休符を食べて伸びる（異音程でも食う。
+     部分的に食われた音は残りの長さで残る。小節線もまたげる）
+   ・曲末で食う相手が無ければ総拍数が伸びる
+   ・音程が混ざった範囲は先頭の音程になり、その旨をステータスに出す */
+function restFillParts(ticks) {
+  if (ticks <= 0) return [];
+  const ds = decompose(ticks);
+  const sum = ds.reduce((a, p) => a + p.t, 0);
+  if (sum === ticks) return ds.map(p => ({ p: null, t: p.t }));
+  return [{ p: null, t: ticks }];
 }
-function changeDurSmart(idx, targetT) {
-  const n = S.notes[idx]; if (!n) return;
-  if (targetT === n.t) return;
-  if (targetT < n.t) {
-    const parts = splitFillTicks(n.t, targetT);
-    if (!parts || parts[0] !== targetT) { pushUndo(); n.t = targetT; renderAll(); return; } /* 分割できない端数は従来動作 */
-    pushUndo();
-    const repl = parts.map((t, i) => {
-      const o = { p: n.p, t };
-      if (i === parts.length - 1 && n.tie && n.p !== null) o.tie = true;
-      if (i === 0) {
-        if (n.grace) o.grace = n.grace;
-        if (n.ornament) o.ornament = n.ornament;
-        if (n.dyn) o.dyn = n.dyn;
-    if (n.expr) { o.expr = n.expr; if (n.exprAmt) o.exprAmt = n.exprAmt; if (n.exprSpan) o.exprSpan = n.exprSpan; }
-    if (n.dynExpr) { o.dynExpr = n.dynExpr; if (n.dynExprSpan) o.dynExprSpan = n.dynExprSpan; }
-        if (n.fermata) o.fermata = true;
-      }
-      return o;
-    });
-    adjustSlursInsert(idx + 1, repl.length - 1);
-    S.notes.splice(idx, 1, ...repl);
-    S.sel = idx; S.selTo = null;
-    renderAll();
-    return;
-  }
-  /* 休符を長くする：後ろの音の時間を食べて伸ばす（部分的に食われた音は残りを残す）。
-     休符は「無音の時間」なので、伸ばす＝後ろを削るのが自然な操作 */
-  if (n.p === null) {
-    pushUndo();
-    let need = targetT - n.t;
-    let removeCount = 0;
-    while (need > 0 && idx + 1 + removeCount < S.notes.length) {
-      const nx = S.notes[idx + 1 + removeCount];
-      if (nx.t <= need) { need -= nx.t; removeCount++; }
-      else { nx.t -= need; need = 0; }
-    }
-    if (removeCount > 0) {
-      adjustSlursDelete(idx + 1, idx + removeCount);
-      S.notes.splice(idx + 1, removeCount);
-    }
-    n.t = targetT; /* 末尾で食う相手がいない分は総拍数が伸びる */
-    sanitizeTies(); /* 食われた音のタイ・休符自身のタイを残さない */
-    S.sel = idx; S.selTo = null;
-    renderAll();
-    return;
-  }
-  /* 長くする：後ろを吸収（ぶつかれば、届いた長さまでで止める） */
-  const rs = measureRanges();
-  const mi = measureOfFlat(idx);
-  const endFlat = (rs[mi] && rs[mi].end >= idx) ? rs[mi].end : idx;
-  const plan = absorbTarget(S.notes, idx, endFlat, targetT);
-  if (plan.total === n.t) { setStatus('後ろの音があるため、これ以上長くできません'); return; }
+function applyDurToSpan(lo, hi, targetT) {
+  if (lo < 0 || hi < lo || !S.notes[lo] || targetT <= 0) return false;
+  hi = Math.min(hi, S.notes.length - 1);
+  const span = S.notes.slice(lo, hi + 1);
+  const spanT = span.reduce((a, n) => a + n.t, 0);
+  if (span.length === 1 && span[0].t === targetT) return true;
+  const first = span[0];
+  const mixed = span.some(n => n.p !== first.p);
   pushUndo();
-  if (plan.count > 0) { adjustSlursDelete(idx + 1, idx + plan.count); S.notes.splice(idx + 1, plan.count); }
-  n.t = plan.total;
-  if (n.tie) { const nx = S.notes[idx + 1]; if (!nx || nx.p !== n.p) delete n.tie; }
+  const main = { p: first.p, t: targetT };
+  if (first.p === null && first.prevP !== undefined) main.prevP = first.prevP;
+  if (first.grace) main.grace = first.grace;
+  if (first.ornament) main.ornament = first.ornament;
+  if (first.dyn) main.dyn = first.dyn;
+  if (first.expr) { main.expr = first.expr; if (first.exprAmt) main.exprAmt = first.exprAmt; if (first.exprSpan) main.exprSpan = first.exprSpan; }
+  if (first.dynExpr) { main.dynExpr = first.dynExpr; if (first.dynExprSpan) main.dynExprSpan = first.dynExprSpan; }
+  if (first.fermata) main.fermata = true;
+  const repl = [main];
+  let eatEnd = hi;           /* 食い込む最終インデックス */
+  let partial = null;        /* 部分的に食われた後ろの音（残り） */
+  if (targetT < spanT) {
+    repl.push(...restFillParts(spanT - targetT));
+  } else if (targetT > spanT) {
+    let need = targetT - spanT;
+    let j = hi + 1;
+    while (need > 0 && j < S.notes.length) {
+      const nx = S.notes[j];
+      if (nx.t <= need) { need -= nx.t; eatEnd = j; j++; }
+      else {
+        partial = { ...nx, t: nx.t - need };
+        delete partial.grace; delete partial.ornament; delete partial.dyn; delete partial.fermata;
+        eatEnd = j; need = 0;
+      }
+    }
+    if (partial) repl.push(partial);
+  }
+  /* 末尾のタイ引き継ぎ：置換範囲の最後が後ろへタイしていたら、新しい最後の音へ */
+  const lastOld = S.notes[eatEnd];
+  if (lastOld && lastOld.tie && !partial) {
+    const tail = repl[repl.length - 1];
+    if (tail.p !== null && tail.p === lastOld.p) tail.tie = true;
+  }
+  /* スラー追随：範囲内の端点は新しい先頭へ寄せ、後ろは差分でずらす */
+  const removed = eatEnd - lo + 1, shift = removed - repl.length;
+  if (S.slurs && S.slurs.length) {
+    S.slurs = S.slurs.map(sl => ({
+      from: sl.from < lo ? sl.from : sl.from > eatEnd ? sl.from - shift : lo,
+      to: sl.to < lo ? sl.to : sl.to > eatEnd ? sl.to - shift : lo + repl.length - 1,
+    })).filter(sl => sl.to > sl.from);
+    if (S.slurSel !== null && S.slurSel !== undefined && !S.slurs[S.slurSel]) S.slurSel = null;
+  }
+  S.notes.splice(lo, removed, ...repl);
+  sanitizeTies();
+  S.sel = lo; S.selTo = null; S.graceSel = null; S.tieSel = null; S.mSel = null;
   renderAll();
+  if (mixed) setStatus('選択範囲を先頭の音程で' + durName(targetT) + 'にまとめました');
+  else if (span.length > 1) setStatus('選択範囲を' + durName(targetT) + 'にまとめました');
+  return true;
 }
+function changeDurSmart(idx, targetT) { return applyDurToSpan(idx, idx, targetT); }
 /* パレットの音価クリック：選択中の音を「その音価そのもの（付点・三連符なし）」にする。
    付点・三連符の付け外しは専用トグルボタンで行う。こうすればアイコンのクリックは
    必ず目に見える変化になる（以前は状態を保つ仕様で、三連符の音に普通の音価を押しても
@@ -4318,9 +4372,10 @@ function paletteSetDur(base) {
   const gr = S.graceSel ? graceRef() : null;
   if (gr) { setDur(base); return; }
   if (!selNote()) return;
-  const single = (S.selTo === null || S.selTo === undefined || S.selTo === S.sel) && !S.mSel;
-  if (single && S.sel >= 0) { changeDurSmart(S.sel, base); return; }
-  setDur(base);
+  if (S.mSel) { setStatus('小節選択中は音価を変更できません。音符を選んでください'); return; }
+  const lo = Math.min(S.sel, S.selTo == null ? S.sel : S.selTo);
+  const hi = Math.max(S.sel, S.selTo == null ? S.sel : S.selTo);
+  applyDurToSpan(lo, hi, base);
 }
 function paletteToggleDot() {
   if (S.inputMode) { S.inputDot = !S.inputDot; if (S.inputDot) S.inputTup = false; updateInputInfo(); return; }
@@ -4676,12 +4731,26 @@ function applyDurToggle(which) {
     S.notes.splice(hi + 1, 0, { p: null, t: plan.restAfter });
   }
   if (plan.absorbRest > 0) {
-    const nx = S.notes[hi + 1];
-    if (nx && nx.p === null) {
-      if (nx.t > plan.absorbRest) nx.t -= plan.absorbRest;
-      else { adjustSlursDelete(hi + 1, hi + 1); S.notes.splice(hi + 1, 1); }
+    /* 後ろを食べて伸ばす（休符でも音でも。部分的に食われた音は残りが残る） */
+    let need = plan.absorbRest, j = hi + 1, eatEnd = hi, partial = null;
+    while (need > 0 && j < S.notes.length) {
+      const nx = S.notes[j];
+      if (nx.t <= need) { need -= nx.t; eatEnd = j; j++; }
+      else { partial = { ...nx, t: nx.t - need }; delete partial.grace; delete partial.ornament; eatEnd = j; need = 0; }
+    }
+    if (eatEnd > hi) {
+      const repl = partial ? [partial] : [];
+      const shift = (eatEnd - hi) - repl.length;
+      if (S.slurs && S.slurs.length) {
+        S.slurs = S.slurs.map(sl => ({
+          from: sl.from <= hi ? sl.from : sl.from > eatEnd ? sl.from - shift : hi,
+          to: sl.to <= hi ? sl.to : sl.to > eatEnd ? sl.to - shift : hi,
+        })).filter(sl => sl.to > sl.from);
+      }
+      S.notes.splice(hi + 1, eatEnd - hi, ...repl);
     }
   }
+  sanitizeTies();
   const last = S.notes[hi];
   if (last && last.tie) {
     const nx = S.notes[hi + 1];
@@ -8593,6 +8662,13 @@ function setPitchByLetter(letter, sharp) {
 }
 const DUR_KEYMAP = { 1: 192, 2: 96, 3: 48, 4: 24, 5: 12, 6: 6 };
 function onKeyDown(e) {
+  if (e.key === 'Escape' && dragNote && dragNote.moved) {
+    dragNote.cancelled = true;
+    if (dragNote.mode === 'pitch' && dragNote.undoPushed) { doUndo(); }
+    hideDragTip(); endDragSelectionPaint(); renderAll();
+    setStatus('ドラッグをキャンセルしました');
+    return;
+  }
   if (e.key === 'Escape' && helpOpen()) { closeHelp(); return; }
   if (e.key === 'Escape' && keyPickerOpen()) { closeKeyPicker(); return; }
   if (e.key === 'Escape' && fracPickerOpen()) { closeFracPicker(); return; }
