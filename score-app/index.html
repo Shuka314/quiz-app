@@ -239,8 +239,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
     background:var(--panel2);border-bottom:1px solid var(--line);cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none}
   #kbHandle .kb-grip{width:56px;height:5px;border-radius:3px;background:var(--salmon);pointer-events:none}
   #kbHandle:active .kb-grip{background:var(--salmon-d)}
-  .measure-hl{position:absolute;top:0;height:126px;background:rgba(230,160,132,.48);box-shadow:inset 0 0 0 3px #d84315;border-radius:6px;pointer-events:none;z-index:0}
-  .anno.anno-sel{background:rgba(255,193,7,.55);outline:2px solid #d84315;border-radius:8px;width:auto!important;min-width:46px;padding:0 5px}
+  .measure-hl{position:absolute;top:0;height:126px;background:rgba(230,160,132,.22);border-radius:6px;pointer-events:none;z-index:0}
+  .anno.anno-sel{background:rgba(230,160,132,.28);border-radius:6px;box-shadow:inset 0 -2px 0 #da4a2e;width:auto!important;min-width:40px;padding:0 4px}
   /* 音価パレット */
   .palette{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px 7px;align-items:center;background:var(--panel2);
     border:1px solid var(--line);border-radius:8px;padding:4px 7px;margin-top:5px}
@@ -397,7 +397,9 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
     .sheet{box-shadow:none;margin:0;padding:0;page-break-after:always;break-inside:avoid}
     .sheet:last-child{page-break-after:auto}
     .playhead{display:none!important}
-    .sel-pill,.measure-hl{display:none!important}
+    .measure-hl{display:none!important}
+    .anno.anno-sel{background:none!important;box-shadow:none!important}
+    #staffWrap svg path,#staffWrap svg rect{fill:#000!important;stroke:#000!important}
   }
 </style>
 </head>
@@ -1845,7 +1847,9 @@ function serialize() {
     chord: (S.chords && S.chords[mi]) || '',
     notes: segs.map(sg => {
       const o = { pitch: sg.p, start: sg.start / TPB, duration: sg.t / TPB };
-      if (sg.last && S.notes[sg.flat] && S.notes[sg.flat].tie) o.tie = true;
+      /* 小節をまたいで分割された音は、断片同士もタイでつないで保存する。
+         最後の断片だけに付けると、読み込み後に断片境界で再発音してしまう */
+      if (sg.p !== null && (!sg.last || (S.notes[sg.flat] && S.notes[sg.flat].tie))) o.tie = true;
       if (sg.first && S.notes[sg.flat]) {
         const srcN = S.notes[sg.flat];
         if (srcN.grace && srcN.grace.length) o.grace = graceList(srcN.grace);
@@ -2226,27 +2230,10 @@ let pieceElsByFlat = {};
 /* プレイヘッド用：音符（flat）→開始位置 {sys, x}、段ごとのライン要素と終端X。
    renderStaff のたびに作り直す。x は段の SVG 座標系（＝段 div の座標系） */
 let noteHeads = {}, sysHeadEls = [], sysHeadEnds = [];
-/* 選択表示：紙（白）の上で黒い音符と紛れない強い赤橙＋琥珀色の背景ピル。
-   以前の紺色 #2f5d8a は黒と見分けにくく、休符には色が付かなかった */
-const SEL_COLOR = '#d84315';
-const SEL_PILL_FILL = 'rgba(255,193,7,.50)';
-/* 選択中の音符／休符のグリフ全体の後ろに角丸ピルを敷く（休符でも一目で分かる） */
-function addSelPill(el) {
-  if (!el || !el.parentNode || !el.getBBox) return;
-  try {
-    const bb = el.getBBox();
-    if (!bb.width || !bb.height) return;
-    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    r.setAttribute('class', 'sel-pill');
-    r.setAttribute('x', bb.x - 5); r.setAttribute('y', bb.y - 5);
-    r.setAttribute('width', bb.width + 10); r.setAttribute('height', bb.height + 10);
-    r.setAttribute('rx', 8);
-    r.setAttribute('fill', SEL_PILL_FILL);
-    r.setAttribute('stroke', SEL_COLOR); r.setAttribute('stroke-width', 2.5);
-    r.style.pointerEvents = 'none';
-    el.parentNode.insertBefore(r, el);
-  } catch (e) {}
-}
+/* 選択表示：グリフ自体をサーモン寄りの赤にするだけ（背景ピルは大げさと不評で廃止）。
+   以前の紺色 #2f5d8a は黒と見分けにくく、休符には色が付かなかったので、
+   休符・装飾音・伴奏音にも同じ色を付けるのが要点 */
+const SEL_COLOR = '#da4a2e';
 /* 不正なタイ（休符に付いた／行き先が休符・別音程・無い）を外す。
    取り込みデータや音程変更で残ったものが、休符に弧を描く原因になる。
    描画だけでなく保存・読み込み・貼り付け・再生の入口でも呼ぶ */
@@ -2552,8 +2539,6 @@ function renderStaff() {
           });
           if (!pieceElsByFlat[pr.seg.flat]) pieceElsByFlat[pr.seg.flat] = [];
           pieceElsByFlat[pr.seg.flat].push(el);
-          /* 選択中の音符・休符は背景ピルでも示す（装飾音選択中は主音に付けない） */
-          if (melSelShown(pr.seg.flat) && !(S.graceSel && S.graceSel.flat === pr.seg.flat)) addSelPill(el);
         }
         sysPieces.push(pr);
       });
@@ -2565,19 +2550,6 @@ function renderStaff() {
           const gx = gm.gn.getAbsoluteX() + 5;
           const gy = (gm.gn.getYs && gm.gn.getYs().length) ? gm.gn.getYs()[0] : null;
           if (gy !== null && isFinite(gx)) sysGraceHits.push({ x: gx, y: gy, flat: gm.flat, gi: gm.gi });
-          if (gy !== null && isFinite(gx) && S.graceSel && S.graceSel.flat === gm.flat && S.graceSel.gi === gm.gi) {
-            const svgG = staffDiv.querySelector('svg');
-            if (svgG) {
-              const elp = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-              elp.setAttribute('class', 'sel-pill');
-              elp.setAttribute('cx', gx); elp.setAttribute('cy', gy);
-              elp.setAttribute('rx', 13); elp.setAttribute('ry', 11);
-              elp.setAttribute('fill', SEL_PILL_FILL);
-              elp.setAttribute('stroke', SEL_COLOR); elp.setAttribute('stroke-width', 2.5);
-              elp.style.pointerEvents = 'none';
-              svgG.appendChild(elp);
-            }
-          }
         } catch (e) {}
       });
       built.tuplets.forEach(tp => { try { tp.setContext(ctx).draw(); } catch (e) {} });
@@ -2671,9 +2643,6 @@ function renderStaff() {
               else selectAccompRest(pr.mi, pr.start, pr.t);
             });
             el.addEventListener('dblclick', ev => { ev.preventDefault(); ev.stopPropagation(); editAccompChord(pr.mi); });
-            const accPicked = accSel && ((pr.idx !== null && accSel.idx === pr.idx)
-              || (pr.idx === null && accSel.rest && accSel.mi === pr.mi && accSel.start === pr.start));
-            if (accPicked) addSelPill(el);
           }
           accPiecesAll.push(pr);
         });
@@ -3298,9 +3267,12 @@ function notePointerDown(ev, pr, staffDiv, graceHits) {
   accSel = null;
   updateDetail(); refreshKeyboard();
   const n = S.notes[flat];
-  /* クリックした音をその場で鳴らす（長さはテンポ換算、0.25〜1.2秒） */
+  /* クリックした音をその場で鳴らす（長さはテンポ換算、0.25〜1.2秒。タイ先まで含める） */
   if (n && n.p !== null && !rec) {
-    try { playTone(n.p, Math.max(0.25, Math.min(1.2, (n.t / TPB) * 60 / (S.tempo || 100)))); } catch (e) {}
+    let ticks = n.t;
+    for (let k = flat; S.notes[k] && S.notes[k].tie && S.notes[k + 1] && S.notes[k + 1].p === n.p; k++)
+      ticks += S.notes[k + 1].t;
+    try { playTone(n.p, Math.max(0.25, Math.min(1.2, (ticks / TPB) * 60 / (S.tempo || 100)))); } catch (e) {}
   }
   dragNote = { flat, startX: ev.clientX, startY: ev.clientY, startPitch: n ? n.p : null, curPitch: n ? n.p : null, moved: false, mode: null, undoPushed: false };
   window.addEventListener('pointermove', onNoteDragMove);
@@ -7456,7 +7428,6 @@ function buildPlayTones(startIdx) {
     if (n.p === null) { lastTone = null; sched.push({ i, start: at, dur, g: gainNow }); return; }
     const tied = i > 0 && S.notes[i - 1].tie && S.notes[i - 1].p === n.p && lastTone && lastTone.p === n.p;
     if (tied) { lastTone.dur += dur; sched.push({ i, start: at, dur, g: gainNow }); return; }
-    const tone = { p: n.p, at, dur };
     if (n.grace && n.grace.length) {
       const durs = n.grace.map(g => (g.t / TPB) * spb);
       const total = durs.reduce((a, b) => a + b, 0);
@@ -7464,8 +7435,12 @@ function buildPlayTones(startIdx) {
       n.grace.forEach((g, gi) => { tones.push({ p: g.p, at: gt, dur: durs[gi], g: 0.8 * gainNow, grace: true }); gt += durs[gi]; });
       if (at - total < minAt) minAt = at - total;
     }
-    ornamentTones(n, at, dur, spb).forEach(t => { t.g = gainNow; tones.push(t); });
-    lastTone = tone;
+    /* lastTone は tones に実際に入ったオブジェクトを指すこと。
+       別オブジェクトを指すと、タイ先の dur 加算が再生トーンに届かず
+       タイが最初の音の長さで切れてしまう（装飾音では最後の断片を伸ばす） */
+    const ots = ornamentTones(n, at, dur, spb);
+    ots.forEach(t => { t.g = gainNow; tones.push(t); });
+    lastTone = ots[ots.length - 1] || null;
     sched.push({ i, start: at, dur, g: gainNow });
   });
   /* 伴奏トーンを追加（総時間 totalBeat は変えない）。開始位置の切り取りは後段で一括する */
@@ -9012,7 +8987,7 @@ function wireEvents() {
     ev.preventDefault(); ev.stopPropagation();
     const x0 = ev.clientX, y0 = ev.clientY;
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;z-index:9999;border:2px solid ' + SEL_COLOR + ';background:rgba(255,193,7,.22);pointer-events:none';
+    box.style.cssText = 'position:fixed;z-index:9999;border:1.5px solid ' + SEL_COLOR + ';background:rgba(230,160,132,.16);pointer-events:none';
     document.body.appendChild(box);
     document.body.style.cursor = 'crosshair';
     let lastKey = '';
