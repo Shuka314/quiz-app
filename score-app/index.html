@@ -2933,7 +2933,9 @@ function renderStaff() {
           br.dataset.ending = String(v);
           br.style.left = st0.getX() + 'px';
           br.style.width = (st1.getX() + st1.getWidth() - st0.getX()) + 'px';
-          br.style.top = (staveY - 38) + 'px';
+          /* 五線のすぐ上（下端が五線最上線の4px上）に置く。コード行がある段では
+             コード名の帯の上に置く。浮かせすぎると前段の注記にくっついて見える */
+          br.style.top = (staveY - (sysChord ? 38 : 20)) + 'px';
           if (!isStart) br.style.borderLeft = 'none';
           if (!(isEnd && (v === 1 || mis[k2] === measures.length - 1))) br.style.borderRight = 'none';
           if (isStart) {
