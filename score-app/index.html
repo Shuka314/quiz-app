@@ -214,6 +214,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   .anno .nm{font-size:11px;font-weight:600;color:#455a64;height:15px;line-height:15px;white-space:nowrap}
   .anno .sl{font-size:11px;color:#6a1b9a;height:16px;line-height:16px;white-space:nowrap}
   .expr-mark{position:absolute;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:14px;color:#37474f;white-space:nowrap;pointer-events:none;z-index:2}
+  .expr-span-line{position:absolute;height:0;border-top:1.6px dashed #78909c;pointer-events:none;z-index:2}
+  .expr-span-line.sel{border-top:2.2px dashed #da4a2e}
   /* 1番括弧／2番括弧（ヴォルタブラケット） */
   .volta-bracket{position:absolute;height:16px;border-top:1.6px solid #37474f;border-left:1.6px solid #37474f;border-right:1.6px solid #37474f;pointer-events:none;z-index:2;box-sizing:border-box}
   .volta-num{position:absolute;left:4px;top:0;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:13px;line-height:15px;color:#37474f}
@@ -736,14 +738,17 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
       <span id="altSlot"></span>
       <span id="exprCtl" style="display:none;align-items:center;gap:6px">
         <span id="exprCtlName" style="font-style:italic;font-weight:700"></span>
-        <label class="small">範囲
-          <select id="exprSpanSel" title="何拍かけて変化させるか">
-            <option value="2">2拍</option><option value="4">4拍</option><option value="6">6拍</option>
-            <option value="8">8拍</option><option value="12">12拍</option><option value="16">16拍</option>
-          </select>
+        <label class="small">効果の長さ
+          <input type="number" id="exprSpanInput" min="0.5" max="64" step="0.5" style="width:58px" title="何拍かけて変化させるか（0.5拍きざみ）">拍
         </label>
-        <label class="small" id="exprAmtWrap">到達
-          <input type="number" id="exprAmtInput" min="30" max="200" step="5" style="width:64px" title="変化後のテンポ（元の何%か）">%
+        <label class="small" id="exprAmtWrap">目標
+          <input type="number" id="exprAmtInput" min="30" max="200" step="5" style="width:58px" title="変化後のテンポ（元の何%か）">%
+        </label>
+      </span>
+      <span id="dynExprCtl" style="display:none;align-items:center;gap:6px">
+        <span id="dynExprCtlName" style="font-style:italic;font-weight:700"></span>
+        <label class="small">効果の長さ
+          <input type="number" id="dynExprSpanInput" min="0.5" max="64" step="0.5" style="width:58px" title="何拍かけて音量を変化させるか（0.5拍きざみ）">拍
         </label>
       </span>
       <button id="graceDelBtn" class="danger" style="display:none">装飾音を削除</button>
@@ -1900,10 +1905,65 @@ function updateEndingBtns() {
     });
   });
 }
+/* 表現（rit./accel./a tempo/cresc./dim.）の調整対象の音。
+   範囲選択では範囲内で最初に表現が付いている音（無ければ範囲の先頭）。
+   範囲を後ろから選んだ場合（S.sel が範囲の末尾）でも、表現の付いた音を
+   指すので、調整バーが消えたり別の音を編集したりしない */
+function exprTargetIdx() {
+  const r = selRangeIdx();
+  if (r && (r[1] > r[0] || S.mSel)) {
+    for (let i = r[0]; i <= r[1]; i++) {
+      const n = S.notes[i];
+      if (n && (n.expr || n.dynExpr)) return i;
+    }
+    return r[0];
+  }
+  return S.sel;
+}
+function beatPosOfIdx(idx) {
+  let b = 0;
+  for (let i = 0; i < idx && i < S.notes.length; i++) b += S.notes[i].t / TPB;
+  return b;
+}
+function measureIdxAtBeat(beat) {
+  const ms = buildMeasures();
+  let acc = 0;
+  for (let mi = 0; mi < ms.length; mi++) {
+    const len = ms[mi].reduce((a, sg) => a + sg.t, 0) / TPB;
+    if (beat < acc + len - 1e-9) return mi;
+    acc += len;
+  }
+  return Math.max(0, ms.length - 1);
+}
+/* 表現の効果範囲を言葉で返す（調整したときのステータス表示用） */
+function exprSpanText(idx) {
+  const n = S.notes[idx]; if (!n) return '';
+  const fmt = v => Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
+  const b0 = beatPosOfIdx(idx);
+  const total = S.notes.reduce((a, x) => a + x.t / TPB, 0);
+  const endText = span => (b0 + span >= total - 1e-9)
+    ? '曲の終わりまで'
+    : '小節' + dispMeasureNo(measureIdxAtBeat(Math.max(b0, b0 + span - 1e-6))) + 'まで';
+  const parts = [];
+  if (n.expr) {
+    const span = n.exprSpan || (n.expr === 'a tempo' ? 2 : 8);
+    const amt = n.exprAmt || (n.expr === 'rit.' ? 65 : n.expr === 'accel.' ? 130 : 100);
+    parts.push(n.expr + '：小節' + dispMeasureNo(measureIdxAtBeat(b0)) + 'から' + fmt(span) + '拍かけて'
+      + endText(span) + '、目標' + amt + '%（下のバーで調整可）');
+  }
+  if (n.dynExpr) {
+    const span = n.dynExprSpan || 8;
+    parts.push(n.dynExpr + '：小節' + dispMeasureNo(measureIdxAtBeat(b0)) + 'から' + fmt(span) + '拍かけて'
+      + endText(span) + '（下のバーで調整可）');
+  }
+  return parts.join('／');
+}
 /* 強弱記号の付け外し（p / mp / mf / f）。同じものをもう一度押すと外れる */
 const DYN_GAIN = { p: 0.55, mp: 0.75, mf: 1.0, f: 1.25 };
 function toggleDyn(v) {
-  const n = selNote(); if (!n || n.p === null) return;
+  const r = selRangeIdx();
+  const n = (r && (r[1] > r[0] || S.mSel)) ? S.notes[r[0]] : selNote();
+  if (!n || n.p === null) return;
   pushUndo();
   if (n.dyn === v) delete n.dyn; else n.dyn = v;
   renderAll();
@@ -1911,25 +1971,35 @@ function toggleDyn(v) {
 /* テンポ表情（rit. / accel. / a tempo）の付け外し */
 function toggleExpr(v) {
   const r = selRangeIdx();
-  const n = (r && r[1] > r[0]) ? S.notes[r[0]] : selNote();
+  const idx = (r && (r[1] > r[0] || S.mSel)) ? r[0] : S.sel;
+  const n = S.notes[idx];
   if (!n) return;
   pushUndo();
   if (n.expr === v && !(r && r[1] > r[0])) { delete n.expr; delete n.exprAmt; delete n.exprSpan; }
   else {
+    const prev = n.expr;
     n.expr = v;
+    /* 種類を変えたら目標%は新しい種類の既定に戻す（rit. の50%が a tempo や
+       accel. に残ると、戻らない／遅くなるという逆の効果になってしまう） */
+    if (prev && prev !== v) {
+      delete n.exprAmt;
+      if (v === 'a tempo') n.exprSpan = 2;
+      else if (prev === 'a tempo') delete n.exprSpan;
+    }
     if (r && r[1] > r[0]) {
       let ticks = 0;
       for (let i = r[0]; i <= r[1]; i++) ticks += S.notes[i].t;
-      n.exprSpan = Math.max(1, Math.round(ticks / TPB));
+      n.exprSpan = Math.max(0.5, Math.round(ticks / TPB * 2) / 2);
     }
   }
   renderAll();
-  if (r && r[1] > r[0]) setStatus(v + ' を選択範囲全体（' + n.exprSpan + '拍）にかかるように付けました');
+  if (n.expr) setStatus(exprSpanText(idx));
 }
 /* 強弱の段階変化（cresc. / dim.）の付け外し */
 function toggleDynExpr(v) {
   const r = selRangeIdx();
-  const n = (r && r[1] > r[0]) ? S.notes[r[0]] : selNote();
+  const idx = (r && (r[1] > r[0] || S.mSel)) ? r[0] : S.sel;
+  const n = S.notes[idx];
   if (!n) return;
   pushUndo();
   if (n.dynExpr === v && !(r && r[1] > r[0])) { delete n.dynExpr; delete n.dynExprSpan; }
@@ -1938,11 +2008,11 @@ function toggleDynExpr(v) {
     if (r && r[1] > r[0]) {
       let ticks = 0;
       for (let i = r[0]; i <= r[1]; i++) ticks += S.notes[i].t;
-      n.dynExprSpan = Math.max(1, Math.round(ticks / TPB));
+      n.dynExprSpan = Math.max(0.5, Math.round(ticks / TPB * 2) / 2);
     } else if (!n.dynExprSpan) n.dynExprSpan = 8;
   }
   renderAll();
-  if (r && r[1] > r[0]) setStatus(v + ' を選択範囲全体（' + n.dynExprSpan + '拍）にかかるように付けました');
+  if (n.dynExpr) setStatus(exprSpanText(idx));
 }
 /* フェルマータの付け外し */
 function toggleFermata() {
@@ -2084,8 +2154,15 @@ function deserialize(obj) {
       }
       if (n.ornament === 'trill' || n.ornament === 'mordent' || n.ornament === 'turn') nn.ornament = n.ornament;
       if (n.dyn === 'p' || n.dyn === 'mp' || n.dyn === 'mf' || n.dyn === 'f') nn.dyn = n.dyn;
-      if (n.expr === 'rit.' || n.expr === 'accel.' || n.expr === 'a tempo') { nn.expr = n.expr; if (n.exprAmt) nn.exprAmt = n.exprAmt; if (n.exprSpan) nn.exprSpan = n.exprSpan; }
-      if (n.dynExpr === 'cresc.' || n.dynExpr === 'dim.') { nn.dynExpr = n.dynExpr; if (n.dynExprSpan) nn.dynExprSpan = n.dynExprSpan; }
+      if (n.expr === 'rit.' || n.expr === 'accel.' || n.expr === 'a tempo') {
+        nn.expr = n.expr;
+        if (typeof n.exprAmt === 'number' && isFinite(n.exprAmt)) nn.exprAmt = Math.max(30, Math.min(200, n.exprAmt));
+        if (typeof n.exprSpan === 'number' && isFinite(n.exprSpan) && n.exprSpan > 0) nn.exprSpan = Math.max(0.5, Math.min(64, n.exprSpan));
+      }
+      if (n.dynExpr === 'cresc.' || n.dynExpr === 'dim.') {
+        nn.dynExpr = n.dynExpr;
+        if (typeof n.dynExprSpan === 'number' && isFinite(n.dynExprSpan) && n.dynExprSpan > 0) nn.dynExprSpan = Math.max(0.5, Math.min(64, n.dynExprSpan));
+      }
       if (n.fermata) nn.fermata = true;
       S.notes.push(nn);
     }
@@ -2869,6 +2946,67 @@ function renderStaff() {
         }
         k = k2 + 1;
       }
+    }
+    /* 表現（rit./accel./a tempo/cresc./dim.）の効果範囲の破線。
+       文字の後ろから効果の終わりの位置まで引く。段をまたぐ場合は段ごとに区切る。
+       調整対象の音の線はサーモン色で、バーの数値と対応が見えるようにする */
+    {
+      const mBeat = [];
+      { let acc = 0; measures.forEach((segs2, mi2) => { mBeat[mi2] = acc; acc += segs2.reduce((a, sg) => a + sg.t, 0) / TPB; }); }
+      const sysB0 = mBeat[mis[0]];
+      const lastMi = mis[mis.length - 1];
+      const sysB1 = mBeat[lastMi] + measures[lastMi].reduce((a, sg) => a + sg.t, 0) / TPB;
+      const anchors = [];
+      const consumed = {};
+      sysPieces.forEach(pr => {
+        const flat = pr.seg.flat;
+        const off = consumed[flat] || 0;
+        if (pr.isFirst) {
+          let nx2 = null;
+          try { nx2 = pr.note.getAbsoluteX() + 9; } catch (e) {}
+          if (nx2 !== null && isFinite(nx2)) anchors.push({ b: beatPosOfIdx(flat) + off / TPB, x: nx2 });
+        }
+        consumed[flat] = off + pr.seg.t;
+      });
+      const lastStave = sysStaves[sysStaves.length - 1];
+      if (lastStave) anchors.push({ b: sysB1, x: lastStave.getX() + lastStave.getWidth() - 4 });
+      anchors.sort((a, b2) => a.b - b2.b);
+      const xAtBeat = b => {
+        if (!anchors.length) return 0;
+        if (b <= anchors[0].b) return anchors[0].x;
+        for (let i = 1; i < anchors.length; i++) {
+          if (b <= anchors[i].b) {
+            const a = anchors[i - 1], c = anchors[i];
+            const k = c.b > a.b ? (b - a.b) / (c.b - a.b) : 0;
+            return a.x + (c.x - a.x) * k;
+          }
+        }
+        return anchors[anchors.length - 1].x;
+      };
+      const selExprIdx = exprTargetIdx();
+      let beatAcc = 0;
+      S.notes.forEach((nn, fi) => {
+        const b0 = beatAcc;
+        beatAcc += nn.t / TPB;
+        const evs = [];
+        if (nn.expr) evs.push({ name: nn.expr, span: nn.exprSpan || (nn.expr === 'a tempo' ? 2 : 8), dyn: false });
+        if (nn.dynExpr) evs.push({ name: nn.dynExpr, span: nn.dynExprSpan || 8, dyn: true });
+        evs.forEach(ev => {
+          const b1 = b0 + ev.span;
+          if (b1 <= sysB0 || b0 >= sysB1) return;
+          let x0 = xAtBeat(Math.max(b0, sysB0));
+          if (b0 >= sysB0) x0 += ev.name.length * 7.5 + 4; /* 表現文字の後ろから */
+          const x1 = xAtBeat(Math.min(b1, sysB1));
+          if (x1 - x0 < 8) return;
+          const ln = document.createElement('div');
+          ln.className = 'expr-span-line' + (fi === selExprIdx ? ' sel' : '');
+          ln.dataset.expr = ev.name;
+          ln.style.left = x0 + 'px';
+          ln.style.width = (x1 - x0) + 'px';
+          ln.style.top = (ev.dyn ? staveY + 80 : Math.max(2, staveY - 13)) + 'px';
+          sysDiv.appendChild(ln);
+        });
+      });
     }
     /* 音符下の注記（ラベル＋運指） */
     const seenSeg = new Set();
@@ -4733,6 +4871,7 @@ function updateDetail() {
     chips.innerHTML = ''; alt.innerHTML = '';
     if (tb) tb.classList.remove('on');
     if (tb2) tb2.classList.remove('on');
+    ['exprCtl', 'dynExprCtl'].forEach(id => { const ec = $(id); if (ec) ec.style.display = 'none'; });
     return;
   }
   const idx = playingIdx >= 0 ? playingIdx : S.sel;
@@ -4744,32 +4883,38 @@ function updateDetail() {
     document.querySelectorAll('[data-dyn]').forEach(b => b.classList.remove('on'));
     document.querySelectorAll('[data-expr]').forEach(b => b.classList.remove('on'));
     document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.remove('on'));
-    { const ec = $('exprCtl'); if (ec) ec.style.display = 'none'; }
+    ['exprCtl', 'dynExprCtl'].forEach(id => { const ec = $(id); if (ec) ec.style.display = 'none'; });
     const fb0 = $('fermataBtn'); if (fb0) fb0.classList.remove('on');
     return;
   }
   const n = S.notes[idx];
   if (tb) tb.classList.toggle('on', !!n.tie);
   if (tb2) tb2.classList.toggle('on', !!n.tie);
-  document.querySelectorAll('[data-dyn]').forEach(b => b.classList.toggle('on', n.dyn === b.dataset.dyn));
-  document.querySelectorAll('[data-expr]').forEach(b => b.classList.toggle('on', n.expr === b.dataset.expr));
-  document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.toggle('on', n.dynExpr === b.dataset.dynexpr));
+  /* 表現ボタンの点灯と調整バーは、範囲選択でも表現の付いた音（exprTargetIdx）を
+     基準にする。範囲を後ろから選んでもバーが出て、同じ音を調整できる */
+  const tn = (playingIdx >= 0) ? n : (S.notes[exprTargetIdx()] || n);
+  const dynTn = (() => { const r = selRangeIdx(); return (r && (r[1] > r[0] || S.mSel)) ? (S.notes[r[0]] || n) : n; })();
+  document.querySelectorAll('[data-dyn]').forEach(b => b.classList.toggle('on', dynTn.dyn === b.dataset.dyn));
+  document.querySelectorAll('[data-expr]').forEach(b => b.classList.toggle('on', tn.expr === b.dataset.expr));
+  document.querySelectorAll('[data-dynexpr]').forEach(b => b.classList.toggle('on', tn.dynExpr === b.dataset.dynexpr));
   { const ec = $('exprCtl');
     if (ec) {
-      const show = !!(n.expr || n.dynExpr);
-      ec.style.display = show ? 'inline-flex' : 'none';
-      if (show) {
-        $('exprCtlName').textContent = n.expr || n.dynExpr;
-        { const sv = String((n.expr ? n.exprSpan : n.dynExprSpan) || (n.expr === 'a tempo' ? 2 : 8));
-          const sel = $('exprSpanSel');
-          if (![...sel.options].some(o => o.value === sv)) {
-            const o = document.createElement('option');
-            o.value = sv; o.textContent = sv + '拍';
-            sel.appendChild(o);
-          }
-          sel.value = sv; }
-        $('exprAmtWrap').style.display = n.expr ? '' : 'none';
-        if (n.expr) $('exprAmtInput').value = n.exprAmt || (n.expr === 'rit.' ? 65 : n.expr === 'accel.' ? 130 : 100);
+      ec.style.display = tn.expr ? 'inline-flex' : 'none';
+      if (tn.expr) {
+        $('exprCtlName').textContent = tn.expr;
+        const si = $('exprSpanInput');
+        if (si && document.activeElement !== si) si.value = tn.exprSpan || (tn.expr === 'a tempo' ? 2 : 8);
+        const ai = $('exprAmtInput');
+        if (ai && document.activeElement !== ai) ai.value = tn.exprAmt || (tn.expr === 'rit.' ? 65 : tn.expr === 'accel.' ? 130 : 100);
+      }
+    }
+    const dc = $('dynExprCtl');
+    if (dc) {
+      dc.style.display = tn.dynExpr ? 'inline-flex' : 'none';
+      if (tn.dynExpr) {
+        $('dynExprCtlName').textContent = tn.dynExpr;
+        const di = $('dynExprSpanInput');
+        if (di && document.activeElement !== di) di.value = tn.dynExprSpan || 8;
       }
     } }
   const fb = $('fermataBtn'); if (fb) fb.classList.toggle('on', !!n.fermata);
@@ -7525,8 +7670,8 @@ function exprFactorFn() {
   };
   events.forEach(e => {
     const defAmt = e.expr === 'rit.' ? 65 : e.expr === 'accel.' ? 130 : 100;
-    const to = (e.amt || defAmt) / 100;
-    const ramp = e.span || (e.expr === 'a tempo' ? 2 : 8);
+    const to = Math.max(0.3, Math.min(2, (e.amt || defAmt) / 100));
+    const ramp = (typeof e.span === 'number' && e.span > 0) ? Math.min(64, e.span) : (e.expr === 'a tempo' ? 2 : 8);
     segs.push({ beat: e.beat, from: factorAt(e.beat), to, ramp });
   });
   return factorAt;
@@ -7630,7 +7775,7 @@ function buildPlayTones(startIdx) {
     };
     S.notes.forEach(n => {
       if (n.dyn && DYN_GAIN[n.dyn]) segs.push({ beat, reset: true });
-      if (n.dynExpr) segs.push({ beat, from: at(beat), to: n.dynExpr === 'cresc.' ? 1.6 : 0.55, ramp: n.dynExprSpan || 8 });
+      if (n.dynExpr) segs.push({ beat, from: at(beat), to: n.dynExpr === 'cresc.' ? 1.6 : 0.55, ramp: (typeof n.dynExprSpan === 'number' && n.dynExprSpan > 0) ? Math.min(64, n.dynExprSpan) : 8 });
       beat += n.t / TPB;
     });
     return at;
@@ -9132,18 +9277,33 @@ function wireEvents() {
     b.addEventListener('click', () => { toggleExpr(b.dataset.expr); b.blur(); }));
   document.querySelectorAll('[data-dynexpr]').forEach(b =>
     b.addEventListener('click', () => { toggleDynExpr(b.dataset.dynexpr); b.blur(); }));
-  { const ss = $('exprSpanSel'), ai = $('exprAmtInput');
-    if (ss) ss.addEventListener('change', () => {
-      const n = selNote(); if (!n) return;
+  { /* 表現の調整バー：範囲選択でも表現の付いた音（exprTargetIdx）を編集し、
+       効果がどの小節まで及ぶかをステータスに出す */
+    const setSpan = (kind, input) => {
+      const idx = exprTargetIdx();
+      const n = S.notes[idx]; if (!n) return;
+      if (kind === 'expr' && !n.expr) return;
+      if (kind === 'dyn' && !n.dynExpr) return;
+      const v = parseFloat(input.value);
+      if (!isFinite(v)) { renderAll(); return; }
+      const span = Math.max(0.5, Math.min(64, Math.round(v * 2) / 2));
       pushUndo();
-      if (n.expr) n.exprSpan = +ss.value; else if (n.dynExpr) n.dynExprSpan = +ss.value;
+      if (kind === 'expr') n.exprSpan = span; else n.dynExprSpan = span;
       renderAll();
-    });
+      setStatus(exprSpanText(idx));
+      input.blur();
+    };
+    const si = $('exprSpanInput'), di = $('dynExprSpanInput'), ai = $('exprAmtInput');
+    if (si) si.addEventListener('change', () => setSpan('expr', si));
+    if (di) di.addEventListener('change', () => setSpan('dyn', di));
     if (ai) ai.addEventListener('change', () => {
-      const n = selNote(); if (!n || !n.expr) return;
+      const idx = exprTargetIdx();
+      const n = S.notes[idx]; if (!n || !n.expr) return;
       pushUndo();
       n.exprAmt = Math.max(30, Math.min(200, +ai.value || 100));
       renderAll();
+      setStatus(exprSpanText(idx));
+      ai.blur();
     }); }
   { const pr = $('playSpeedRange'), pv = $('playSpeedVal');
     if (pr) {
