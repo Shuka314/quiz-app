@@ -135,6 +135,38 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   header.appbar .lab{color:#eec9b4}
   header.appbar .small{color:#c8cfd8}
   #themeBtn{background:var(--salmon);border-color:var(--salmon-d);color:#22303f;font-weight:700}
+  /* 画面切り替えタブ（楽譜／音声チェック） */
+  .view-tabs{display:inline-flex;gap:0;border:1px solid var(--salmon-d);border-radius:9px;overflow:hidden}
+  .view-tabs button{border:none;border-radius:0;background:transparent;color:#f6f1e7;font-weight:700;padding:7px 16px}
+  .view-tabs button.on{background:var(--salmon);color:#22303f}
+  .view-tabs button:not(.on):hover{background:rgba(230,160,132,.25)}
+  /* 音声チェック画面 */
+  #audioScreen{max-width:760px}
+  #acDrop{border:2px dashed var(--btnline);border-radius:12px;padding:26px 12px;text-align:center;color:var(--sub);cursor:pointer;background:var(--panel)}
+  #acDrop.over{border-color:var(--salmon-d);color:var(--ink);background:var(--salmon-t)}
+  #acFname{margin:10px 2px 0;font-size:13px;color:var(--sub);word-break:break-all;min-height:16px}
+  #acSeek{width:100%;margin:14px 0 2px;height:28px;accent-color:var(--salmon-d)}
+  #acTimes{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .ac-controls{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .ac-controls button.on{background:var(--on-bg);border-color:var(--salmon-d);color:var(--on-ink);font-weight:700}
+  #acPlay{font-size:17px;padding:10px 22px}
+  #acNote{font-size:56px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;text-align:center}
+  #acNote small{font-size:22px;font-weight:500;color:var(--sub)}
+  #acHz{text-align:center;font-size:15px;color:var(--sub);margin-top:2px;font-variant-numeric:tabular-nums}
+  #acMeter{position:relative;height:26px;margin:14px 6px 2px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  #acMeter .zone{position:absolute;top:0;bottom:0;left:40%;width:20%;background:rgba(64,160,90,.25)}
+  #acMeter .center{position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--sub)}
+  #acNeedle{position:absolute;top:2px;bottom:2px;width:4px;margin-left:-2px;border-radius:2px;background:var(--sub);left:50%;transition:left .05s linear}
+  #acCents{text-align:center;font-size:15px;font-variant-numeric:tabular-nums;min-height:22px}
+  .ac-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin:2px 6px 0}
+  #acHist{width:100%;height:150px;display:block;margin-top:14px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+  #acRefNotes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
+  #acRefNotes button{padding:10px 0;font-size:15px}
+  #acRefNotes button.black{background:var(--header);color:#f6f1e7}
+  #acRefNotes button.playing{background:var(--on-bg);border-color:var(--salmon-d);color:var(--on-ink);font-weight:700}
+  #acOct{font-size:16px;min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+  #acLevelWrap{position:relative;flex:1;height:12px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;overflow:hidden;min-width:90px}
+  #acLevel{position:absolute;left:0;top:0;bottom:0;width:0%;background:#4da35e}
   #themeBtn:hover{background:#f0bda3}
   main{max-width:1440px;margin:0 auto;padding:16px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;
@@ -406,6 +438,10 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
 <body>
 <header class="appbar">
   <h1>楽譜づくり</h1>
+  <span class="view-tabs" role="tablist" aria-label="画面切り替え">
+    <button id="viewScoreBtn" class="on" role="tab" aria-selected="true" title="楽譜制作の画面">楽譜</button>
+    <button id="viewAudioBtn" role="tab" aria-selected="false" title="録音・音声ファイルのピッチ確認画面">音声チェック</button>
+  </span>
   <span class="tb-sep"></span>
   <span class="tb-group">
     <label class="lab" for="titleInput">曲名</label>
@@ -442,7 +478,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   <button id="themeBtn" title="ライト／ダークテーマを切り替えます（選択はこのブラウザに保存）">ライト表示</button>
   <button id="helpBtn" title="キーボードショートカット一覧（? キー）">？ ショートカット</button>
 </header>
-<div id="tapBar">
+<div id="tapBar" class="score-view">
   <button id="tbRecBtn" class="primary">● 録音</button>
   <button id="tbTapBtn">TAP</button>
   <span id="tbBadge" class="rec-badge">待機中</span>
@@ -468,9 +504,9 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
   <span style="flex:1"></span>
   <span id="recStatus"></span>
 </div>
-<div id="recGuide" class="rec-guide" style="display:none">録音中のキー操作： <kbd>Space</kbd>・英字・数字キー＝音（両手の別キーでも叩けます。押しっぱなしの連射は数えません） ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了 ／ <kbd>Esc</kbd>＝停止（カウントイン中のタップは弱起＝アウフタクトとして取り込まれます）</div>
-<div id="recChip"><span class="dot"></span><span id="recChipLabel">録音中</span><span id="recChipCount"></span><button id="recChipStop" type="button">■ 終了</button></div>
-<main>
+<div id="recGuide" class="rec-guide score-view" style="display:none">録音中のキー操作： <kbd>Space</kbd>・英字・数字キー＝音（両手の別キーでも叩けます。押しっぱなしの連射は数えません） ／ <kbd>Backspace</kbd>＝最後のタップを取り消し ／ <kbd>Enter</kbd>＝終了 ／ <kbd>Esc</kbd>＝停止（カウントイン中のタップは弱起＝アウフタクトとして取り込まれます）</div>
+<div id="recChip" class="score-view"><span class="dot"></span><span id="recChipLabel">録音中</span><span id="recChipCount"></span><button id="recChipStop" type="button">■ 終了</button></div>
+<main id="scoreMain" class="score-view">
 
   <!-- 曲タブ（複数の曲を同時に保持） -->
   <div id="tabBar" role="tablist" aria-label="曲のタブ"></div>
@@ -970,6 +1006,8 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>スラー</td><td>音を範囲選択して範囲バーの「スラー」を押すと、その範囲にスラーが付きます（同じ範囲でもう一度押すと外れます）。譜面上のスラーはクリックで選択でき、<kbd>Delete</kbd> で外せます。再生には影響しません</td></tr>
         <tr><td>繰り返し記号</td><td>小節を選んで（または音を選んで）「|: 反復」「反復 :|」を押すと、その小節に反復記号が付きます。再生では、反復終了までの区間を2回通ります（開始記号が無ければ曲頭から）。対応する反復区間は1つだけです<br>1番括弧／2番括弧：終わりの小節を選んで反復グループの「1番」、続く小節を選んで「2番」を押すと、五線の上に括弧が付きます。1番括弧の最後の小節に「反復 :|」を付けるのが通常の書き方です。再生では1回目に1番括弧を通って反復開始へ戻り、2回目は1番括弧を飛ばして2番括弧へ進みます。もう一度押すと外れます</td></tr>
         <tr><td>小節の区切り</td><td>音を選んで区切りグループの「区切る」を押すと、その音の位置で小節が区切られ、前の小節が短い小節になります（休符では埋めません）。16分音符だけの小節や、曲頭の短い導入などに使えます。先頭の小節で使うと弱起小節になります。消すときは、区切りの直後の小節の先頭の音を選んで「区切り解除」を押します</td></tr>
+        <tr><td>音声チェック画面</td><td>上部の「楽譜／音声チェック」タブで画面を切り替えます。音声チェックでは、録音・動画ファイル（端末内だけで処理）を再生しながら音程（音名・ドレミ・Hz・セント）と直近8秒の動きを確認でき、0.5×／0.75×のスロー再生、±5秒移動、基準音（C〜B、オクターブ切替・持続）も使えます。感度スライダー（自動調整つき）は解析だけに効き、再生音量は変わりません。「検出した音を楽譜に入れる」で、その音を曲の末尾に追加して楽譜画面に戻れます。Space＝再生／一時停止、←→＝5秒移動（この画面では楽譜のショートカットは効きません）</td></tr>
+        <tr><td>鍵盤クリック</td><td>音を1つ選んでいるときだけ、その音の音程が変わります（休符なら音符になります）。未選択時と範囲選択中は、音が鳴るだけで楽譜は変わりません。入力モード中は、押した音が次の音として入力されます</td></tr>
         <tr><td>チューナー</td><td>サイドの「チューナー（口笛）」で「聞き取り開始」を押すと、マイクで単音を聞き取り、音名・周波数・セントのずれと、五線上の位置を表示します。口笛や楽器の単音向けです（和音や歌声の混ざった音では推定がぶれることがあります）。音が小さいときは感度スライダー（自動調整つき）で増幅できます。「この音を楽譜に入れる」で、その音を曲の末尾に追加できます</td></tr>
         <tr><td>ページ分け</td><td>五線譜の上の「表示」グループの「1ページ」で、シート1枚に入れる段数を選べます（自動＝全部を1枚／2〜10段＝段数ごとに次のシートへ）。印刷するとシートがそのままページになります</td></tr>
         <tr><td><kbd>.</kbd></td><td>付点のオン／オフ</td></tr>
@@ -1016,6 +1054,64 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
       </table>
       <p class="small">曲名・テンポなどの入力欄にフォーカスしている間は、ショートカットは効きません。</p>
     </div>
+  </div>
+</main>
+
+<main id="audioScreen" style="display:none">
+  <div class="card">
+    <h2>音声チェック（録音のピッチ確認）</h2>
+    <div id="acDrop">タップして動画・音声ファイルを選ぶ<br><small>（ドラッグ＆ドロップでもOK。ファイルはこの端末の中だけで処理されます）</small></div>
+    <input type="file" id="acFile" accept="video/*,audio/*" hidden>
+    <div id="acFname"></div>
+    <audio id="acMediaEl" preload="metadata"></audio>
+    <input type="range" id="acSeek" min="0" max="1000" value="0" step="1" aria-label="再生位置">
+    <div id="acTimes"><span id="acTcur">0:00.0</span><span id="acTdur">0:00.0</span></div>
+    <div class="ac-controls">
+      <button id="acBack5">−5秒</button>
+      <button id="acPlay" disabled>▶ 再生</button>
+      <button id="acFwd5">+5秒</button>
+      <span style="flex:1"></span>
+      <button class="ac-spd" data-r="0.5">0.5×</button>
+      <button class="ac-spd" data-r="0.75">0.75×</button>
+      <button class="ac-spd on" data-r="1">1×</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="small" for="acSens">感度</label>
+      <input type="range" id="acSens" min="1" max="50" step="1" value="12" style="flex:1;min-width:90px"
+        title="解析にかける増幅率（再生音量は変わりません）。音が小さいときは上げてください">
+      <span id="acSensVal" class="small" style="min-width:3.2em">×12</span>
+      <label class="chk small"><input type="checkbox" id="acAuto" checked> 自動</label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="small">入力レベル</span>
+      <div id="acLevelWrap"><div id="acLevel"></div></div>
+      <span id="acState" class="small"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>基準音</h2>
+    <div class="row">
+      <button id="acOctDown">−</button>
+      <span id="acOct">C4〜B4</span>
+      <button id="acOctUp">＋</button>
+      <span style="flex:1"></span>
+      <button id="acSustain">持続</button>
+    </div>
+    <div id="acRefNotes"></div>
+  </div>
+  <div class="card">
+    <h2>ピッチ</h2>
+    <div id="acNote">—</div>
+    <div id="acHz">ファイルを選んで再生すると音程を表示します</div>
+    <div id="acMeter"><div class="zone"></div><div class="center"></div><div id="acNeedle"></div></div>
+    <div class="ac-scale"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50 セント</span></div>
+    <div id="acCents"></div>
+    <canvas id="acHist"></canvas>
+    <div class="row" style="margin-top:12px">
+      <button id="acInsertBtn" title="検出した音を、曲の末尾に音符として追加して楽譜画面に戻ります（長さはパレットで選んでいる音価）" disabled>検出した音を楽譜に入れる</button>
+      <span id="acStatus" class="small"></span>
+    </div>
+    <p class="small">映像は表示されず、音だけが再生されます（フルスクリーンにならない方式）。グラフは直近8秒の音程の動き（横線1本＝半音）。スロー再生でも表示される音程は元の高さに直してあります。Space＝再生／一時停止、←→＝5秒移動。</p>
   </div>
 </main>
 <script>
@@ -3731,13 +3827,23 @@ function setKbLock(on) {
   try { localStorage.setItem('scoreapp.kbLock', on ? '1' : '0'); } catch (e) {}
 }
 function kbPress(m) {
+  /* 入力モード中は、鍵盤で次の音を入力する（選択中の音の付け替えではない） */
+  if (S.inputMode) { insertInputNote(m); return; }
   if (S.graceSel && graceRef()) { setGracePitch(m); return; }
+  /* 範囲選択中は楽譜を変えず音だけ鳴らす（先頭の音だけ書き換わる事故を防ぐ） */
+  if (S.sel >= 0 && S.selTo !== null && S.selTo !== undefined && S.selTo !== S.sel) {
+    playTone(m, 0.4);
+    setStatus('範囲選択中は鍵盤は音だけ鳴ります（1音だけ選ぶとその音程に変わります）');
+    return;
+  }
   if (S.sel >= 0 && S.notes[S.sel]) {
+    /* 1音（休符含む）選択中だけ、その音程に付け替える */
     pushUndo();
     S.notes[S.sel].p = m;
     playTone(m, 0.4);
     renderAll();
   } else {
+    /* 未選択時はただのピアノ：音が鳴るだけで楽譜は変わらない */
     playTone(m, 0.4);
   }
 }
@@ -8662,6 +8768,14 @@ function setPitchByLetter(letter, sharp) {
 }
 const DUR_KEYMAP = { 1: 192, 2: 96, 3: 48, 4: 24, 5: 12, 6: 6 };
 function onKeyDown(e) {
+  /* 音声チェック画面では楽譜のショートカットを効かせない（Space/←→だけ音声用） */
+  if (curView !== 'score') {
+    if (formFocused()) return;
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) acTogglePlay(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); acSeekTo(acPosition() - 5); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); acSeekTo(acPosition() + 5); }
+    return;
+  }
   if (e.key === 'Escape' && dragNote && dragNote.moved) {
     dragNote.cancelled = true;
     if (dragNote.mode === 'pitch' && dragNote.undoPushed) { doUndo(); }
@@ -9330,6 +9444,398 @@ function wireEvents() {
   window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(renderStaff, 250); });
 }
 
+
+/* ================= 画面切り替え（楽譜／音声チェック） =================
+   音声チェックは旧・録音ピッチチェック（pitch-check）の統合。
+   方式A: 音声をデコードして再生（mp3/m4a/wav等。スローでは音程が下がるので表示を補正）
+   方式B: デコードできない形式（iPhoneのmov等）は<audio>要素で音だけ再生し出力を解析
+   どちらも映像なし＝フルスクリーンにならない。解析経路には感度ゲインを挟むが、
+   聞こえる音量には影響しない（チューナーと同じ感度・自動調整の設定を共有） */
+let curView = 'score';
+function setView(v) {
+  if (v === curView) return;
+  if (v !== 'score') {
+    if (typeof stopPlayback === 'function' && play) stopPlayback();
+    if (tuner) stopTuner();
+  } else {
+    acPause();
+    acStopRef();
+  }
+  curView = v;
+  document.querySelectorAll('.score-view').forEach(el => { el.style.display = (v === 'score') ? '' : 'none'; });
+  /* 音声画面ではヘッダーの楽譜用コントロール（曲名・楽器・拍子等）も隠してすっきりさせる */
+  document.querySelectorAll('header.appbar .tb-group, header.appbar .tb-sep').forEach(el => { el.style.display = (v === 'score') ? '' : 'none'; });
+  const as = $('audioScreen');
+  if (as) as.style.display = (v === 'audio') ? '' : 'none';
+  const bs = $('viewScoreBtn'), ba = $('viewAudioBtn');
+  if (bs) { bs.classList.toggle('on', v === 'score'); bs.setAttribute('aria-selected', v === 'score' ? 'true' : 'false'); }
+  if (ba) { ba.classList.toggle('on', v === 'audio'); ba.setAttribute('aria-selected', v === 'audio' ? 'true' : 'false'); }
+  if (v === 'audio') { acSyncSensUI(); acStartLoop(); }
+  else { acStopLoop(); renderStaff(); }
+}
+const AC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const AC_DOREMI = ['ド', 'ド#', 'レ', 'レ#', 'ミ', 'ファ', 'ファ#', 'ソ', 'ソ#', 'ラ', 'ラ#', 'シ'];
+let acEngine = null;          /* 'buffer' | 'element' */
+let acBuffer = null, acSource = null, acElSource = null, acAnalyser = null, acGain = null;
+let acPlaying = false, acRate = 1, acStartOffset = 0, acStartedAt = 0, acObjectUrl = null;
+let acHistory = [], acRecent = [], acLastValidAt = 0, acFrame = 0, acRaf = null, acScrubbing = false;
+let acMidi = null, acHistCenter = 69;
+const acBuf = new Float32Array(4096);
+function acEnsureGraph() {
+  const ctx = audio();
+  if (!acAnalyser) {
+    acAnalyser = ctx.createAnalyser();
+    acAnalyser.fftSize = 4096;
+    acGain = ctx.createGain();
+    acGain.gain.value = tunerSens;
+    acGain.connect(acAnalyser);   /* 解析専用。destination にはつながない */
+  }
+  return ctx;
+}
+function acDuration() {
+  if (acEngine === 'buffer') return acBuffer.duration;
+  if (acEngine === 'element') { const d = $('acMediaEl').duration; return isFinite(d) ? d : 0; }
+  return 0;
+}
+function acPosition() {
+  if (acEngine === 'buffer') {
+    const p = acPlaying ? acStartOffset + (audio().currentTime - acStartedAt) * acRate : acStartOffset;
+    return Math.min(p, acBuffer.duration);
+  }
+  if (acEngine === 'element') return $('acMediaEl').currentTime || 0;
+  return 0;
+}
+function acStopSource() {
+  if (acSource) { acSource.onended = null; try { acSource.stop(); } catch (e) {} acSource.disconnect(); acSource = null; }
+}
+function acSetPlayingUI() { const b = $('acPlay'); if (b) b.textContent = acPlaying ? '⏸ 一時停止' : '▶ 再生'; }
+function acPlay(from) {
+  if (!acEngine) return;
+  const ctx = acEnsureGraph();
+  if (acEngine === 'buffer') {
+    acStopSource();
+    acStartOffset = Math.max(0, Math.min(from, acBuffer.duration - 0.01));
+    acSource = ctx.createBufferSource();
+    acSource.buffer = acBuffer;
+    acSource.playbackRate.value = acRate;
+    acSource.connect(ctx.destination);
+    acSource.connect(acGain);
+    acSource.onended = () => {
+      if (acPlaying && acPosition() >= acBuffer.duration - 0.05) {
+        acPlaying = false; acStartOffset = 0; acSetPlayingUI();
+      }
+    };
+    acStartedAt = ctx.currentTime;
+    acSource.start(0, acStartOffset);
+    acPlaying = true;
+  } else {
+    const el = $('acMediaEl');
+    if (!acElSource) {
+      acElSource = ctx.createMediaElementSource(el);
+      acElSource.connect(ctx.destination);
+      acElSource.connect(acGain);
+    }
+    if (Math.abs(el.currentTime - from) > 0.05) el.currentTime = from;
+    try { el.preservesPitch = true; } catch (e) {}
+    try { el.webkitPreservesPitch = true; } catch (e) {}
+    el.playbackRate = acRate;
+    el.play();
+    acPlaying = true;
+  }
+  acSetPlayingUI();
+}
+function acPause() {
+  if (acEngine === 'buffer') { acStartOffset = acPosition(); acStopSource(); }
+  if (acEngine === 'element') $('acMediaEl').pause();
+  acPlaying = false;
+  acSetPlayingUI();
+}
+function acTogglePlay() { if (acPlaying) acPause(); else if (acEngine) acPlay(acPosition()); }
+function acSeekTo(t) {
+  if (!acEngine) return;
+  t = Math.max(0, Math.min(t, acDuration()));
+  acHistory.length = 0; acRecent.length = 0;
+  if (acPlaying) acPlay(t);
+  else if (acEngine === 'buffer') acStartOffset = t;
+  else if (acEngine === 'element') $('acMediaEl').currentTime = t;
+}
+function acFmt(t) {
+  if (!isFinite(t)) return '0:00.0';
+  const m = Math.floor(t / 60), sec = t - m * 60;
+  return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(1);
+}
+async function acLoadFile(file) {
+  if (!file) return;
+  const ctx = acEnsureGraph();
+  acPause();
+  acEngine = null; acBuffer = null;
+  $('acPlay').disabled = true;
+  $('acFname').textContent = file.name + '（読み込み中…）';
+  acHistory.length = 0; acRecent.length = 0;
+  try {
+    const ab = await file.arrayBuffer();
+    acBuffer = await ctx.decodeAudioData(ab);
+    acEngine = 'buffer';
+    acStartOffset = 0;
+  } catch (e) {
+    try {
+      if (acObjectUrl) URL.revokeObjectURL(acObjectUrl);
+      acObjectUrl = URL.createObjectURL(file);
+      const el = $('acMediaEl');
+      await new Promise((resolve, reject) => {
+        const to = setTimeout(() => reject(new Error('timeout')), 15000);
+        el.onloadedmetadata = () => { clearTimeout(to); resolve(); };
+        el.onerror = () => { clearTimeout(to); reject(new Error('media error')); };
+        el.src = acObjectUrl;
+      });
+      acEngine = 'element';
+      el.currentTime = 0;
+    } catch (e2) {
+      $('acFname').textContent = file.name + '（この形式は読み込めませんでした）';
+      return;
+    }
+  }
+  $('acFname').textContent = file.name;
+  $('acTdur').textContent = acFmt(acDuration());
+  $('acPlay').disabled = false;
+  $('acHz').textContent = '再生すると音程を表示します';
+}
+function acSyncSensUI() {
+  const sl = $('acSens'), val = $('acSensVal'), au = $('acAuto');
+  if (sl) sl.value = String(Math.round(tunerSens));
+  if (val) val.textContent = '×' + Math.round(tunerSens);
+  if (au) au.checked = tunerAuto;
+  if (acGain) acGain.gain.value = tunerSens;
+}
+function acSetSens(v, fromAuto) {
+  tunerSens = Math.max(1, Math.min(50, v));
+  if (acGain) acGain.gain.value = tunerSens;
+  if (tuner && tuner.gain) tuner.gain.gain.value = tunerSens;
+  acSyncSensUI(); syncTunerSensUI();
+  if (!fromAuto) saveTunerPrefs();
+}
+function acDrawHistory(now) {
+  const hist = $('acHist');
+  if (!hist || !hist.clientWidth) return;
+  const hctx = hist.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const W = hist.clientWidth, H = hist.clientHeight;
+  if (hist.width !== Math.round(W * dpr)) { hist.width = Math.round(W * dpr); hist.height = Math.round(H * dpr); }
+  hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hctx.clearRect(0, 0, W, H);
+  while (acHistory.length && now - acHistory[0].t > 8000) acHistory.shift();
+  if (acHistory.length > 4) {
+    const ms = acHistory.map(p => p.midi).sort((x, y) => x - y);
+    acHistCenter += (Math.round(ms[Math.floor(ms.length / 2)]) - acHistCenter) * 0.05;
+  }
+  const cs = getComputedStyle(document.documentElement);
+  const lineCol = cs.getPropertyValue('--line').trim() || '#41556b';
+  const subCol = cs.getPropertyValue('--sub').trim() || '#c3b8a6';
+  const accentCol = cs.getPropertyValue('--salmon-d').trim() || '#bc6a45';
+  const span = 7;
+  const y = m => H / 2 - (m - acHistCenter) * (H / (2 * span));
+  hctx.font = '10px sans-serif';
+  for (let m = Math.ceil(acHistCenter - span); m <= acHistCenter + span; m++) {
+    const yy = y(m);
+    const isC = ((m % 12) + 12) % 12 === 0;
+    hctx.strokeStyle = lineCol;
+    hctx.globalAlpha = isC ? 1 : 0.45;
+    hctx.beginPath(); hctx.moveTo(0, yy); hctx.lineTo(W, yy); hctx.stroke();
+    hctx.globalAlpha = 1;
+    if (isC) { hctx.fillStyle = subCol; hctx.fillText('C' + (Math.floor(m / 12) - 1), 4, yy - 3); }
+  }
+  hctx.fillStyle = accentCol;
+  for (const p of acHistory) {
+    const x = W - (now - p.t) / 8000 * W;
+    hctx.fillRect(x - 1.5, y(p.midi) - 1.5, 3, 3);
+  }
+}
+function acLoop() {
+  acRaf = requestAnimationFrame(acLoop);
+  const now = performance.now();
+  const seek = $('acSeek');
+  if (acEngine && !acScrubbing && acDuration() > 0)
+    seek.value = Math.round(acPosition() / acDuration() * 1000);
+  if (!acScrubbing) $('acTcur').textContent = acFmt(acPosition());
+  acFrame++;
+  if (acAnalyser && acPlaying && acFrame % 2 === 0) {
+    acAnalyser.getFloatTimeDomainData(acBuf);
+    let rms = 0, peak = 0;
+    for (let i = 0; i < acBuf.length; i++) {
+      rms += acBuf[i] * acBuf[i];
+      if (Math.abs(acBuf[i]) > peak) peak = Math.abs(acBuf[i]);
+    }
+    rms = Math.sqrt(rms / acBuf.length);
+    const lv = $('acLevel');
+    if (lv) {
+      const db = 20 * Math.log10(Math.max(rms, 1e-6));
+      lv.style.width = Math.max(0, Math.min(100, Math.round((db + 60) / 60 * 100))) + '%';
+      lv.style.background = peak > 0.98 ? '#c94a3d' : rms > 0.25 ? '#d99a26' : '#4da35e';
+    }
+    const st = $('acState');
+    if (tunerAuto) {
+      const rawRms = rms / Math.max(1, tunerSens);
+      if (rms > 0.45 && tunerSens > 1) acSetSens(Math.max(1, tunerSens * 0.7), true);
+      else if (rms < 0.04 && rawRms > 0.0004 && tunerSens < 50) acSetSens(Math.min(50, tunerSens * 1.5 + 0.5), true);
+    }
+    const raw = autoCorrelate(acBuf, audio().sampleRate);
+    const el = $('acMediaEl');
+    const pitchKept = acEngine === 'element' && (el.preservesPitch || el.webkitPreservesPitch);
+    const f = (raw > 50 && raw < 6000) ? (pitchKept ? raw : raw / acRate) : null;
+    if (f) {
+      acRecent.push(f); if (acRecent.length > 5) acRecent.shift();
+      const sorted = acRecent.slice().sort((x, y) => x - y);
+      const med = sorted[Math.floor(sorted.length / 2)];
+      const midiF = 69 + 12 * Math.log2(med / 440);
+      const midi = Math.round(midiF);
+      const cents = Math.round((midiF - midi) * 100);
+      acMidi = midi;
+      acLastValidAt = now;
+      if (st) st.textContent = '検出中';
+      $('acNote').innerHTML = AC_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1) +
+        ' <small>' + AC_DOREMI[((midi % 12) + 12) % 12] + '</small>';
+      $('acHz').textContent = med.toFixed(1) + ' Hz';
+      const c = Math.max(-50, Math.min(50, cents));
+      const needle = $('acNeedle');
+      needle.style.left = (50 + c) + '%';
+      needle.style.background = Math.abs(cents) <= 10 ? '#4da35e' : Math.abs(cents) <= 25 ? '#d99a26' : '#c94a3d';
+      $('acCents').textContent = (cents > 0 ? '+' : '') + cents + ' セント' +
+        (Math.abs(cents) <= 10 ? '（ほぼ合ってる）' : cents > 0 ? '（高め）' : '（低め）');
+      $('acInsertBtn').disabled = false;
+      acHistory.push({ t: now, midi: midiF });
+    } else if (st) {
+      st.textContent = rms < 0.004 ? '音が届いていません' : '音は届いています（単音として判定中…）';
+    }
+  }
+  if (now - acLastValidAt > 400 && acLastValidAt !== 0) {
+    $('acNote').textContent = '—';
+    $('acHz').textContent = acPlaying ? '音程を検出できません' : '一時停止中';
+    $('acCents').textContent = '';
+    acRecent.length = 0;
+  }
+  acDrawHistory(now);
+}
+function acStartLoop() { if (acRaf === null) acLoop(); }
+function acStopLoop() { if (acRaf !== null) { cancelAnimationFrame(acRaf); acRaf = null; } }
+/* 基準音（解析には回さない） */
+let acRefOctave = 4, acRefNodes = null, acRefMidi = null, acSustain = false;
+function acStopRef() {
+  if (!acRefNodes) return;
+  const ctx = audio();
+  const t = ctx.currentTime;
+  acRefNodes.gain.gain.cancelScheduledValues(t);
+  acRefNodes.gain.gain.setValueAtTime(acRefNodes.gain.gain.value, t);
+  acRefNodes.gain.gain.linearRampToValueAtTime(0, t + 0.08);
+  acRefNodes.oscs.forEach(o => { try { o.stop(t + 0.1); } catch (e) {} });
+  acRefNodes = null; acRefMidi = null;
+  document.querySelectorAll('#acRefNotes button').forEach(x => x.classList.remove('playing'));
+}
+function acPlayRef(semi, btn) {
+  const ctx = audio();
+  const midi = (acRefOctave + 1) * 12 + semi;
+  if (acSustain && acRefMidi === midi) { acStopRef(); return; }
+  acStopRef();
+  const f = 440 * Math.pow(2, (midi - 69) / 12);
+  const gain = ctx.createGain();
+  gain.connect(ctx.destination);
+  const t = ctx.currentTime;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+  if (!acSustain) {
+    gain.gain.setValueAtTime(0.22, t + 1.8);
+    gain.gain.linearRampToValueAtTime(0, t + 2.5);
+  }
+  const oscs = [[1, 1], [2, 0.35], [3, 0.12]].map(([mult, amp]) => {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f * mult;
+    const g = ctx.createGain();
+    g.gain.value = amp;
+    o.connect(g); g.connect(gain);
+    o.start(t);
+    if (!acSustain) o.stop(t + 2.6);
+    return o;
+  });
+  acRefNodes = { oscs, gain };
+  acRefMidi = midi;
+  btn.classList.add('playing');
+  if (!acSustain) setTimeout(() => { if (acRefMidi === midi) acStopRef(); }, 2600);
+}
+function wireAudioView() {
+  $('viewScoreBtn').addEventListener('click', e => { setView('score'); e.currentTarget.blur(); });
+  $('viewAudioBtn').addEventListener('click', e => { setView('audio'); e.currentTarget.blur(); });
+  const drop = $('acDrop');
+  drop.addEventListener('click', () => $('acFile').click());
+  $('acFile').addEventListener('change', e => { acLoadFile(e.target.files[0]); e.target.value = ''; });
+  ['dragover', 'dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => {
+    if (curView !== 'audio') return;
+    e.preventDefault();
+    drop.classList.toggle('over', ev === 'dragover');
+    if (ev === 'drop' && e.dataTransfer.files.length) acLoadFile(e.dataTransfer.files[0]);
+  }));
+  $('acPlay').addEventListener('click', e => { acTogglePlay(); e.currentTarget.blur(); });
+  $('acBack5').addEventListener('click', e => { acSeekTo(acPosition() - 5); e.currentTarget.blur(); });
+  $('acFwd5').addEventListener('click', e => { acSeekTo(acPosition() + 5); e.currentTarget.blur(); });
+  document.querySelectorAll('.ac-spd').forEach(b => b.addEventListener('click', () => {
+    const pos = acPosition();
+    acRate = parseFloat(b.dataset.r);
+    document.querySelectorAll('.ac-spd').forEach(x => x.classList.toggle('on', x === b));
+    if (acEngine === 'element') {
+      const el = $('acMediaEl');
+      try { el.preservesPitch = true; } catch (e) {}
+      try { el.webkitPreservesPitch = true; } catch (e) {}
+      el.playbackRate = acRate;
+    } else if (acPlaying) acPlay(pos);
+    b.blur();
+  }));
+  const seek = $('acSeek');
+  seek.addEventListener('input', () => {
+    acScrubbing = true;
+    if (acEngine) $('acTcur').textContent = acFmt(acDuration() * seek.value / 1000);
+  });
+  seek.addEventListener('change', () => {
+    if (acEngine) acSeekTo(acDuration() * seek.value / 1000);
+    acScrubbing = false;
+  });
+  $('acMediaEl').addEventListener('ended', () => { acPlaying = false; acSetPlayingUI(); });
+  $('acSens').addEventListener('input', () => {
+    tunerAuto = false;
+    acSetSens(parseFloat($('acSens').value) || 1);
+  });
+  $('acAuto').addEventListener('change', () => {
+    tunerAuto = $('acAuto').checked;
+    saveTunerPrefs(); acSyncSensUI(); syncTunerSensUI();
+  });
+  const refBox = $('acRefNotes');
+  AC_NAMES.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    if (name.includes('#')) b.className = 'black';
+    b.addEventListener('click', () => { acPlayRef(i, b); b.blur(); });
+    refBox.appendChild(b);
+  });
+  const updOct = () => { $('acOct').textContent = 'C' + acRefOctave + '〜B' + acRefOctave; };
+  $('acOctDown').addEventListener('click', e => { acRefOctave = Math.max(2, acRefOctave - 1); updOct(); e.currentTarget.blur(); });
+  $('acOctUp').addEventListener('click', e => { acRefOctave = Math.min(7, acRefOctave + 1); updOct(); e.currentTarget.blur(); });
+  $('acSustain').addEventListener('click', e => {
+    acSustain = !acSustain;
+    e.currentTarget.classList.toggle('on', acSustain);
+    if (!acSustain) acStopRef();
+    e.currentTarget.blur();
+  });
+  $('acInsertBtn').addEventListener('click', () => {
+    if (acMidi === null) return;
+    pushUndo();
+    S.notes.push({ p: acMidi, t: inputTicks() });
+    S.sel = S.notes.length - 1;
+    S.selTo = null; S.graceSel = null; S.tieSel = null; S.slurSel = null; S.mSel = null;
+    setView('score');
+    renderAll();
+    setStatus('検出した音（' + AC_NAMES[((acMidi % 12) + 12) % 12] + (Math.floor(acMidi / 12) - 1) + '）を曲の末尾に入れました');
+  });
+  acSyncSensUI();
+}
+
 /* ================= 初期化 ================= */
 function init() {
   const is = $('instSelect');
@@ -9350,6 +9856,7 @@ function init() {
   syncControlsFromState();
   buildKeyboard();
   wireEvents();
+  wireAudioView();
   applyEditCollapsed(editCollapsed, false); /* 保存済みの開閉状態を復元 */
   renderTabBar();
   try { if (localStorage.getItem('scoreapp.kbLock') === '1') setKbLock(true); } catch (e) {}
