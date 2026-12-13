@@ -469,7 +469,7 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <label class="chk"><input type="checkbox" id="showSol" checked> ドレミ</label>
         <label class="chk"><input type="checkbox" id="showJp" checked> 簡譜数字</label>
         <label class="chk"><input type="checkbox" id="scaleFilter"> スケールフィルタ</label>
-        <label class="chk"><input type="checkbox" id="showFx" checked> 譜面の運指</label>
+        <label class="chk"><input type="checkbox" id="showFx"> 譜面の運指</label>
         <label class="chk"><input type="checkbox" id="showAccomp"> 伴奏の段</label>
         <span class="tb-sep"></span>
         <button id="jianpuBtn" title="五線譜の内容を簡譜（中国の数字譜）で表示します">簡譜</button>
@@ -1308,7 +1308,7 @@ let S = {
   zoom: 1,
   keyTonic: null,
   scaleChoice: null,    /* {tonic, type} */
-  showName: true, showSol: true, showJp: true, scaleFilter: false, showFx: true,
+  showName: true, showSol: true, showJp: true, scaleFilter: false, showFx: false,
   useAlt: {},           /* flatIdx -> true で替え指 */
 };
 let accSel = null; /* 伴奏の段の選択 {idx} または休符スロット {mi,start,t,rest:true}。保存しない */
@@ -3370,8 +3370,7 @@ function currentScalePcs() {
   return new Set(MAJOR_STEPS.map(v => (v + t) % 12));
 }
 /* 鍵盤キー上の運指表示（既定ON、localStorageに保存） */
-let kbFx = true;
-try { kbFx = localStorage.getItem('scoreapp.kbFx') !== '0'; } catch (e) {}
+let kbFx = false;   /* 初期読み込みでは運指OFF（セッション中にボタンでONにできる） */
 /* その音の運指をキー表示用HTMLにする。縦穴楽器は穴パターンを縦並び（<br>区切り）、
    オカリナは「管＋●◐○の個数」の簡略表記。出ない音は空文字。 */
 function kbFxHTML(m) {
@@ -8908,6 +8907,7 @@ function init() {
   const at = tabs.find(t => t.id === activeTabId) || tabs[0];
   activeTabId = at.id;
   applyState(at.state);
+  S.showFx = false;   /* 初期読み込みでは運指OFF */
   syncControlsFromState();
   buildKeyboard();
   wireEvents();
