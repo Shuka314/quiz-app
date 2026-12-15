@@ -1034,14 +1034,14 @@ try{document.documentElement.dataset.theme=localStorage.getItem('scoreapp.theme'
         <tr><td>連桁（ビーム）</td><td>連続する8分・16分・32分音符は、拍のまとまりごとに連桁でつないで表示します（6/8では付点4分ごと）。休符や三連符で区切られます</td></tr>
         <tr><td>1行の小節数</td><td>五線譜の上の「表示」グループの「1行」で、1段に入れる小節数を選べます（自動＝幅に合わせて詰める／2〜8小節＝固定。弱起小節も1小節として数えます）。ズームしてもその行割りは変わりません</td></tr>
         <tr><td>編集バー</td><td>五線譜の上の編集バーは、選択状態に合わせて表示が切り替わります。音符を選択中はその音への操作、範囲を選択中は範囲用の操作（コピー／ペースト／音程貼る／休符化／削除）、装飾音を選択中は装飾音用の表示になります。音価パレットはどの状態でも使えます</td></tr>
-        <tr><td>範囲選択中の移調</td><td>範囲の音程移動はキー操作です：<kbd>↑</kbd><kbd>↓</kbd>で半音、<kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>でオクターブ（装飾音も主音に付いて動きます）</td></tr>
+        <tr><td>範囲選択中の移調</td><td>範囲の音程移動はキー操作です：<kbd>↑</kbd><kbd>↓</kbd>で半音、<kbd>Ctrl</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>でオクターブ（装飾音も主音に付いて動きます）。全ての音を選択しているときは曲全体の移調になり、調号も一緒に移ります</td></tr>
         <tr><td><kbd>Insert</kbd> / <kbd>Shift</kbd>+<kbd>Insert</kbd></td><td>選択中の小節の前／後に、拍子分の休符で埋まった空の小節を挿入</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Delete</kbd></td><td>選択中の小節を丸ごと削除（後ろが繰り上がります）。通常の <kbd>Delete</kbd>（音を休符にする）とは別です</td></tr>
         <tr><td>調性ロック</td><td>鍵盤のボタンと、五線譜の上の編集バーの右端のボタンの2か所にあります（どちらを押しても連動します）。ON中は <kbd>↑</kbd><kbd>↓</kbd> キーとドラッグでの音程変更が、現在の調（スケール）の音だけをたどります。鍵盤クリックや <kbd>A</kbd>〜<kbd>G</kbd> 入力は自由です</td></tr>
         <tr><td>自動伴奏</td><td>分析パネルの「伴奏をつける」を押すと、確定キー（未確定なら分析の最上位候補）をもとに、コード進行（V→Iの終止、ii–V、王道・カノンなどの定番進行）を考慮して全体でいちばん自然な進行を選び、五線の上と分析パネルに表示します。再生は「伴奏」トグルでオン／オフ、パターンは小節に1回（小節の頭で低音＋和音を1回だけ、既定）／ブロック（拍ごとに低音＋和音）／アルペジオ（ルート→5度→3度（上）→5度）／ハモリ（単音）（メロディと同じリズムで3度下など、音程は隣のセレクトで選択）から選べます。ハモリはコードを作らず、調の音階の度数でずらした単音ラインを生成します。「伴奏を消す」でコードを全部消せます。表示の「伴奏の段」を入れると、メロディの下に伴奏の五線が付き、伴奏音が見える形になります（コードが無ければ自動生成）。伴奏音はクリックで選択して ↑↓ で音程、音価パレットで長さ、Delete で休符化でき、ダブルクリックでその小節のコードを変えられます。再生は段の音符そのものを鳴らします。メロディを編集して小節の構成が変わったら、もう一度「伴奏をつける」を押して生成し直してください</td></tr>
         <tr><td>鍵盤の「下に固定」</td><td>鍵盤を画面下部の中央に固定表示します（譜面をスクロールしても常に押せます）。横スクロールは選択中の音が中央に来る位置から始まります。固定中は鍵盤上端のハンドルを上下にドラッグすると、鍵盤全体が下へスライドして隠れます（一番下まで下げてもハンドルの帯だけは残るので、引き上げて戻せます）。スライド位置は保存されます</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>選択を解除する／録音を止める（録音中）／入力モードを終わる／この一覧を閉じる</td></tr>
-        <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する</td></tr>
+        <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>全体を半音 移調する（調号・途中の転調・コードも一緒に移ります）</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>元に戻す</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>JSONで保存</td></tr>
         <tr><td>ドラッグ</td><td>音符を上下にドラッグすると音程が変わります（離すと確定）。音符を左右にドラッグすると、ドラッグした範囲の音符が範囲選択されます。どちらの動作になるかは、動かした量の大きい方向で決まります。<kbd>Ctrl</kbd>（Macは<kbd>⌘</kbd>）を押しながらドラッグすると四角選択になり、四角に触れた音符が段をまたいで範囲選択されます</td></tr>
@@ -2743,7 +2743,7 @@ function renderStaff() {
           try {
             const ks = new VF.KeySignature(mkey.spec);
             if (prevKey.fifths !== 0 && prevKey.spec && prevKey.spec !== mkey.spec) ks.cancelKey(prevKey.spec);
-            stave.addModifier(ks, 0);
+            stave.addModifier(ks, (VF.StaveModifier && VF.StaveModifier.Position) ? VF.StaveModifier.Position.BEGIN : 5);
           } catch (e) { try { stave.addKeySignature(mkey.spec); } catch (e2) {} }
         }
         if (modHasTs(mi)) { try { stave.addTimeSignature(pv.tsStr); } catch (e) {} }
@@ -2882,7 +2882,7 @@ function renderStaff() {
             try {
               const ks = new VF.KeySignature(mkey.spec);
               if (prevKey.fifths !== 0 && prevKey.spec && prevKey.spec !== mkey.spec) ks.cancelKey(prevKey.spec);
-              astave.addModifier(ks, 0);
+              astave.addModifier(ks, (VF.StaveModifier && VF.StaveModifier.Position) ? VF.StaveModifier.Position.BEGIN : 5);
             } catch (e) { try { astave.addKeySignature(mkey.spec); } catch (e2) {} }
           }
           if (modHasTs(mi)) { try { astave.addTimeSignature(pv.tsStr); } catch (e) {} }
@@ -3404,6 +3404,13 @@ function scrollSelIntoView() {
 function transposeSelection(d) {
   const r = selRangeIdx(); if (!r) return;
   if (!S.notes.slice(r[0], r[1] + 1).some(n => n.p !== null)) return;
+  /* 全ての音が選択されている移調は曲全体の移調として扱い、調号・コード・伴奏も追随させる */
+  if (r[0] === 0 && r[1] === S.notes.length - 1) {
+    transposeAll(d);
+    const a = S.notes[S.sel];
+    if (a && a.p !== null) playTone(a.p, 0.25);
+    return;
+  }
   pushUndo();
   for (let i = r[0]; i <= r[1]; i++) {
     const n = S.notes[i];
@@ -5881,9 +5888,20 @@ function updateTransposeSuggest() {
   btn.style.display = '';
   btn.dataset.shift = s;
 }
+/* 曲全体の移調では調号（♯♭の数）も同じだけ動かす（2026-12-15 涼馬くんの要望）。
+   主音はピッチクラスで持つので、調号は fifthsForScale が♯♭の少ない側へ寄せる
+   （B長調+1半音=C長調、C長調-1半音=B長調）。音の綴りは新しい調の spellRef で
+   自動的に書き換わる。調が未確定でも表示中の調号（プリセット主音の長調）を
+   基準に動かして確定扱いにする。調性ロックは「↑↓とドラッグがスケールの音を
+   たどる」機能なので、全体移調での調号移動はロック中でも行う */
 function transposeAll(d) {
-  if (!S.notes.some(n => n.p !== null)) return;
+  if (!d || !S.notes.some(n => n.p !== null)) return;
   pushUndo();
+  const pc = v => ((v % 12) + 12) % 12;
+  const oldTonic = S.scaleChoice ? S.scaleChoice.tonic
+    : (S.keyTonic !== null && S.keyTonic !== undefined ? S.keyTonic : activePreset().tonic);
+  const keyType = S.scaleChoice ? S.scaleChoice.type : 'major';
+  const newTonic = pc(oldTonic + d);
   S.notes.forEach(n => {
     if (n.p !== null) n.p += d;
     if (n.grace) n.grace.forEach(g => { g.p += d; });
@@ -5891,13 +5909,23 @@ function transposeAll(d) {
   if (S.accomp && S.accomp.notes.length) {
     S.accomp.notes.forEach(n => { n.pitches = n.pitches.map(p => Math.max(24, Math.min(108, p + d))); });
   }
+  /* コードのルートも新しい調の綴り（♭系なら♭、♯系なら♯）で書き直す */
+  const chordNames = fifthsForScale(newTonic, keyType) < 0 ? FLAT_NAMES : SHARP_NAMES;
   if (S.chords) Object.keys(S.chords).forEach(k => {
     const infos = parseChordField(S.chords[k]);
     if (!infos) return;
-    const names = S.chords[k].includes('b') ? FLAT_NAMES : SHARP_NAMES;
-    S.chords[k] = infos.map(info => names[(((info.root + d) % 12) + 12) % 12] + info.suffix).join(' / ');
+    S.chords[k] = infos.map(info => chordNames[pc(info.root + d)] + info.suffix).join(' / ');
+  });
+  S.scaleChoice = { tonic: newTonic, type: keyType };
+  S.keyTonic = newTonic;
+  /* 途中の転調マーカーも同じだけ移す */
+  if (S.mods) Object.values(S.mods).forEach(m => {
+    if (m && m.keyTonic !== undefined && m.keyTonic !== null) m.keyTonic = pc(m.keyTonic + d);
   });
   renderAll();
+  const scName = (SCALES.find(x => x.type === keyType) || {}).name || '長調';
+  setStatus((d > 0 ? '+' : '') + d + '半音移調：'
+    + keyNameDual(oldTonic, scName) + '→' + keyNameDual(newTonic, scName));
 }
 /* 半音（クロス運指・半孔・サブホールが要る音）が最少になる調の提案。
    「半音」＝楽器の自然音階（葫芦丝・洞箫＝F長調、ティンホイッスル＝D長調、
