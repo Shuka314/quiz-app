@@ -103,6 +103,12 @@ main{flex:1;display:flex;flex-direction:column;padding:12px 14px 28px;gap:10px;m
 .ctxchip{display:flex;align-items:flex-start;gap:8px;background:var(--input);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.5}
 .ctxchip span{flex:1}
 .ctxchip button{flex:none;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:2px}
+.kindrow{display:flex;gap:8px;margin-bottom:8px}
+.kindrow button{flex:1;background:var(--input);border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:8px 0;font-size:13px;font-weight:700;cursor:pointer}
+.kindrow button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pkind{flex:none;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;border:1px solid var(--accent);color:var(--accent)}
+.askrow{display:flex;gap:8px}
+.askrow .boardbtn{flex:1}
 .boardform textarea{width:100%;box-sizing:border-box;min-height:84px;background:var(--input);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font:inherit;font-size:15px;resize:vertical}
 .boardform .rowbtns{margin-top:8px;display:flex;gap:8px}
 .boardform .rowbtns button{flex:1;background:var(--input);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;cursor:pointer}
@@ -322,7 +328,10 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
         <button class="navbtn" id="btnPrev">← 前の問題</button>
         <button class="navbtn" id="btnNextQ">次の問題 →</button>
       </div>
-      <button class="boardbtn" id="btnAskBottom" style="width:100%">質問する</button>
+      <div class="askrow">
+        <button class="boardbtn" id="btnAskBottom">質問する</button>
+        <button class="boardbtn" id="btnFixBottom">修正・削除を依頼</button>
+      </div>
     </div>
   </section>
 
@@ -341,6 +350,11 @@ h3.sum-sec{font-size:14px;margin:18px 0 6px;color:var(--accent)}
     <div class="backbar"><button class="backbtn" id="btnBoardBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>戻る</button></div>
     <div class="boardform">
       <div class="ctxchip" id="boardCtx" style="display:none"><span id="boardCtxText"></span><button id="boardCtxClear" aria-label="添付を外す">✕</button></div>
+      <div class="kindrow" id="boardKindRow">
+        <button type="button" data-kind="question" class="on">質問</button>
+        <button type="button" data-kind="fix">修正依頼</button>
+        <button type="button" data-kind="delete">削除依頼</button>
+      </div>
       <textarea id="boardInput" placeholder="聞きたいことを書いてください"></textarea>
       <div class="rowbtns"><button type="button" id="btnBoardPost">投稿する</button></div>
       <div class="note" id="boardStatus"></div>
@@ -1231,10 +1245,12 @@ async function renderQuestionQA(q){
     t.className = 'ptitle';
     t.textContent = postTitle(p);
     sum.appendChild(t);
+    const kb = kindBadge(p);
+    if (kb) sum.appendChild(kb);
     if (hasPending(p)){
       const st = document.createElement('span');
       st.className = 'pstate';
-      st.textContent = '返信待ち';
+      st.textContent = pendingLabel(p);
       sum.appendChild(st);
     }
     if (isUnread(p)) sum.appendChild(unreadBadge());
@@ -1247,7 +1263,7 @@ async function renderQuestionQA(q){
     det.appendChild(qd);
     const ad = document.createElement('div');
     ad.className = p.answer ? 'qa-a' : 'qa-wait';
-    ad.textContent = p.answer ? p.answer.text : '返信待ち';
+    ad.textContent = p.answer ? p.answer.text : pendingLabel(p);
     det.appendChild(ad);
     det.appendChild(buildThread(p, () => renderQuestionQA(q)));
     if (openIds.has(p.id)) det.open = true;
@@ -1631,7 +1647,27 @@ function mathify(el){
 // 投稿と返信は app-data の quiz_qa/board.json に保存する（端末を変えても残る）。
 // 返信は きなこ が定期的に付ける。アプリ側は投稿と表示だけを行う。
 const BOARD_PATH = 'quiz_qa/board.json';
-let boardData = null, boardSha = null, boardCtx = null, boardBack = 'view-decks';
+let boardData = null, boardSha = null, boardCtx = null, boardBack = 'view-decks', boardKind = 'question';
+const KIND_LABEL = { fix: '修正依頼', delete: '削除依頼' };
+const KIND_PLACEHOLDER = {
+  question: '聞きたいことを書いてください',
+  fix: 'どこをどう直してほしいか書いてください（例：正解が違う、解説が分かりにくい）',
+  delete: '不要だと思う理由を書いてください（例：重複している、簡単すぎる）'
+};
+function setBoardKind(k){
+  boardKind = k;
+  document.querySelectorAll('#boardKindRow button').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
+  $('boardInput').placeholder = KIND_PLACEHOLDER[k];
+  $('btnBoardPost').textContent = k === 'question' ? '投稿する' : '依頼する';
+}
+function kindBadge(p){
+  if (!KIND_LABEL[p.kind]) return null;
+  const b = document.createElement('span');
+  b.className = 'pkind';
+  b.textContent = KIND_LABEL[p.kind];
+  return b;
+}
+function pendingLabel(p){ return KIND_LABEL[p.kind] ? '対応待ち' : '返信待ち'; }
 async function ghPutFile(path, obj, sha){
   const url = 'https://api.github.com/repos/' + ghCfg.owner + '/' + ghCfg.repo + '/contents/' + path;
   const payload = { message: 'board update ' + path, content: b64enc(JSON.stringify(obj, null, 2)), branch: ghCfg.branch || 'main' };
@@ -1795,10 +1831,12 @@ function renderBoard(){
     t.className = 'ptitle';
     t.textContent = postTitle(p);
     sum.appendChild(t);
+    const kb = kindBadge(p);
+    if (kb) sum.appendChild(kb);
     if (hasPending(p)){
       const st = document.createElement('span');
       st.className = 'pstate';
-      st.textContent = '返信待ち';
+      st.textContent = pendingLabel(p);
       sum.appendChild(st);
     }
     if (isUnread(p)) sum.appendChild(unreadBadge());
@@ -1839,7 +1877,7 @@ function renderBoard(){
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'pdel';
-    del.textContent = 'この質問を削除';
+    del.textContent = 'この投稿を削除';
     del.addEventListener('click', () => boardDeletePost(p, del));
     body.appendChild(del);
     div.appendChild(body);
@@ -1854,8 +1892,9 @@ function updateBoardCtx(){
   if (boardCtx){ chip.style.display = ''; $('boardCtxText').textContent = '添付：' + boardCtx.label; }
   else chip.style.display = 'none';
 }
-function openBoard(back){
+function openBoard(back, kind){
   boardBack = back || 'view-decks';
+  setBoardKind(kind || 'question');
   updateBoardCtx();
   show('view-board');
   if (!ghReady()){ $('boardStatus').textContent = '掲示板には GitHub トークンの設定が必要です。'; return; }
@@ -1865,18 +1904,18 @@ function openBoard(back){
 }
 async function boardPost(){
   const text = $('boardInput').value.trim();
-  if (!text){ $('boardStatus').textContent = '質問を書いてください。'; return; }
+  if (!text){ $('boardStatus').textContent = boardKind === 'question' ? '質問を書いてください。' : '依頼の内容を書いてください。'; return; }
   if (!ghReady()){ $('boardStatus').textContent = '投稿には GitHub トークンの設定が必要です。'; return; }
   $('boardStatus').textContent = '投稿中…';
   try {
     await boardLoad();
-    const post = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), ts: Date.now(), question: text, answer: null };
+    const post = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), ts: Date.now(), kind: boardKind, question: text, answer: null };
     if (boardCtx){ post.deckId = boardCtx.deckId; post.qid = boardCtx.qid; post.context = boardCtx.context; }
     boardData.posts.push(post);
     boardSha = await ghPutFile(BOARD_PATH, boardData, boardSha);
     $('boardInput').value = '';
     boardCtx = null; updateBoardCtx();
-    $('boardStatus').textContent = '投稿しました。';
+    $('boardStatus').textContent = boardKind === 'question' ? '投稿しました。' : '依頼しました。対応したら掲示板に返信します。';
     renderBoard();
   } catch(e){
     $('boardStatus').textContent = '投稿に失敗しました（' + e.message + '）。もう一度お試しください。';
@@ -1886,7 +1925,8 @@ $('btnBoardTop').addEventListener('click', () => { boardCtx = null; openBoard('v
 $('btnBoardBack').addEventListener('click', () => show(boardBack));
 $('boardCtxClear').addEventListener('click', () => { boardCtx = null; updateBoardCtx(); });
 $('btnBoardPost').addEventListener('click', boardPost);
-$('btnAskBottom').addEventListener('click', () => {
+document.querySelectorAll('#boardKindRow button').forEach(b => b.addEventListener('click', () => setBoardKind(b.dataset.kind)));
+function openBoardForQuestion(kind){
   const q = session && session.list[session.idx];
   if (q){
     const qd = qDeckOf(session.idx);
@@ -1896,8 +1936,10 @@ $('btnAskBottom').addEventListener('click', () => {
       context: { deck: deckDisplayName(qd), unit: q.unit, question: q.question, choices: q.choices, answer: q.choices[q.answer], explanation: q.explanation || '' }
     };
   }
-  openBoard('view-quiz');
-});
+  openBoard('view-quiz', kind);
+}
+$('btnAskBottom').addEventListener('click', () => openBoardForQuestion('question'));
+$('btnFixBottom').addEventListener('click', () => openBoardForQuestion('fix'));
 
 // ---------- 起動 ----------
 (async function boot(){
